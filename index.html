@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>像素觉醒：地牢试炼</title>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Razor-thin top XP bar -->
+    <div id="xp-bar-container" class="hidden">
+      <div id="xp-bar-fill" class="xp-bar-fill"></div>
+    </div>
+
+    <!-- Boss Health Bar (only when Boss is active) -->
+    <div id="boss-hud" class="hidden">
+      <div class="boss-header">
+        <span id="boss-name">哥布林重炮王</span>
+        <span id="boss-phase-tag" class="hidden">狂暴二阶段</span>
+      </div>
+      <div class="boss-bar-track">
+        <div id="boss-bar-lag" class="boss-bar-lag"></div>
+        <div id="boss-bar-fill" class="boss-bar-fill"></div>
+        <span id="boss-hp-text" class="boss-hp-text"></span>
+      </div>
+    </div>
+
+    <!-- Clean Minimalist Multi-Room HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top-left">
+        <div class="hero-badge">
+          <canvas id="hud-hero-icon" width="38" height="38"></canvas>
+          <div class="hero-vitals">
+            <div class="hero-title-row">
+              <span class="hero-label">地牢小骑士</span>
+              <span id="hud-level-pill" class="lvl-pill">Lv.1</span>
+            </div>
+            <div class="bar-wrap hp-wrap">
+              <div id="hud-hp-fill" class="bar-fill hp-fill"></div>
+              <div id="hud-shield-fill" class="bar-fill shield-fill"></div>
+              <span id="hud-hp-text" class="bar-text">165 / 165</span>
+            </div>
+            <div id="hud-awaken-badges" class="awaken-badges"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-top-center">
+        <div class="wave-pill">
+          <span id="hud-floor-label">第一层 · 石砖地牢</span>
+          <span class="wave-sep">·</span>
+          <span id="hud-room-status">探索中</span>
+        </div>
+        <div id="notice-pill" class="notice-pill hidden"></div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="hud-btn-row">
+          <button id="btn-build-info" class="hud-icon-btn" title="查看卡组 (Tab)">📜 卡组 (<span id="hud-card-count">0</span>)</button>
+          <button id="btn-bgm" class="hud-icon-btn" title="开关BGM">🎵</button>
+          <button id="btn-mute" class="hud-icon-btn" title="静音">🔊</button>
+          <button id="btn-pause" class="hud-icon-btn" title="暂停 (Esc)">⏸</button>
+        </div>
+        <!-- Clean Soul-Knight Pixel Minimap -->
+        <div class="minimap-wrap">
+          <canvas id="minimap-canvas" width="144" height="114"></canvas>
+          <div class="minimap-legend">
+            <span><i class="dot gold"></i>宝箱</span>
+            <span><i class="dot purple"></i>祭坛</span>
+            <span><i class="dot red"></i>Boss</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Minimal 2-Action Bottom Bar -->
+      <div class="hud-bottom">
+        <div class="skill-bar">
+          <button class="skill-slot ready clickable" id="slot-lmb" title="点击或按 F 切换自动开火">
+            <div class="skill-key">左键 / F</div>
+            <div class="skill-icon">🔫</div>
+            <div class="skill-name" id="name-lmb">手动射击</div>
+          </button>
+          <div class="skill-slot" id="slot-dash">
+            <div class="skill-key">SPACE</div>
+            <div class="skill-icon">💨</div>
+            <div class="skill-name">翻滚闪避</div>
+            <div class="skill-cd-mask" id="cd-dash"></div>
+            <div class="skill-cd-text" id="cd-text-dash"></div>
+          </div>
+        </div>
+        <div class="stats-strip" id="hud-stats-strip"></div>
+      </div>
+    </div>
+
+    <!-- Toggleable F3 Developer Debug Overlay (hidden by default) -->
+    <div id="debug-panel" class="debug-panel hidden">
+      <div class="debug-title">DEV DEBUG [F3]</div>
+      <div id="debug-metrics" class="debug-metrics"></div>
+      <div class="debug-actions">
+        <button id="dbg-tp-treasure">传宝箱房</button>
+        <button id="dbg-tp-shrine">传祭坛房</button>
+        <button id="dbg-tp-boss">传Boss房</button>
+        <button id="dbg-give-card">随机+1卡</button>
+      </div>
+    </div>
+
+    <!-- Clean 1-Click Start Title Screen -->
+    <div id="screen-title" class="overlay-screen">
+      <div class="title-panel compact-title">
+        <canvas id="title-knight-preview" width="92" height="92" class="title-hero-avatar"></canvas>
+        <h1 class="game-title">像素觉醒：地牢试炼</h1>
+        <p class="game-subtitle">
+          无缝多房间像素地牢探险 · 白板小骑士自由进化 · 拼出逆天质变怪物挑战三层 Boss！
+        </p>
+
+        <div class="archetype-preview">
+          <span>🔫 永动机关枪</span>
+          <span>🔮 东皇魂球吸血</span>
+          <span>🛡️ 程咬金血牛反伤</span>
+          <span>⚡ 雷电三联死光</span>
+        </div>
+
+        <div class="controls-guide centered">
+          <span><kbd>WASD</kbd> 走位探索</span>
+          <span><kbd>左键</kbd> 瞄准射击（<kbd>F</kbd> 自动）</span>
+          <span><kbd>Space</kbd> 翻滚</span>
+          <span><kbd>E</kbd> 祭坛 / 传送门</span>
+        </div>
+
+        <div id="title-record" class="title-record"></div>
+        <button id="btn-start-game" class="primary-btn start-big">⚔️ 进入地牢</button>
+      </div>
+    </div>
+
+    <!-- 3-Card Evolution Draft Overlay -->
+    <div id="screen-draft" class="overlay-screen hidden">
+      <div class="draft-panel">
+        <div class="draft-header">
+          <div>
+            <div id="draft-subtitle" class="draft-subtitle">开局方向选择</div>
+            <h2 id="draft-title" class="draft-title">挑选一张机制改写卡</h2>
+          </div>
+          <div class="draft-actions">
+            <button id="btn-reroll" class="secondary-btn">🎲 刷新 (1)</button>
+          </div>
+        </div>
+        <div id="draft-synergy-hint" class="draft-synergy-bar"></div>
+        <div id="draft-cards" class="draft-cards"></div>
+        <div class="draft-footer-hint">点击卡牌或按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择 · 按 <kbd>R</kbd> 刷新 · 同系 3 张触发【流派觉醒】</div>
+      </div>
+    </div>
+
+    <!-- Mysterious Shrine Event Modal -->
+    <div id="screen-shrine" class="overlay-screen hidden">
+      <div class="draft-panel shrine-panel">
+        <div class="draft-subtitle">🕯️ 神秘地牢祭坛</div>
+        <h2 class="draft-title" style="margin-bottom:14px;">选择你的祭坛契约（仅限一次）</h2>
+        <div id="shrine-options" class="draft-cards"></div>
+      </div>
+    </div>
+
+    <!-- Pause / Deck Inspector Overlay -->
+    <div id="screen-pause" class="overlay-screen hidden">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2>当前机制卡组</h2>
+          <button id="btn-resume" class="primary-btn small">▶ 继续探险</button>
+        </div>
+        <div id="pause-awakenings" class="pause-section"></div>
+        <div id="pause-cards" class="pause-cards-grid"></div>
+        <div class="modal-footer">
+          <button id="btn-restart-from-pause" class="danger-btn">↻ 重新开局</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory / Game Over Modal -->
+    <div id="screen-end" class="overlay-screen hidden">
+      <div class="modal-panel end-panel">
+        <div id="end-badge" class="end-badge">试炼通关！</div>
+        <h2 id="end-title" class="end-title">成功击败炼狱红龙！</h2>
+        <p id="end-desc" class="end-desc"></p>
+        <div id="end-stats" class="end-stats-grid"></div>
+        <div id="end-build-summary" class="end-build-summary"></div>
+        <div class="end-actions">
+          <button id="btn-endless" class="prism-btn hidden">🔥 踏入无尽深渊（第 4 层+）</button>
+          <button id="btn-play-again" class="primary-btn">⚔️ 再来一局</button>
+          <button id="btn-back-title" class="secondary-btn">🏠 返回首页</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

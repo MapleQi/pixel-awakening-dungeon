@@ -1,0 +1,22 @@
+{
+  "name": "pixel-awakening-dungeon",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "像素觉醒：地牢试炼 - TypeScript + PixiJS v8 多房间像素动作肉鸽",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 3456",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 3456",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "pixi.js": "^8.6.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
+  }
+}
