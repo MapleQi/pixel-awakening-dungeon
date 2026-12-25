@@ -11,6 +11,8 @@ export interface CompiledSpriteTextures {
   baseScale: number;
   /** Multiplier applied to simulation enemy `scale` values so 48px/96px HD sprites keep exact world proportions. */
   scaleNorm: number;
+  /** Named animation state clips (idle / walk / attack) with graceful fallback to frames. */
+  clips?: Partial<Record<'idle' | 'walk' | 'attack', Texture[]>>;
 }
 
 interface AtlasFrameRect {
