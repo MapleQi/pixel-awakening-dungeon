@@ -1,11 +1,13 @@
 import { SeededRNG } from '../sim/core/rng';
 import { createStarterEquipped } from '../sim/rpg/itemFactory';
 import { syncAchievementTitles } from '../sim/rpg/progression';
-import { RpgSaveProfile } from '../sim/rpg/types';
+import { ActId, RpgSaveProfile } from '../sim/rpg/types';
 
-export const SAVE_VERSION = 3;
-const SAVE_KEY = 'starlight_anomaly_save_v3';
-const BACKUP_KEY = 'starlight_anomaly_save_v3_backup';
+export const SAVE_VERSION = 4;
+export const SAVE_KEY = 'starlight_anomaly_save_v4';
+export const BACKUP_KEY = 'starlight_anomaly_save_v4_backup';
+export const LEGACY_V3_KEY = 'starlight_anomaly_save_v3';
+export const LEGACY_V3_BACKUP_KEY = 'starlight_anomaly_save_v3_backup';
 
 export function createFreshRpgProfile(seed = Date.now()): RpgSaveProfile {
   const rng = new SeededRNG(seed);
@@ -42,6 +44,9 @@ export function createFreshRpgProfile(seed = Date.now()): RpgSaveProfile {
     bountyKills: 0,
     clearedChapters: {},
     graduated: false,
+    flags: {},
+    stash: [],
+    unlockedActs: ['academy'],
     stats: {
       totalKills: 0,
       bossKills: 0,
@@ -61,16 +66,25 @@ export function createFreshRpgProfile(seed = Date.now()): RpgSaveProfile {
 }
 
 /**
- * Schema migration chain: ensures future versions never wipe player loot saves.
+ * Lossless versioned schema migration pipeline (v3 -> v4 -> future v5+).
+ * Guarantees existing players NEVER lose characters, gear, gems, or materials across updates.
  */
 export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
   const base = createFreshRpgProfile(1337);
   if (!raw || typeof raw !== 'object') return base;
-  const obj = raw as Partial<RpgSaveProfile>;
-  if (obj.version !== SAVE_VERSION) {
-    // Future migrations v3 -> v4 -> v5 chain cleanly here
+  const obj = raw as Partial<RpgSaveProfile> & { version?: number };
+  if (typeof obj.version !== 'number' || obj.version < 3 || obj.version > SAVE_VERSION) {
     return base;
   }
+
+  // Stepwise v3 -> v4 migration: initialize extensible V4 fields cleanly
+  const graduated = Boolean(obj.graduated);
+  const unlockedActs: ActId[] = Array.isArray(obj.unlockedActs) && obj.unlockedActs.length > 0
+    ? [...obj.unlockedActs]
+    : graduated
+      ? ['academy', 'tower']
+      : ['academy'];
+
   const merged: RpgSaveProfile = {
     ...base,
     ...obj,
@@ -84,6 +98,9 @@ export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
     unlockedTitles: Array.isArray(obj.unlockedTitles) ? obj.unlockedTitles : ['title_freshman'],
     completedQuests: Array.isArray(obj.completedQuests) ? obj.completedQuests : [],
     clearedChapters: { ...(obj.clearedChapters ?? {}) },
+    flags: obj.flags && typeof obj.flags === 'object' ? { ...obj.flags } : {},
+    stash: Array.isArray(obj.stash) ? obj.stash : [],
+    unlockedActs,
     stats: { ...base.stats, ...(obj.stats ?? {}) },
   };
   syncAchievementTitles(merged);
@@ -99,13 +116,24 @@ export class SaveManager {
 
   private load(): RpgSaveProfile {
     if (typeof localStorage === 'undefined') return createFreshRpgProfile();
-    for (const key of [SAVE_KEY, BACKUP_KEY]) {
+    const candidates = [SAVE_KEY, BACKUP_KEY, LEGACY_V3_KEY, LEGACY_V3_BACKUP_KEY];
+    for (const key of candidates) {
       try {
         const raw = localStorage.getItem(key);
         if (!raw) continue;
-        return migrateSaveProfile(JSON.parse(raw));
+        const parsed = JSON.parse(raw);
+        const migrated = migrateSaveProfile(parsed);
+        // Auto-persist upgraded v3 saves to v4 key without wiping legacy key
+        if (key === LEGACY_V3_KEY || key === LEGACY_V3_BACKUP_KEY) {
+          try {
+            localStorage.setItem(SAVE_KEY, JSON.stringify(migrated));
+          } catch {
+            // Ignore quota errors on auto-migration write
+          }
+        }
+        return migrated;
       } catch {
-        // Fallback to backup slot if primary is corrupted
+        // Fallback cleanly to next candidate / backup slot if primary is corrupted
       }
     }
     return createFreshRpgProfile();
@@ -131,21 +159,27 @@ export class SaveManager {
     const bytes = new TextEncoder().encode(json);
     let bin = '';
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return `SLAC3:${btoa(bin)}`;
+    return `SLAC4:${btoa(bin)}`;
   }
 
   importFromText(input: string): { ok: boolean; message: string } {
     try {
       const trimmed = input.trim();
       let jsonStr = trimmed;
-      if (trimmed.startsWith('SLAC3:')) {
+      if (trimmed.startsWith('SLAC4:') || trimmed.startsWith('SLAC3:')) {
         const bin = atob(trimmed.slice(6));
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         jsonStr = new TextDecoder().decode(bytes);
       }
       const parsed = JSON.parse(jsonStr);
-      if (!parsed || typeof parsed !== 'object' || parsed.version !== SAVE_VERSION) {
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        typeof parsed.version !== 'number' ||
+        parsed.version < 3 ||
+        parsed.version > SAVE_VERSION
+      ) {
         return { ok: false, message: '存档格式或版本号不匹配' };
       }
       this.profile = migrateSaveProfile(parsed);

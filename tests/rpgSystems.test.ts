@@ -125,12 +125,12 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
     expect(profile.unlockedPets).toContain('pet_cat');
   });
 
-  it('round-trips SaveManager SLAC3 save codes cleanly', () => {
+  it('round-trips SaveManager SLAC4 save codes cleanly', () => {
     const save = new SaveManager();
     save.profile.credits = 9876;
     save.profile.level = 12;
     const code = save.exportCode();
-    expect(code.startsWith('SLAC3:')).toBe(true);
+    expect(code.startsWith('SLAC4:')).toBe(true);
 
     const save2 = new SaveManager();
     const res = save2.importFromText(code);

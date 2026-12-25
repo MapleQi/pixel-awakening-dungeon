@@ -1,4 +1,4 @@
-import { BiomeId, Difficulty, EquipSlot, ItemRarity, WeaponArchetype } from '../core/types';
+import { BiomeId, Difficulty, EquipSlot, ItemRarity, ProjectileShape, WeaponArchetype } from '../core/types';
 import { StatKey } from '../stats/statPipeline';
 
 export type ActId = 'academy' | 'tower';
@@ -15,6 +15,52 @@ export type MechanicId =
   | 'mech_crit_nova'
   | 'mech_dash_echo';
 
+export type ConditionExpr =
+  | { type: 'always' }
+  | { type: 'clear_chapter'; chapterIndex: number; difficulty?: Difficulty }
+  | { type: 'kill_enemies'; count: number }
+  | { type: 'enhance_any'; targetLevel: number; allowCraftFallback?: boolean }
+  | { type: 'craft_any'; count: number }
+  | { type: 'socket_any'; count: number }
+  | { type: 'legendary_found'; count: number }
+  | { type: 'collect_material'; materialId: string; count: number }
+  | { type: 'level_reach'; level: number }
+  | { type: 'flag_set'; key: string }
+  | { type: 'all_of'; conditions: ConditionExpr[] }
+  | { type: 'any_of'; conditions: ConditionExpr[] };
+
+export type WeaponDelivery = 'melee_wave' | 'projectile_fan' | 'mortar_blast' | 'homing_orb' | 'beam';
+
+export interface WeaponAttackDef {
+  archetype: WeaponArchetype;
+  delivery: WeaponDelivery;
+  projShape: ProjectileShape;
+  baseCd: number;
+  baseCount: number;
+  multishotBonus: number;
+  spreadRad: number;
+  jitterRad?: number;
+  speed: number;
+  useStatProjSpeed?: boolean;
+  radius: number;
+  life: number;
+  pierce: number;
+  homing: number;
+  explosiveRadius: number;
+  damageMult: number;
+  multishotDmgMult?: number;
+  waveDamageMult?: number;
+  waveColor?: number;
+  meleeRadius?: number;
+  meleeMultiRadius?: number;
+  meleeArc?: number;
+  meleeMultiArc?: number;
+  recoil: number;
+  shakeMag?: number;
+  color: number;
+  sfx: string;
+}
+
 export interface StatAffix {
   stat: StatKey;
   kind: 'flat' | 'pct';
@@ -27,6 +73,7 @@ export interface ItemTemplate {
   name: string;
   slot: EquipSlot;
   weaponArchetype?: WeaponArchetype;
+  attackOverride?: Partial<WeaponAttackDef>;
   iconKey: string;
   spriteKey?: string;
   tier: number; // 1..4 for Act I
@@ -131,6 +178,7 @@ export interface PetDef {
   assistColor: number;
   statBonuses: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
   unlockHint: string;
+  unlockCondition?: ConditionExpr;
   shopCost?: number;
 }
 
@@ -140,6 +188,8 @@ export interface TitleDef {
   color: string;
   desc: string;
   conditionDesc: string;
+  condition: ConditionExpr;
+  grantsGraduation?: boolean;
   passiveBonuses: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
 }
 
@@ -152,17 +202,14 @@ export interface DialogueLine {
 export interface QuestDef {
   id: string;
   order: number;
+  actId?: ActId;
   title: string;
   kind: 'main' | 'bounty';
   summary: string;
   introDialogue: DialogueLine[];
   completeDialogue: DialogueLine[];
-  objective:
-    | { type: 'clear_chapter'; chapterIndex: number; difficulty?: Difficulty }
-    | { type: 'kill_enemies'; count: number }
-    | { type: 'enhance_any'; targetLevel: number }
-    | { type: 'craft_any'; count: number }
-    | { type: 'socket_any'; count: number };
+  objective: ConditionExpr;
+  grantsGraduation?: boolean;
   rewards: {
     credits: number;
     xp: number;
@@ -172,6 +219,21 @@ export interface QuestDef {
     runeId?: MechanicId;
     potions?: number;
   };
+}
+
+export interface BiomeThemeDef {
+  id: BiomeId;
+  name: string;
+  floorBase: number;
+  floorAlt: number;
+  floorAccent: number;
+  wallTop: number;
+  wallFront: number;
+  wallHighlight: number;
+  pillarColor: number;
+  accentGlow: number;
+  fogTint: number;
+  torchColor: number;
 }
 
 export interface ChapterDef {
@@ -195,6 +257,60 @@ export interface ChapterDef {
   bossCoreMaterialId: string;
   setId?: string;
   dropSummary: string;
+}
+
+export interface TownCarpetDef {
+  tileX: number;
+  tileY: number;
+  tileW: number;
+  tileH: number;
+  pxOffsetX?: number;
+  pxOffsetY?: number;
+  pxTrimW?: number;
+  pxTrimH?: number;
+  mainColor: string;
+  trimColor: string;
+}
+
+export interface TownDecorPropDef {
+  spriteKey: string;
+  tileX: number;
+  tileY: number;
+  zOffset?: number;
+  fps?: number;
+  lightColor?: number;
+  lightScale?: number;
+  lightAlpha?: number;
+  lightOffsetY?: number;
+}
+
+export interface TownSceneDef {
+  id: string;
+  actId: ActId;
+  name: string;
+  cols: number;
+  rows: number;
+  spawnTile: { x: number; y: number };
+  pillars: Array<[number, number]>;
+  npcs: TownNpcDef[];
+  lamps: Array<{ tileX: number; tileY: number }>;
+  carpets: TownCarpetDef[];
+  decorProps: TownDecorPropDef[];
+  stainedGlassWindowCols: number[];
+  centerAstrolabeTile?: { x: number; y: number };
+  theme: BiomeThemeDef;
+}
+
+export interface ActDef {
+  id: ActId;
+  name: string;
+  subtitle: string;
+  atlasKey: string;
+  townDef: TownSceneDef;
+  biomes: Record<BiomeId, BiomeThemeDef>;
+  chapters: ChapterDef[];
+  materials: Record<string, MaterialDef>;
+  mainQuests: QuestDef[];
 }
 
 export interface PlayerStatsRecord {
@@ -235,6 +351,12 @@ export interface RpgSaveProfile {
   clearedChapters: Record<string, Difficulty[]>; // e.g. { ch1: ['normal', 'elite'] }
   graduated: boolean;
   stats: PlayerStatsRecord;
+  /** Extensible story/world progression flags for future Acts & sidequests (V4+). */
+  flags?: Record<string, boolean | number>;
+  /** Reserved town stash inventory for mid-late game loot hoarding (V4+). */
+  stash?: ItemInstance[];
+  /** Unlocked Act IDs (V4+). */
+  unlockedActs?: ActId[];
 }
 
 export interface BuildSummary {

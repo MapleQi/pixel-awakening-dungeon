@@ -1363,10 +1363,131 @@ def make_icon_ui_crest() -> Image.Image:
 
 
 # ==============================================================================
-# ATLAS PACKER (1024px wide power-of-two sheet)
+# MULTI-ATLAS PACKER + EXTERNAL PNG DROP-IN SUPPORT (art_src/<atlas_name>/)
 # ==============================================================================
+ART_SRC_DIR = os.path.join(ROOT, "art_src")
+
+
+def load_external_overrides(atlas_name: str, sprites: dict):
+    """
+    Merges optional external PNG sprites from art_src/<atlas_name>/:
+    - Single frame: <name>.png -> registers/overrides `sprites[name]`
+    - Horizontal strip: <prefix>_strip<N>.png -> slices into N equal frames `<prefix>_0 .. <prefix>_(N-1)`
+    """
+    folder = os.path.join(ART_SRC_DIR, atlas_name)
+    if not os.path.isdir(folder):
+        return 0
+    loaded = 0
+    for fname in sorted(os.listdir(folder)):
+        if not fname.lower().endswith(".png"):
+            continue
+        full = os.path.join(folder, fname)
+        stem = os.path.splitext(fname)[0]
+        img = Image.open(full).convert("RGBA")
+        # Detect _strip<N> horizontal animation strips (e.g. student_walk_strip4.png)
+        if "_strip" in stem:
+            prefix, tail = stem.rsplit("_strip", 1)
+            if tail.isdigit() and int(tail) > 0:
+                n = int(tail)
+                fw = img.width // n
+                for i in range(n):
+                    sprites[f"{prefix}_{i}"] = img.crop((i * fw, 0, (i + 1) * fw, img.height))
+                loaded += n
+                continue
+        sprites[stem] = img
+        loaded += 1
+    return loaded
+
+
+def pack_atlas(atlas_name: str, sprites: dict, atlas_w: int):
+    ext_count = load_external_overrides(atlas_name, sprites)
+
+    pad = 2
+    items = sorted(sprites.items(), key=lambda kv: (-kv[1].height, kv[0]))
+    x, y, row_h = pad, pad, 0
+    frames = {}
+    for name, img in items:
+        w, h = img.size
+        if x + w + pad > atlas_w:
+            x = pad
+            y += row_h + pad
+            row_h = 0
+        frames[name] = {"x": x, "y": y, "w": w, "h": h}
+        x += w + pad
+        row_h = max(row_h, h)
+    atlas_h = ((y + row_h + pad + 15) // 16) * 16
+
+    atlas = new_img(atlas_w, atlas_h)
+    for name, img in sprites.items():
+        f = frames[name]
+        atlas.paste(img, (f["x"], f["y"]))
+
+    png_path = os.path.join(OUT_DIR, f"{atlas_name}_atlas.png")
+    json_path = os.path.join(OUT_DIR, f"{atlas_name}_atlas.json")
+    atlas.save(png_path)
+    with open(json_path, "w", encoding="utf-8") as fp:
+        json.dump({"atlas": atlas_name, "width": atlas_w, "height": atlas_h, "frames": frames}, fp, indent=2)
+
+    print(
+        f"[{atlas_name}] Packed {len(sprites)} sprites ({ext_count} external overrides) -> "
+        f"{png_path} ({atlas_w}x{atlas_h}, {os.path.getsize(png_path)} bytes)"
+    )
+
+
 def build_atlas():
-    sprites = {
+    ui_sprites = {
+        "icon_wpn_pen": make_icon_box(icon_wpn_pen),
+        "icon_wpn_cube": make_icon_box(icon_wpn_cube),
+        "icon_wpn_cannon": make_icon_box(icon_wpn_cannon),
+        "icon_wpn_staff": make_icon_box(icon_wpn_staff),
+        "icon_head": make_icon_box(icon_head),
+        "icon_body": make_icon_box(icon_body),
+        "icon_hands": make_icon_box(icon_hands),
+        "icon_feet": make_icon_box(icon_feet),
+        "icon_accessory": make_icon_box(icon_accessory),
+        "icon_potion": make_icon_box(icon_potion),
+        "icon_credits": make_icon_box(icon_credits),
+        "icon_enhance_stone": make_icon_box(icon_enhance_stone),
+        "icon_mat_paper": make_icon_box(make_mat_icon("#d97706", "#fef3c7")),
+        "icon_mat_crystal": make_icon_box(make_mat_icon("#059669", "#a7f3d0")),
+        "icon_mat_iron": make_icon_box(make_mat_icon("#b91c1c", "#fca5a5")),
+        "icon_mat_stardust": make_icon_box(make_mat_icon("#6366f1", "#c7d2fe")),
+        "icon_core_ch1": make_icon_box(make_core_icon("#2775b8", "#8ee4fa")),
+        "icon_core_ch2": make_icon_box(make_core_icon("#1f7a4b", "#6ee7b7")),
+        "icon_core_ch3": make_icon_box(make_core_icon("#9b2226", "#f6dc8d")),
+        "icon_core_ch4": make_icon_box(make_core_icon("#5b2c86", "#f6dc8d")),
+        "icon_gem_red": make_icon_box(make_gem_icon("#c9383c", "#fca5a5")),
+        "icon_gem_yellow": make_icon_box(make_gem_icon("#d99a2b", "#fff0b5")),
+        "icon_gem_green": make_icon_box(make_gem_icon("#238c54", "#86efac")),
+        "icon_gem_purple": make_icon_box(make_gem_icon("#7b3ea8", "#d8b4fe")),
+        "icon_rune": make_icon_box(icon_rune),
+        "icon_ui_bag": make_icon_box(icon_ui_bag),
+        "icon_ui_anvil": make_icon_box(icon_ui_anvil),
+        "icon_ui_scroll": make_icon_box(icon_ui_scroll),
+        "icon_ui_shop": make_icon_box(icon_ui_shop),
+        "icon_ui_portal": make_icon_box(icon_ui_portal),
+        "icon_ui_paw": make_icon_box(icon_ui_paw),
+        "icon_ui_trophy": make_icon_box(icon_ui_trophy),
+        "icon_ui_gear": make_icon_box(icon_ui_gear),
+        "icon_ui_save": make_icon_box(icon_ui_save),
+        "icon_ui_music": make_icon_box(icon_ui_music),
+        "icon_ui_mute": make_icon_box(icon_ui_mute),
+        "icon_ui_sword": make_icon_box(icon_ui_sword),
+        "icon_ui_dash": make_icon_box(icon_ui_dash),
+        "icon_ui_door": make_icon_box(icon_ui_door),
+        "icon_ui_lock": make_icon_box(icon_ui_lock),
+        "icon_ui_unlock": make_icon_box(icon_ui_unlock),
+        "icon_ui_star": make_icon_box(icon_ui_star),
+        "icon_ui_crown": make_icon_box(icon_ui_crown),
+        "icon_ui_tower": make_icon_box(icon_ui_tower),
+        "icon_ui_fullscreen": make_icon_box(icon_ui_fullscreen),
+        "icon_ui_check": make_icon_box(icon_ui_check),
+        "icon_ui_warn": make_icon_box(icon_ui_warn),
+        "icon_ui_wax_seal": make_icon_box(icon_ui_wax_seal),
+        "icon_ui_crest": make_icon_ui_crest(),
+    }
+
+    act1_sprites = {
         # Hero (48x48)
         "student_0": make_student(0),
         "student_1": make_student(1),
@@ -1436,87 +1557,10 @@ def build_atlas():
         "prop_stall_0": make_prop_stall(),
         "prop_banner_0": make_prop_banner(0),
         "prop_banner_1": make_prop_banner(1),
-        # UI Icons (24x24 & 32x32 Crest)
-        "icon_wpn_pen": make_icon_box(icon_wpn_pen),
-        "icon_wpn_cube": make_icon_box(icon_wpn_cube),
-        "icon_wpn_cannon": make_icon_box(icon_wpn_cannon),
-        "icon_wpn_staff": make_icon_box(icon_wpn_staff),
-        "icon_head": make_icon_box(icon_head),
-        "icon_body": make_icon_box(icon_body),
-        "icon_hands": make_icon_box(icon_hands),
-        "icon_feet": make_icon_box(icon_feet),
-        "icon_accessory": make_icon_box(icon_accessory),
-        "icon_potion": make_icon_box(icon_potion),
-        "icon_credits": make_icon_box(icon_credits),
-        "icon_enhance_stone": make_icon_box(icon_enhance_stone),
-        "icon_mat_paper": make_icon_box(make_mat_icon("#d97706", "#fef3c7")),
-        "icon_mat_crystal": make_icon_box(make_mat_icon("#059669", "#a7f3d0")),
-        "icon_mat_iron": make_icon_box(make_mat_icon("#b91c1c", "#fca5a5")),
-        "icon_mat_stardust": make_icon_box(make_mat_icon("#6366f1", "#c7d2fe")),
-        "icon_core_ch1": make_icon_box(make_core_icon("#2775b8", "#8ee4fa")),
-        "icon_core_ch2": make_icon_box(make_core_icon("#1f7a4b", "#6ee7b7")),
-        "icon_core_ch3": make_icon_box(make_core_icon("#9b2226", "#f6dc8d")),
-        "icon_core_ch4": make_icon_box(make_core_icon("#5b2c86", "#f6dc8d")),
-        "icon_gem_red": make_icon_box(make_gem_icon("#c9383c", "#fca5a5")),
-        "icon_gem_yellow": make_icon_box(make_gem_icon("#d99a2b", "#fff0b5")),
-        "icon_gem_green": make_icon_box(make_gem_icon("#238c54", "#86efac")),
-        "icon_gem_purple": make_icon_box(make_gem_icon("#7b3ea8", "#d8b4fe")),
-        "icon_rune": make_icon_box(icon_rune),
-        "icon_ui_bag": make_icon_box(icon_ui_bag),
-        "icon_ui_anvil": make_icon_box(icon_ui_anvil),
-        "icon_ui_scroll": make_icon_box(icon_ui_scroll),
-        "icon_ui_shop": make_icon_box(icon_ui_shop),
-        "icon_ui_portal": make_icon_box(icon_ui_portal),
-        "icon_ui_paw": make_icon_box(icon_ui_paw),
-        "icon_ui_trophy": make_icon_box(icon_ui_trophy),
-        "icon_ui_gear": make_icon_box(icon_ui_gear),
-        "icon_ui_save": make_icon_box(icon_ui_save),
-        "icon_ui_music": make_icon_box(icon_ui_music),
-        "icon_ui_mute": make_icon_box(icon_ui_mute),
-        "icon_ui_sword": make_icon_box(icon_ui_sword),
-        "icon_ui_dash": make_icon_box(icon_ui_dash),
-        "icon_ui_door": make_icon_box(icon_ui_door),
-        "icon_ui_lock": make_icon_box(icon_ui_lock),
-        "icon_ui_unlock": make_icon_box(icon_ui_unlock),
-        "icon_ui_star": make_icon_box(icon_ui_star),
-        "icon_ui_crown": make_icon_box(icon_ui_crown),
-        "icon_ui_tower": make_icon_box(icon_ui_tower),
-        "icon_ui_fullscreen": make_icon_box(icon_ui_fullscreen),
-        "icon_ui_check": make_icon_box(icon_ui_check),
-        "icon_ui_warn": make_icon_box(icon_ui_warn),
-        "icon_ui_wax_seal": make_icon_box(icon_ui_wax_seal),
-        "icon_ui_crest": make_icon_ui_crest(),
     }
 
-    # Shelf-pack into 1024px wide power-of-two friendly sheet with 2px padding
-    pad = 2
-    atlas_w = 1024
-    items = sorted(sprites.items(), key=lambda kv: (-kv[1].height, kv[0]))
-    x, y, row_h = pad, pad, 0
-    frames = {}
-    for name, img in items:
-        w, h = img.size
-        if x + w + pad > atlas_w:
-            x = pad
-            y += row_h + pad
-            row_h = 0
-        frames[name] = {"x": x, "y": y, "w": w, "h": h}
-        x += w + pad
-        row_h = max(row_h, h)
-    atlas_h = ((y + row_h + pad + 15) // 16) * 16
-
-    atlas = new_img(atlas_w, atlas_h)
-    for name, img in sprites.items():
-        f = frames[name]
-        atlas.paste(img, (f["x"], f["y"]))
-
-    png_path = os.path.join(OUT_DIR, "academy_atlas.png")
-    json_path = os.path.join(OUT_DIR, "academy_atlas.json")
-    atlas.save(png_path)
-    with open(json_path, "w", encoding="utf-8") as fp:
-        json.dump({"width": atlas_w, "height": atlas_h, "frames": frames}, fp, indent=2)
-
-    print(f"Packed {len(sprites)} HD sprites into {png_path} ({atlas_w}x{atlas_h}, {os.path.getsize(png_path)} bytes)")
+    pack_atlas("ui", ui_sprites, 512)
+    pack_atlas("act1", act1_sprites, 1024)
 
 
 if __name__ == "__main__":

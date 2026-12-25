@@ -3,11 +3,14 @@ import { getItemTemplate } from '../../content/items/items';
 import { getPetDef, PETS } from '../../content/pets';
 import { getMainQuest, getNextMainQuest } from '../../content/quests/quests';
 import { TITLES } from '../../content/titles';
-import { Difficulty, ItemRarity } from '../core/types';
 import { SeededRNG } from '../core/rng';
+import { ItemRarity } from '../core/types';
 import { getHighestClearedChapter } from './blacksmith';
+import { evaluateCondition, isChapterCleared } from './conditionEngine';
 import { createGemInstance, createItemInstance, createRuneInstance, getSalvageValue } from './itemFactory';
-import { AttributeKey, ItemInstance, QuestDef, RpgSaveProfile } from './types';
+import { AttributeKey, QuestDef, RpgSaveProfile } from './types';
+
+export { isChapterCleared } from './conditionEngine';
 
 /**
  * Hardcore slow-burn XP curve: steady early leveling (Lv.1->5 in ~3-5 runs),
@@ -69,7 +72,6 @@ export function salvageItem(profile: RpgSaveProfile, itemUid: string): { ok: boo
   const item = profile.inventory[idx];
   if (item.locked) return { ok: false, message: '该装备已锁定，请先解锁' };
 
-  // Return any socketed gems automatically!
   for (const g of item.sockets) {
     if (g) profile.gems.unshift(g);
   }
@@ -147,9 +149,9 @@ export function adoptShopPet(profile: RpgSaveProfile, petId: string): { ok: bool
   const pet = getPetDef(petId);
   if (!pet || !pet.shopCost) return { ok: false, message: '该宠物无法直接购买' };
   if (profile.unlockedPets.includes(petId)) return { ok: false, message: '已领养该跟班' };
-  const maxCh = getHighestClearedChapter(profile);
-  if (petId === 'pet_owl' && maxCh < 1) return { ok: false, message: '需先通关第 1 章解锁领养' };
-  if (petId === 'pet_plane' && maxCh < 3) return { ok: false, message: '需先通关第 3 章解锁领养' };
+  if (pet.unlockCondition && !evaluateCondition(profile, pet.unlockCondition)) {
+    return { ok: false, message: `尚未达成领养条件：${pet.unlockHint}` };
+  }
   if (profile.credits < pet.shopCost) return { ok: false, message: `学分币不足（需要 ${pet.shopCost}）` };
 
   profile.credits -= pet.shopCost;
@@ -158,32 +160,10 @@ export function adoptShopPet(profile: RpgSaveProfile, petId: string): { ok: bool
   return { ok: true, message: `领养成功！【${pet.name}】已加入随行！` };
 }
 
-export function isChapterCleared(profile: RpgSaveProfile, chapterIndex: number, difficulty?: Difficulty): boolean {
-  const list = profile.clearedChapters[`ch${chapterIndex}`] ?? [];
-  if (!difficulty) return list.length > 0;
-  if (difficulty === 'normal') return list.length > 0; // Elite/Nightmare also count for normal quest
-  return list.includes(difficulty);
-}
-
 export function isMainQuestReadyToClaim(profile: RpgSaveProfile): boolean {
   const q = getMainQuest(profile.activeMainQuestId);
   if (!q || profile.completedQuests.includes(q.id)) return false;
-  const obj = q.objective;
-  if (obj.type === 'clear_chapter') {
-    return isChapterCleared(profile, obj.chapterIndex, obj.difficulty);
-  }
-  if (obj.type === 'enhance_any') {
-    if (profile.stats.maxEnhanceReached >= obj.targetLevel || profile.stats.itemsCrafted >= 1) return true;
-    const allItems: ItemInstance[] = [
-      ...Object.values(profile.equipped).filter((x): x is ItemInstance => Boolean(x)),
-      ...profile.inventory,
-    ];
-    return allItems.some((i) => i.enhanceLevel >= obj.targetLevel);
-  }
-  if (obj.type === 'craft_any') return profile.stats.itemsCrafted >= obj.count;
-  if (obj.type === 'socket_any') return profile.stats.gemsSocketed >= obj.count;
-  if (obj.type === 'kill_enemies') return profile.stats.totalKills >= obj.count;
-  return false;
+  return evaluateCondition(profile, q.objective);
 }
 
 export function claimMainQuestReward(profile: RpgSaveProfile): {
@@ -218,7 +198,7 @@ export function claimMainQuestReward(profile: RpgSaveProfile): {
   }
 
   let graduatedNow = false;
-  if (q.id === 'q5_clocktower') {
+  if (q.grantsGraduation) {
     profile.graduated = true;
     graduatedNow = true;
   }
@@ -254,33 +234,28 @@ export function claimBountyReward(profile: RpgSaveProfile): { ok: boolean; messa
 
 export function syncAchievementTitles(profile: RpgSaveProfile): string[] {
   const newlyUnlocked: string[] = [];
-  const grant = (id: string) => {
-    if (!profile.unlockedTitles.includes(id)) {
-      profile.unlockedTitles.push(id);
-      newlyUnlocked.push(id);
+  for (const title of TITLES) {
+    if (evaluateCondition(profile, title.condition)) {
+      if (!profile.unlockedTitles.includes(title.id)) {
+        profile.unlockedTitles.push(title.id);
+        newlyUnlocked.push(title.id);
+      }
+      if (title.grantsGraduation) {
+        profile.graduated = true;
+      }
     }
-  };
-  grant('title_freshman');
-  if (isChapterCleared(profile, 1)) grant('title_early_bird');
-  if (isChapterCleared(profile, 2)) grant('title_alchemist');
-  if (isChapterCleared(profile, 3)) grant('title_gym_ace');
-  if (isChapterCleared(profile, 4)) {
-    grant('title_graduate');
-    profile.graduated = true;
   }
-  if (profile.stats.itemsCrafted >= 1) grant('title_crafter');
-  if (profile.stats.maxEnhanceReached >= 5) grant('title_steady_forge');
-  if (profile.stats.legendariesFound >= 1) grant('title_legend_hunter');
-  if (profile.stats.totalKills >= 150) grant('title_slayer');
 
-  // Keep valid titles only
   const validIds = new Set(TITLES.map((t) => t.id));
   profile.unlockedTitles = profile.unlockedTitles.filter((t) => validIds.has(t));
   if (!profile.activeTitleId || !profile.unlockedTitles.includes(profile.activeTitleId)) {
     profile.activeTitleId = profile.unlockedTitles[profile.unlockedTitles.length - 1] ?? 'title_freshman';
   }
-  // Keep valid pets
   const validPets = new Set(PETS.map((p) => p.id));
   profile.unlockedPets = profile.unlockedPets.filter((p) => validPets.has(p));
   return newlyUnlocked;
+}
+
+export function hasClearedChapter(profile: RpgSaveProfile, ch: number): boolean {
+  return isChapterCleared(profile, ch);
 }

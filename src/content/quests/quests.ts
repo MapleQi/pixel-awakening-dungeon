@@ -56,7 +56,7 @@ export const MAIN_QUESTS: QuestDef[] = [
         text: '不错，手感沉稳多了吧？咱学院工坊讲究科学保底，强化绝不碎装！收下这枚【多重齐射符文】，嵌进带孔装备里你就知道什么叫质变了！',
       },
     ],
-    objective: { type: 'enhance_any', targetLevel: 3 },
+    objective: { type: 'enhance_any', targetLevel: 3, allowCraftFallback: true },
     rewards: {
       credits: 220,
       xp: 160,
@@ -143,6 +143,7 @@ export const MAIN_QUESTS: QuestDef[] = [
       },
     ],
     objective: { type: 'clear_chapter', chapterIndex: 4, difficulty: 'normal' },
+    grantsGraduation: true,
     rewards: {
       credits: 2200,
       xp: 1500,

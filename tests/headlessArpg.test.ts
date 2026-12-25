@@ -108,5 +108,15 @@ describe('Headless Dual-Scene ARPG Simulation', () => {
     expect(profile.materials.mat_paper).toBe(7);
     expect(profile.materials.core_ch1).toBe(1);
     expect(profile.inventory.some((i) => i.uid === foundEquip.uid)).toBe(true);
+
+    // Regression check: returning to Town after dungeon defeat must clear hurtFlash & invulnTimer so hero never flickers white
+    expect(sim.player.hurtFlash).toBe(0);
+    expect(sim.player.invulnTimer).toBe(0);
+    sim.enterTown();
+    expect(sim.player.hurtFlash).toBe(0);
+    expect(sim.player.invulnTimer).toBe(0);
+    sim.step(1 / 60, emptyInput());
+    expect(sim.player.hurtFlash).toBe(0);
+    expect(sim.player.invulnTimer).toBe(0);
   });
 });

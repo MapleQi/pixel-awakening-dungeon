@@ -20,21 +20,17 @@ interface Props {
   bridge: GameBridge;
 }
 
+/**
+ * Root UI Shell — Event-Driven Only!
+ * Subscribes strictly to discrete UI state changes (modal open/close, gear mutations,
+ * notices, scene switches). High-frequency 12Hz HP/CD/minimap ticks are isolated inside
+ * HudOverlay and VirtualControls so heavy Grimoire modals never re-render needlessly!
+ */
 export const App: React.FC<Props> = ({ bridge }) => {
-  const [, setTick] = useState(0);
+  const [, setVersion] = useState(0);
 
   useEffect(() => {
-    const unsub = bridge.subscribe(() => setTick((t) => t + 1));
-    // Smooth 12Hz HUD refresh while actively playing so HP/CD/minimap stay silky without stressing React
-    const timer = window.setInterval(() => {
-      if (bridge.sim.sceneMode !== 'title') {
-        setTick((t) => t + 1);
-      }
-    }, 85);
-    return () => {
-      unsub();
-      window.clearInterval(timer);
-    };
+    return bridge.subscribe(() => setVersion((v) => v + 1));
   }, [bridge]);
 
   const { sim } = bridge;
@@ -44,7 +40,7 @@ export const App: React.FC<Props> = ({ bridge }) => {
       {/* Illuminated Grimoire & Brass Orrery Title Screen */}
       {sim.sceneMode === 'title' && <TitleScreen bridge={bridge} />}
 
-      {/* Active Game HUD */}
+      {/* Active Game HUD (manages its own isolated 12Hz HP/minimap refresh) */}
       {sim.sceneMode !== 'title' && <HudOverlay bridge={bridge} />}
 
       {/* Mobile Landscape Virtual Controls (hidden whenever a modal or settlement is open) */}
@@ -53,7 +49,7 @@ export const App: React.FC<Props> = ({ bridge }) => {
         bridge.modal === 'none' &&
         !bridge.settlement && <VirtualControls bridge={bridge} />}
 
-      {/* Open Grimoire RPG Modals */}
+      {/* Open Grimoire RPG Modals (re-render ONLY on explicit UI/profile mutations) */}
       {bridge.modal === 'character' && <CharacterModal bridge={bridge} />}
       {bridge.modal === 'forge' && <ForgeModal bridge={bridge} />}
       {bridge.modal === 'shop' && <ShopModal bridge={bridge} />}

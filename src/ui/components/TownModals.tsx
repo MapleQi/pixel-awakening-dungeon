@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ACT1_CHAPTERS, MATERIALS } from '../../content/acts/act1_academy';
+import { getActDef, getAllMaterials, getChaptersForAct } from '../../content/registry/actRegistry';
 import { SHOP_OFFERS } from '../../content/crafting/crafting';
 import { PETS } from '../../content/pets';
 import { getMainQuest, MAIN_QUESTS } from '../../content/quests/quests';
@@ -247,7 +247,9 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
   const [selectedCh, setSelectedCh] = useState<number>(Math.min(4, getHighestClearedChapter(p) + 1));
   const [diff, setDiff] = useState<Difficulty>('normal');
 
-  const ch = ACT1_CHAPTERS.find((c) => c.index === selectedCh) ?? ACT1_CHAPTERS[0];
+  const actDef = getActDef(p.act);
+  const chapters = getChaptersForAct(p.act);
+  const ch = chapters.find((c) => c.index === selectedCh) ?? chapters[0];
   const chUnlocked = ch.unlockReqChapter === 0 || isChapterCleared(p, ch.unlockReqChapter);
   const diffUnlocked =
     diff === 'normal' ||
@@ -268,7 +270,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
         <div className="modal-head">
           <div className="mh-title">
             <PxIcon bridge={bridge} name="icon_ui_portal" size="md" />
-            <span>试炼传送阵 · 第一幕【星辉魔导学院】</span>
+            <span>试炼传送阵 · {actDef.name}</span>
             <span className="mh-sub">
               <span className="inline-pair">
                 <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
@@ -289,7 +291,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
           <div className="modal-pane left-pane">
             <div className="sec-label">选择试炼章节</div>
             <div className="gear-list">
-              {ACT1_CHAPTERS.map((c) => {
+              {chapters.map((c) => {
                 const unlocked = c.unlockReqChapter === 0 || isChapterCleared(p, c.unlockReqChapter);
                 const clearedDiffs = p.clearedChapters[c.id] ?? [];
                 return (
@@ -629,7 +631,7 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
           <textarea
             className="save-textarea"
             rows={3}
-            placeholder="粘贴 SLAC3:... 存档码或 JSON 内容后点击导入..."
+            placeholder="粘贴 SLAC4: / SLAC3: 存档码或 JSON 内容后点击导入..."
             value={importTxt}
             onChange={(e) => setImportTxt(e.target.value)}
           />
@@ -685,6 +687,7 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
   const st = bridge.settlement;
   if (!st) return null;
   const { outcome, loot } = st;
+  const allMaterials = getAllMaterials();
   const isWin = outcome === 'victory';
   const isExtract = outcome === 'extracted';
 
@@ -738,7 +741,7 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
                 const lost = loot.lostMaterials[mid] ?? 0;
                 return (
                   <span key={mid} className="mat-chip">
-                    {MATERIALS[mid]?.name ?? mid} +{qty - lost}
+                    {allMaterials[mid]?.name ?? mid} +{qty - lost}
                     {lost > 0 ? <em className="loss-tag"> (-{lost})</em> : null}
                   </span>
                 );

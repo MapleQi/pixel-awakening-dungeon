@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GameBridge } from '../gameBridge';
 import { PxIcon } from './PxIcon';
 
@@ -12,6 +12,12 @@ interface Props {
  * - Right: Smart Auto-Aim Attack seal (drag to manually aim), Dash, Potion, Auto-Fire & Contextual Interact
  */
 export const VirtualControls: React.FC<Props> = ({ bridge }) => {
+  const [, setCtrlTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setCtrlTick((t) => t + 1), 85);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const { sim, input } = bridge;
   const inDungeon = sim.sceneMode === 'dungeon';
 
