@@ -33,10 +33,15 @@ export const SpireChoiceModal: React.FC<Props> = ({ bridge }) => {
               {isPreBoss ? '终极抉择：迎战守关首领或见好就收' : `抉择第 ${spire.currentLayer + 1} 层试炼契约`}
             </span>
           </div>
-          <div className="spire-mult-stamp">
-            <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
-            <span>当前倍率</span>
-            <b className="num-font">×{spire.lootMult.toFixed(2)}</b>
+          <div className="spire-head-right">
+            <div className="spire-mult-stamp">
+              <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
+              <span>当前倍率</span>
+              <b className="num-font">×{spire.lootMult.toFixed(2)}</b>
+            </div>
+            <button className="close-btn" onClick={() => bridge.closeSpireChoice()} aria-label="暂时返回场地">
+              ✕
+            </button>
           </div>
         </div>
 
@@ -54,7 +59,7 @@ export const SpireChoiceModal: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_credits" size="xs" />
               <span>
                 袋内已囤：<b className="num-font">+{loot.creditsCollected}</b> 学分币 ·{' '}
-                <b className="num-font">{loot.itemsCollected.length}</b> 装备 ·{' '}
+                <b className="num-font">{loot.gemsCollected.length}</b> 宝石/符文 ·{' '}
                 <b className="num-font">{matTotal}</b> 材料
               </span>
             </div>
@@ -124,7 +129,7 @@ export const SpireChoiceModal: React.FC<Props> = ({ bridge }) => {
             <div className="sef-copy">
               <b>见好就收？</b>
               <span>
-                现在撤离可 <b>100%</b> 带回袋内全部战利品；若深潜翻车，装备/经验保留，但会遗落本趟 30% 未结算学分与普通材料。
+                现在撤离可 <b>100%</b> 带回袋内全部学分、材料与符文回主城买神装；若深潜翻车，经验与宝石保留，但会遗落本趟 30% 未结算学分与普通材料。
               </span>
             </div>
             <button className="act-btn extract-cta" onClick={() => bridge.safeExtract()}>

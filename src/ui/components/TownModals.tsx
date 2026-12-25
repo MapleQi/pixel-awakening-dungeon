@@ -379,7 +379,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
                 <b>主要战利品：</b>
                 {ch.dropSummary}
                 <div className="rule-note">
-                  5 层无缝星辉试炼穹顶：告别跑图开小房间！每肃清 1 层即可在「深潜加码（叠高掉落倍率 + 领本局星辉祝福）」与「见好就收安全撤离（100%带回收益）」间抉择；中途战败经验与装备 100% 保留，仅遗落 30% 未结算学分与普通材料。
+                  5 层星辉试炼穹顶：每层肃清后中央会开启【星辉传送门】，走近按 E 抉择深潜加码或见好就收安全撤离！试炼专注产出海量学分币、强化石、核心与符文，回主城右上【装备商 · 巴伦】即可购买神装！
                 </div>
               </div>
 
@@ -617,6 +617,53 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
           </button>
         </div>
         <div className="modal-single-scroll settings-body">
+          <div className="sec-label">声音与音量调节（BGM / 音效）</div>
+          <div className="audio-slider-box">
+            <div className="vol-row">
+              <span className="vol-lbl inline-pair">
+                <PxIcon bridge={bridge} name={bridge.audio.bgmEnabled ? 'icon_ui_music' : 'icon_ui_mute'} size="xs" />
+                <span>背景音乐</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={bridge.audio.bgmEnabled ? Math.round(bridge.audio.bgmVolume * 100) : 0}
+                onChange={(e) => bridge.setBgmVolume(Number(e.target.value) / 100)}
+                className="parch-range"
+              />
+              <span className="vol-pct num-font">
+                {bridge.audio.bgmEnabled ? `${Math.round(bridge.audio.bgmVolume * 100)}%` : '静音'}
+              </span>
+            </div>
+            <div className="vol-row">
+              <span className="vol-lbl inline-pair">
+                <PxIcon bridge={bridge} name={bridge.audio.muted ? 'icon_ui_mute' : 'icon_ui_sword'} size="xs" />
+                <span>战斗音效</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={bridge.audio.muted ? 0 : Math.round(bridge.audio.sfxVolume * 100)}
+                onChange={(e) => bridge.setSfxVolume(Number(e.target.value) / 100)}
+                className="parch-range"
+              />
+              <span className="vol-pct num-font">
+                {bridge.audio.muted ? '静音' : `${Math.round(bridge.audio.sfxVolume * 100)}%`}
+              </span>
+              <button
+                className="mini-btn"
+                onClick={() => {
+                  bridge.audio.init();
+                  bridge.audio.play('loot_rare');
+                }}
+              >
+                试听
+              </button>
+            </div>
+          </div>
+
           <div className="sec-label">GitHub Pages 跨设备存档备份（防清缓存丢档）</div>
           <div className="btn-row">
             <button className="act-btn primary" onClick={copyCode}>
@@ -735,10 +782,8 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
               {loot.lostCredits > 0 && <em className="loss-tag">遗落 -{loot.lostCredits}</em>}
             </div>
             <div className="sg-card">
-              <small>安全带回装备 / 宝石</small>
-              <b>
-                {loot.itemsCollected.length} 装备 · {loot.gemsCollected.length} 宝石
-              </b>
+              <small>安全带回宝石 / 符文</small>
+              <b className="num-font">{loot.gemsCollected.length} 枚</b>
             </div>
           </div>
 
@@ -759,7 +804,7 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
 
           {outcome === 'defeat' && (
             <div className="rule-note">
-              已获得的经验、装备、宝石与 Boss 核心 100% 保留；仅本趟未撤离的 30% 学分币与普通材料在紧急传送中遗落。回主城加点强化后再来复仇吧！
+              已获得的经验、宝石/符文与 Boss 核心 100% 保留；仅本趟未撤离的 30% 学分币与普通材料在紧急传送中遗落。回主城找【装备商 · 巴伦】添置新装备再来复仇吧！
             </div>
           )}
 

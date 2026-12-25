@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buyCatalogGear, buyFeaturedGear, rollFeaturedGearStock } from '../src/content/shop/gearShop';
 import { createFreshRpgProfile, SaveManager } from '../src/platform/saveManager';
 import { SeededRNG } from '../src/sim/core/rng';
 import {
@@ -137,5 +138,24 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
     expect(res.ok).toBe(true);
     expect(save2.profile.credits).toBe(9876);
     expect(save2.profile.level).toBe(12);
+  });
+
+  it('supports dedicated Gear Merchant featured rolls and catalog purchases', () => {
+    const rng = new SeededRNG(888);
+    const profile = createFreshRpgProfile(888);
+    profile.credits = 2000;
+
+    const stock = rollFeaturedGearStock(profile, rng);
+    expect(stock.length).toBe(6);
+
+    const first = stock[0];
+    const bought = buyFeaturedGear(profile, stock, first.item.uid);
+    expect(bought.ok).toBe(true);
+    expect(first.sold).toBe(true);
+    expect(profile.inventory.some((i) => i.uid === first.item.uid)).toBe(true);
+
+    const catRes = buyCatalogGear(profile, 'gear_wpn_cube_t1_unc', rng);
+    expect(catRes.ok).toBe(true);
+    expect(catRes.item?.templateId).toBe('wpn_cube_t1');
   });
 });

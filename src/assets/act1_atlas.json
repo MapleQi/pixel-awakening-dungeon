@@ -1,7 +1,7 @@
 {
   "atlas": "act1",
   "width": 1024,
-  "height": 240,
+  "height": 256,
   "frames": {
     "boss_clock_0": {
       "x": 2,
@@ -171,206 +171,224 @@
       "w": 48,
       "h": 48
     },
-    "npc_blacksmith_0": {
+    "npc_armorer_0": {
       "x": 802,
       "y": 100,
       "w": 48,
       "h": 48
     },
-    "npc_blacksmith_1": {
+    "npc_armorer_1": {
       "x": 852,
       "y": 100,
       "w": 48,
       "h": 48
     },
-    "npc_mentor_0": {
+    "npc_blacksmith_0": {
       "x": 902,
       "y": 100,
       "w": 48,
       "h": 48
     },
-    "npc_mentor_1": {
+    "npc_blacksmith_1": {
       "x": 952,
       "y": 100,
       "w": 48,
       "h": 48
     },
-    "npc_merchant_0": {
+    "npc_mentor_0": {
       "x": 2,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "npc_merchant_1": {
+    "npc_mentor_1": {
       "x": 52,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "origami_0": {
+    "npc_merchant_0": {
       "x": 102,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "origami_1": {
+    "npc_merchant_1": {
       "x": 152,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "portal_dungeon_0": {
+    "origami_0": {
       "x": 202,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "portal_dungeon_1": {
+    "origami_1": {
       "x": 252,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "portal_tower_0": {
+    "portal_dungeon_0": {
       "x": 302,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "prop_bookshelf_0": {
+    "portal_dungeon_1": {
       "x": 352,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "prop_forge_hearth_0": {
+    "portal_tower_0": {
       "x": 402,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "prop_forge_hearth_1": {
+    "prop_bookshelf_0": {
       "x": 452,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "prop_stall_0": {
+    "prop_forge_hearth_0": {
       "x": 502,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "shrine_0": {
+    "prop_forge_hearth_1": {
       "x": 552,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "shrine_1": {
+    "prop_stall_0": {
       "x": 602,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "student_0": {
+    "prop_weapon_rack_0": {
       "x": 652,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "student_1": {
+    "shrine_0": {
       "x": 702,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "type_golem_0": {
+    "shrine_1": {
       "x": 752,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "type_golem_1": {
+    "student_0": {
       "x": 802,
       "y": 150,
       "w": 48,
       "h": 48
     },
-    "prop_banner_0": {
+    "student_1": {
       "x": 852,
       "y": 150,
+      "w": 48,
+      "h": 48
+    },
+    "type_golem_0": {
+      "x": 902,
+      "y": 150,
+      "w": 48,
+      "h": 48
+    },
+    "type_golem_1": {
+      "x": 952,
+      "y": 150,
+      "w": 48,
+      "h": 48
+    },
+    "prop_banner_0": {
+      "x": 2,
+      "y": 200,
       "w": 24,
       "h": 40
     },
     "prop_banner_1": {
-      "x": 878,
-      "y": 150,
+      "x": 28,
+      "y": 200,
       "w": 24,
       "h": 40
     },
     "pet_cat_0": {
-      "x": 904,
-      "y": 150,
+      "x": 54,
+      "y": 200,
       "w": 32,
       "h": 32
     },
     "pet_cat_1": {
-      "x": 938,
-      "y": 150,
+      "x": 88,
+      "y": 200,
       "w": 32,
       "h": 32
     },
     "pet_owl_0": {
-      "x": 972,
-      "y": 150,
+      "x": 122,
+      "y": 200,
       "w": 32,
       "h": 32
     },
     "pet_owl_1": {
-      "x": 2,
+      "x": 156,
       "y": 200,
       "w": 32,
       "h": 32
     },
     "pet_plane_0": {
-      "x": 36,
+      "x": 190,
       "y": 200,
       "w": 32,
       "h": 32
     },
     "pet_plane_1": {
-      "x": 70,
+      "x": 224,
       "y": 200,
       "w": 32,
       "h": 32
     },
     "wpn_alch_cannon_0": {
-      "x": 104,
+      "x": 258,
       "y": 200,
       "w": 44,
       "h": 24
     },
     "wpn_cube_gun_0": {
-      "x": 150,
+      "x": 304,
       "y": 200,
       "w": 44,
       "h": 24
     },
     "wpn_cube_gun_1": {
-      "x": 196,
+      "x": 350,
       "y": 200,
       "w": 44,
       "h": 24
     },
     "wpn_pen_blade_0": {
-      "x": 242,
+      "x": 396,
       "y": 200,
       "w": 44,
       "h": 24
     },
     "wpn_star_staff_0": {
-      "x": 288,
+      "x": 442,
       "y": 200,
       "w": 44,
       "h": 24

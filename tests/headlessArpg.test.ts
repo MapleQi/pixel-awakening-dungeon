@@ -31,10 +31,11 @@ describe('Headless Dual-Scene ARPG & Astral Trial Spire Simulation', () => {
     profile.activePetId = 'pet_cat';
     const sim = new GameSimulation(profile, 2026);
 
-    // 1. Town Plaza verification
+    // 1. Town Plaza verification (6 NPCs including Upper-Right Armorer Baron + South Act II Gate)
     sim.enterTown();
     expect(sim.sceneMode).toBe('town');
-    expect(sim.town?.npcs.length).toBe(5);
+    expect(sim.town?.npcs.length).toBe(6);
+    expect(sim.town?.npcs.some((n) => n.id === 'armorer')).toBe(true);
 
     const mentor = sim.town!.npcs.find((n) => n.id === 'mentor')!;
     sim.player.x = (mentor.tileX + 0.5) * 40;
@@ -71,12 +72,12 @@ describe('Headless Dual-Scene ARPG & Astral Trial Spire Simulation', () => {
     expect(sim.spire?.maxLayers).toBe(5);
     expect(sim.canSafeExtract()).toBe(false);
 
-    // Fight continuously until Layer 1 clears and transitions into `spire_choice`!
+    // Fight continuously until Layer 1 clears and spawns the interactive Spire Portal!
     const fightInput = emptyInput();
     fightInput.fireHeld = true;
     fightInput.autoFire = true;
     let ticks = 0;
-    while (sim.state === 'dungeon_playing' && ticks < 1500) {
+    while (!sim.spire?.spirePortal?.active && ticks < 1500) {
       ticks++;
       fightInput.dashPressed = ticks % 120 === 60;
       sim.step(1 / 60, fightInput);
@@ -84,10 +85,30 @@ describe('Headless Dual-Scene ARPG & Astral Trial Spire Simulation', () => {
       expect(Number.isFinite(sim.player.x)).toBe(true);
     }
 
-    // Layer 1 must have cleared into the between-layers gambler's choice screen!
-    expect(sim.state).toBe('spire_choice');
+    // Layer 1 clears -> spawns portal in center WITHOUT forcing modal open until player interacts!
+    expect(sim.state).toBe('dungeon_playing');
+    expect(sim.spire!.spirePortal?.active).toBe(true);
+    expect(sim.spire!.spirePortal?.kind).toBe('ascend');
     expect(sim.canSafeExtract()).toBe(true);
+    // Dungeons no longer drop equipment!
+    expect(sim.runLoot!.itemsCollected.length).toBe(0);
+
+    // Move hero to the Spire Portal and press E -> opens between-layers gambler's choice screen!
+    sim.player.x = sim.spire!.spirePortal!.x;
+    sim.player.y = sim.spire!.spirePortal!.y;
+    const portalInp = emptyInput();
+    portalInp.interactPressed = true;
+    sim.step(1 / 60, portalInp);
+    expect(sim.state).toBe('spire_choice');
     expect(sim.spire!.pendingChoices.length).toBe(3);
+
+    // Closing modal returns cleanly to arena while keeping portal active
+    sim.closeSpireChoice();
+    expect(sim.state).toBe('dungeon_playing');
+    expect(sim.spire!.spirePortal?.active).toBe(true);
+    sim.setInteractCooldown(0);
+    expect(sim.interactSpirePortal()).toBe(true);
+    expect(sim.state).toBe('spire_choice');
 
     // Pick a Layer 2 contract -> Run Blessing applies, lootMult rises, combat resumes on Layer 2!
     const multBefore = sim.spire!.lootMult;

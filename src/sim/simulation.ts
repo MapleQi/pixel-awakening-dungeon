@@ -49,7 +49,9 @@ import {
 } from './systems/lootSystem';
 import { stepPet } from './systems/petSystem';
 import {
+  activateSpirePortal,
   createInitialSpireState,
+  spawnBossVictoryPortal,
   spawnMinionInRoom as sysSpawnMinionInRoom,
   startSpireLayer,
   stepEnemies,
@@ -418,6 +420,22 @@ export class GameSimulation implements AIHost, SimContext {
     return true;
   }
 
+  closeSpireChoice(): void {
+    if (this.state === 'spire_choice') {
+      this.state = 'dungeon_playing';
+      this.setInteractCooldown(0.3);
+    }
+  }
+
+  interactSpirePortal(): boolean {
+    if (this.sceneMode !== 'dungeon' || this.state !== 'dungeon_playing') return false;
+    const portal = this.spire?.spirePortal;
+    if (!portal?.active) return false;
+    if (dist(this.player.x, this.player.y, portal.x, portal.y) > 120) return false;
+    this.setInteractCooldown(0.3);
+    return activateSpirePortal(this);
+  }
+
   private clearCombatEntities(): void {
     this.enemies.length = 0;
     this.playerProjs.releaseAll();
@@ -470,7 +488,7 @@ export class GameSimulation implements AIHost, SimContext {
 
     this.stepPlayerDungeon(dt, input);
     stepPet(this, dt, true);
-    stepRoomProgression(this, dt);
+    stepRoomProgression(this, dt, input);
     stepSpawnPortals(this, dt);
     stepEnemies(this, dt, this);
     stepPlayerProjectiles(this, dt);
@@ -487,7 +505,7 @@ export class GameSimulation implements AIHost, SimContext {
         pk.y += Math.sin(ang) * 520 * dt;
       }
       if (this.bossClearTimer <= 0) {
-        this.finalizeDungeonRun('victory');
+        spawnBossVictoryPortal(this);
       }
     }
   }
@@ -578,6 +596,10 @@ export class GameSimulation implements AIHost, SimContext {
 
   getNearbyDungeonInteractLabel(): string | null {
     if (this.sceneMode !== 'dungeon') return null;
+    const portal = this.spire?.spirePortal;
+    if (portal?.active && dist(this.player.x, this.player.y, portal.x, portal.y) < 105) {
+      return portal.kind === 'victory' ? '凯旋传送门 · 通关结算' : '星辉传送门 · 抉择下一层';
+    }
     for (const sh of this.shrines) {
       if (!sh.used && dist(this.player.x, this.player.y, sh.x, sh.y) < 75) {
         return '饮用星泉回复';

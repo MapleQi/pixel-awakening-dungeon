@@ -141,158 +141,164 @@
       "w": 24,
       "h": 24
     },
-    "icon_ui_bag": {
+    "icon_ui_armory": {
       "x": 106,
+      "y": 36,
+      "w": 24,
+      "h": 24
+    },
+    "icon_ui_bag": {
+      "x": 132,
       "y": 36,
       "w": 24,
       "h": 24
     },
     "icon_ui_check": {
-      "x": 132,
+      "x": 158,
       "y": 36,
       "w": 24,
       "h": 24
     },
     "icon_ui_crown": {
-      "x": 158,
+      "x": 184,
       "y": 36,
       "w": 24,
       "h": 24
     },
     "icon_ui_dash": {
-      "x": 184,
+      "x": 210,
       "y": 36,
       "w": 24,
       "h": 24
     },
     "icon_ui_door": {
-      "x": 210,
+      "x": 236,
       "y": 36,
       "w": 24,
       "h": 24
     },
     "icon_ui_fullscreen": {
-      "x": 236,
+      "x": 262,
       "y": 36,
       "w": 24,
       "h": 24
     },
     "icon_ui_gear": {
-      "x": 262,
-      "y": 36,
-      "w": 24,
-      "h": 24
-    },
-    "icon_ui_lock": {
       "x": 288,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_music": {
+    "icon_ui_lock": {
       "x": 314,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_mute": {
+    "icon_ui_music": {
       "x": 340,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_paw": {
+    "icon_ui_mute": {
       "x": 366,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_portal": {
+    "icon_ui_paw": {
       "x": 392,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_save": {
+    "icon_ui_portal": {
       "x": 418,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_scroll": {
+    "icon_ui_save": {
       "x": 444,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_shop": {
+    "icon_ui_scroll": {
       "x": 470,
       "y": 36,
       "w": 24,
       "h": 24
     },
-    "icon_ui_star": {
+    "icon_ui_shop": {
       "x": 2,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_ui_sword": {
+    "icon_ui_star": {
       "x": 28,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_ui_tower": {
+    "icon_ui_sword": {
       "x": 54,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_ui_trophy": {
+    "icon_ui_tower": {
       "x": 80,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_ui_unlock": {
+    "icon_ui_trophy": {
       "x": 106,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_ui_warn": {
+    "icon_ui_unlock": {
       "x": 132,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_ui_wax_seal": {
+    "icon_ui_warn": {
       "x": 158,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_wpn_cannon": {
+    "icon_ui_wax_seal": {
       "x": 184,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_wpn_cube": {
+    "icon_wpn_cannon": {
       "x": 210,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_wpn_pen": {
+    "icon_wpn_cube": {
       "x": 236,
       "y": 62,
       "w": 24,
       "h": 24
     },
-    "icon_wpn_staff": {
+    "icon_wpn_pen": {
       "x": 262,
+      "y": 62,
+      "w": 24,
+      "h": 24
+    },
+    "icon_wpn_staff": {
+      "x": 288,
       "y": 62,
       "w": 24,
       "h": 24

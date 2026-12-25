@@ -36,6 +36,44 @@ interface SlashFx {
   color: number;
   life: number;
   maxLife: number;
+  swingDir: 1 | -1;
+}
+
+/**
+ * Draws a crisp, tapered crescent blade ribbon as a closed polygon.
+ * Avoids PixiJS v8 bare `.arc()` path-chaining artifacts (zero stray straight lines!).
+ */
+function drawCrescentRibbon(
+  gfx: Graphics,
+  cx: number,
+  cy: number,
+  radius: number,
+  startAng: number,
+  endAng: number,
+  maxThickness: number,
+  color: number,
+  alpha: number,
+  segments = 14
+): void {
+  if (maxThickness <= 0.4 || alpha <= 0.01) return;
+  const pts: number[] = [];
+  // Outer curved edge
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const a = startAng + (endAng - startAng) * t;
+    const taper = Math.sin(t * Math.PI);
+    const rOut = radius + maxThickness * 0.55 * taper;
+    pts.push(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+  }
+  // Inner curved edge reversed
+  for (let i = segments; i >= 0; i--) {
+    const t = i / segments;
+    const a = startAng + (endAng - startAng) * t;
+    const taper = Math.sin(t * Math.PI);
+    const rIn = Math.max(4, radius - maxThickness * 0.45 * taper);
+    pts.push(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+  }
+  gfx.poly(pts, true).fill({ color, alpha });
 }
 
 interface LightningFx {
@@ -89,6 +127,7 @@ export class VfxSystem {
   private floatTexts: FloatTextFx[] = [];
   private afterimages: AfterimageFx[] = [];
   private lootLabels: Text[] = [];
+  private slashFlipSeq = 0;
 
   constructor(
     private readonly assets: AssetRegistry,
@@ -117,6 +156,7 @@ export class VfxSystem {
         });
       }
     } else if (ev.type === 'slash') {
+      const swingDir: 1 | -1 = this.slashFlipSeq++ % 2 === 0 ? 1 : -1;
       this.slashes.push({
         x: ev.x,
         y: ev.y,
@@ -126,6 +166,7 @@ export class VfxSystem {
         color: ev.color,
         life: ev.life,
         maxLife: ev.life,
+        swingDir,
       });
       for (let k = 0; k < 6; k++) {
         const sa = ev.angle - ev.arc * 0.45 + (k / 5) * ev.arc * 0.9;
@@ -251,15 +292,10 @@ export class VfxSystem {
       }
       const ang = Math.atan2(pr.vy, pr.vx);
       if (pr.shape === 'slash_wave') {
-        this.vfxAddGfx
-          .arc(pr.x, pr.y, pr.radius * 1.75, ang - 1.05, ang + 1.05)
-          .stroke({ color: 0xf1cf7a, width: 7, alpha: 0.45 });
-        this.vfxAddGfx
-          .arc(pr.x, pr.y, pr.radius * 1.65, ang - 0.95, ang + 0.95)
-          .stroke({ color: pr.color, width: 4.5, alpha: 0.95 });
-        this.vfxAddGfx
-          .arc(pr.x, pr.y, pr.radius * 1.55, ang - 0.75, ang + 0.75)
-          .stroke({ color: 0xffffff, width: 2, alpha: 0.95 });
+        const wr = pr.radius * 2.15;
+        drawCrescentRibbon(this.vfxAddGfx, pr.x, pr.y, wr + 2, ang - 1.02, ang + 1.02, 11, 0xf1cf7a, 0.36, 12);
+        drawCrescentRibbon(this.vfxAddGfx, pr.x, pr.y, wr, ang - 0.94, ang + 0.94, 7.5, pr.color, 0.9, 12);
+        drawCrescentRibbon(this.vfxAddGfx, pr.x, pr.y, wr * 0.96, ang - 0.72, ang + 0.72, 3.2, 0xfff8dc, 0.96, 10);
       } else {
         this.vfxAddGfx.circle(pr.x, pr.y, pr.radius * 2.1).fill({ color: pr.color, alpha: 0.24 });
         const len = pr.radius * 1.7;
@@ -379,17 +415,26 @@ export class VfxSystem {
         this.slashes.splice(i, 1);
         continue;
       }
-      const a = s.life / s.maxLife;
-      const r = s.radius * (1.08 - a * 0.12);
-      this.vfxAddGfx
-        .arc(s.x, s.y, r + 4, s.angle - s.arc * 0.52, s.angle + s.arc * 0.52)
-        .stroke({ color: 0xf1cf7a, width: 22 * a, alpha: 0.34 * a });
-      this.vfxAddGfx
-        .arc(s.x, s.y, r, s.angle - s.arc * 0.5, s.angle + s.arc * 0.5)
-        .stroke({ color: s.color, width: 14 * a, alpha: 0.78 * a });
-      this.vfxAddGfx
-        .arc(s.x, s.y, r * 0.95, s.angle - s.arc * 0.44, s.angle + s.arc * 0.44)
-        .stroke({ color: 0xfff8dc, width: 4.5 * a, alpha: 0.95 * a });
+      const prog = 1 - s.life / s.maxLife; // 0 -> 1
+      const fade = Math.sin((1 - prog) * Math.PI * 0.5);
+      const r = s.radius * (0.94 + prog * 0.12);
+      const halfArc = s.arc * 0.5;
+      // Smooth sweeping front-edge that expands cleanly along swingDir
+      const sweepLead = Math.min(1, prog * 2.2);
+      const sweepTail = Math.max(0, prog * 1.25 - 0.25);
+      const a0 =
+        s.swingDir > 0
+          ? s.angle - halfArc + s.arc * sweepTail
+          : s.angle + halfArc - s.arc * sweepLead;
+      const a1 =
+        s.swingDir > 0
+          ? s.angle - halfArc + s.arc * sweepLead
+          : s.angle + halfArc - s.arc * sweepTail;
+      if (Math.abs(a1 - a0) > 0.08) {
+        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r + 3, a0, a1, 24 * fade, 0xf1cf7a, 0.34 * fade, 16);
+        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r, a0, a1, 15 * fade, s.color, 0.8 * fade, 16);
+        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r * 0.97, a0, a1, 5.5 * fade, 0xfff8dc, 0.95 * fade, 14);
+      }
     }
 
     for (let i = this.particles.length - 1; i >= 0; i--) {

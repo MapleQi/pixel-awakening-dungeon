@@ -31,7 +31,8 @@ async function bootstrap(): Promise<void> {
       else bridge.openModal('character');
     },
     onEscapePressed: () => {
-      if (bridge.modal !== 'none') bridge.closeModal();
+      if (sim.state === 'spire_choice') bridge.closeSpireChoice();
+      else if (bridge.modal !== 'none') bridge.closeModal();
       else if (sim.sceneMode === 'town') bridge.openModal('save_settings');
     },
     onUserGesture: () => audio.init(),

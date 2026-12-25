@@ -1,7 +1,7 @@
 import { ENEMIES } from '../../content/enemies';
 import { rollSpireChoices, SPIRE_EVENTS, SPIRE_MAX_LAYERS } from '../../content/spire/spireEvents';
 import { AIHost, EnemyEntity, stepEnemyBrain } from '../ai/brains';
-import { createEffectContext } from '../core/types';
+import { createEffectContext, InputState } from '../core/types';
 import { SpireEventDef, SpireRunState } from '../rpg/types';
 import { StatusContainer } from '../stats/statusSystem';
 import { sampleSpireSpawnPoint } from '../world/dungeonGen';
@@ -37,6 +37,7 @@ export function createInitialSpireState(): SpireRunState {
     hazardCd: 0,
     layerCleared: false,
     layerTransitionTimer: -1,
+    spirePortal: null,
     layerHistory: [{ layer: 1, eventType: 'swarm', cleared: false }],
     activeBlessings: [],
     pendingChoices: [],
@@ -66,6 +67,7 @@ export function startSpireLayer(
   spire.hazardCd = eventDef.type === 'overload_survival' ? 1.5 : 0;
   spire.layerCleared = false;
   spire.layerTransitionTimer = -1;
+  spire.spirePortal = null;
   spire.pendingChoices = [];
 
   if (!spire.layerHistory.some((h) => h.layer === layer)) {
@@ -117,22 +119,31 @@ export function startSpireLayer(
   }
 }
 
-export function stepRoomProgression(ctx: SimContext, dt: number): void {
+export function stepRoomProgression(ctx: SimContext, dt: number, input: InputState): void {
   const spire = ctx.spire;
   const floor = ctx.floor;
   if (!spire || !floor) return;
 
-  // 1. Layer-clear pickup vacuum -> open Spire Choice Modal
+  if (ctx.townInteractCd > 0) {
+    ctx.townInteractCd = Math.max(0, ctx.townInteractCd - dt);
+  }
+
+  // 1. Layer-cleared state: vacuum pickups gently & wait for player to interact with the Spire Portal!
   if (spire.layerCleared) {
     if (spire.layerTransitionTimer > 0) {
       spire.layerTransitionTimer -= dt;
       for (const pk of ctx.pickups) {
         const ang = Math.atan2(ctx.player.y - pk.y, ctx.player.x - pk.x);
-        pk.x += Math.cos(ang) * 580 * dt;
-        pk.y += Math.sin(ang) * 580 * dt;
+        pk.x += Math.cos(ang) * 560 * dt;
+        pk.y += Math.sin(ang) * 560 * dt;
       }
-      if (spire.layerTransitionTimer <= 0 && spire.currentLayer < spire.maxLayers) {
-        openSpireChoiceBetweenLayers(ctx);
+    }
+
+    const portal = spire.spirePortal;
+    if (portal?.active && ctx.townInteractCd <= 0 && input.interactPressed) {
+      if (dist(ctx.player.x, ctx.player.y, portal.x, portal.y) < 96) {
+        ctx.townInteractCd = 0.3;
+        activateSpirePortal(ctx);
       }
     }
     return;
@@ -279,21 +290,81 @@ function completeCurrentSpireLayer(ctx: SimContext): void {
   }
 
   if (spire.currentLayer < spire.maxLayers) {
-    spire.layerTransitionTimer = 1.15;
+    spire.layerTransitionTimer = 1.05;
+    spire.spirePortal = {
+      x: floor.arenaCenterX,
+      y: floor.arenaCenterY,
+      kind: 'ascend',
+      active: true,
+    };
+    ctx.emit({
+      type: 'ring',
+      x: floor.arenaCenterX,
+      y: floor.arenaCenterY,
+      radius: 170,
+      color: 0x66c7e8,
+      life: 0.48,
+    });
     ctx.emit({
       type: 'notice',
-      text: `第 ${spire.currentLayer} 层肃清！正在吸取战利品，准备抉择下一层……`,
+      text: `第 ${spire.currentLayer} 层肃清！走近中央【星辉传送门】按 E 抉择下一层或撤离`,
       kind: 'room',
     });
   }
 }
 
-function openSpireChoiceBetweenLayers(ctx: SimContext): void {
+export function spawnBossVictoryPortal(ctx: SimContext): void {
+  const spire = ctx.spire;
+  const floor = ctx.floor;
+  if (!spire || !floor || spire.spirePortal?.active) return;
+
+  spire.layerCleared = true;
+  spire.spirePortal = {
+    x: floor.arenaCenterX,
+    y: floor.arenaCenterY,
+    kind: 'victory',
+    active: true,
+  };
+  ctx.emit({ type: 'sfx', name: 'room_clear' });
+  ctx.emit({
+    type: 'ring',
+    x: floor.arenaCenterX,
+    y: floor.arenaCenterY,
+    radius: 210,
+    color: 0xf1cf7a,
+    life: 0.55,
+  });
+  ctx.emit({
+    type: 'notice',
+    text: '凯旋传送门已开启！走近中央【凯旋传送门】按 E 完成通关结算',
+    kind: 'boss',
+  });
+}
+
+export function activateSpirePortal(ctx: SimContext): boolean {
+  const spire = ctx.spire;
+  const portal = spire?.spirePortal;
+  if (!spire || !portal?.active) return false;
+
+  ctx.emit({ type: 'sfx', name: 'pickup' });
+  if (portal.kind === 'victory') {
+    portal.active = false;
+    ctx.finalizeDungeonRun('victory');
+    return true;
+  }
+  openSpireChoiceBetweenLayers(ctx);
+  return true;
+}
+
+export function openSpireChoiceBetweenLayers(ctx: SimContext): void {
   const spire = ctx.spire;
   if (!spire) return;
 
-  const activeIds = new Set(spire.activeBlessings.map((b) => b.id));
-  spire.pendingChoices = rollSpireChoices(spire.currentLayer + 1, spire.maxLayers, activeIds, ctx.rng);
+  // Keep existing rolled choices if the player closed & reopened the portal on the same layer
+  if (spire.pendingChoices.length === 0) {
+    const activeIds = new Set(spire.activeBlessings.map((b) => b.id));
+    spire.pendingChoices = rollSpireChoices(spire.currentLayer + 1, spire.maxLayers, activeIds, ctx.rng);
+  }
 
   // Clear transient combat visuals cleanly before opening choice screen
   ctx.player.hurtFlash = 0;

@@ -419,6 +419,13 @@ export interface SpireChoiceCard {
   bossOverdrive: boolean;
 }
 
+export interface SpirePortalEntity {
+  x: number;
+  y: number;
+  kind: 'ascend' | 'victory';
+  active: boolean;
+}
+
 export interface SpireRunState {
   currentLayer: number;
   maxLayers: number;
@@ -436,6 +443,7 @@ export interface SpireRunState {
   hazardCd: number;
   layerCleared: boolean;
   layerTransitionTimer: number;
+  spirePortal: SpirePortalEntity | null;
   layerHistory: Array<{ layer: number; eventType: SpireEventType; cleared: boolean }>;
   activeBlessings: SpireBlessingDef[];
   pendingChoices: SpireChoiceCard[];
@@ -462,7 +470,7 @@ export interface RunLootTracker {
 }
 
 export interface TownNpcDef {
-  id: 'mentor' | 'blacksmith' | 'merchant' | 'portal_dungeon' | 'portal_tower';
+  id: 'mentor' | 'blacksmith' | 'merchant' | 'armorer' | 'portal_dungeon' | 'portal_tower';
   name: string;
   roleTag: string;
   spriteKey: string;

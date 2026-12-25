@@ -3078,3 +3078,172 @@ button {
     font-size: 10px;
   }
 }
+
+/* ==================== GEAR MERCHANT, SPIRE PORTAL CTA & VOLUME SLIDERS ==================== */
+.spire-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.portal-interact-cta {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #b82c31, var(--wax-mid));
+  border: 2px solid var(--ink-void);
+  box-shadow:
+    inset 0 2px 0 rgba(241, 207, 122, 0.42),
+    inset 0 -2px 0 var(--wax-low),
+    0 4px 0 rgba(16, 10, 6, 0.78);
+  color: var(--ink-cream);
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: portalPromptPulse 1.5s ease-in-out infinite;
+}
+.portal-interact-cta kbd {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--wood-dark);
+  border: 1px solid var(--brass-hi);
+  color: var(--brass-hi);
+  font-family: var(--font-num);
+  font-size: 11px;
+}
+@keyframes portalPromptPulse {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-3px); }
+}
+
+.gear-shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  max-height: 365px;
+  padding-right: 2px;
+}
+.gear-offer-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  text-align: left;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--parch-light), var(--parch-mid));
+  border: 2px solid var(--parch-edge);
+  box-shadow: 0 2px 0 rgba(43, 26, 17, 0.25);
+  color: var(--ink-main);
+}
+.gear-offer-card.selected {
+  background: #fff8e6;
+  box-shadow: 0 0 0 2px var(--brass-hi), 0 0 0 3.5px var(--ink-void);
+}
+.gear-offer-card.sold,
+.gear-offer-card.locked {
+  opacity: 0.62;
+}
+.goc-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.goc-name {
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.goc-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.goc-cp {
+  font-family: var(--font-num);
+  font-weight: 700;
+}
+.goc-cp.up {
+  color: #196b3d;
+}
+.goc-cp.down {
+  color: var(--wax-mid);
+}
+.goc-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a4b06;
+  white-space: nowrap;
+}
+.sold-badge {
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: var(--wood-mid);
+  color: var(--ink-cream);
+  font-size: 10px;
+}
+
+.audio-slider-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 2px;
+  background: var(--parch-dark);
+  border: 1.5px solid var(--parch-rule);
+}
+.vol-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vol-lbl {
+  min-width: 82px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-main);
+}
+.parch-range {
+  flex: 1;
+  accent-color: var(--wax-mid);
+  height: 6px;
+  cursor: pointer;
+}
+.vol-pct {
+  min-width: 42px;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-main);
+}
+
+@media (max-height: 460px) {
+  .portal-interact-cta {
+    bottom: 14px;
+    padding: 5px 12px;
+    font-size: 11.5px;
+  }
+  .gear-shop-list {
+    max-height: 225px;
+  }
+  .gear-offer-card {
+    padding: 5px 7px;
+    gap: 7px;
+  }
+  .goc-name {
+    font-size: 11px;
+  }
+}

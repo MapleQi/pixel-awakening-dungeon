@@ -25,7 +25,9 @@ export class EntitySync {
 
   private playerSprite: Sprite;
   private weaponSprite: Sprite;
+  private weaponFlipY = 1;
   private petSprite: Sprite;
+  private spirePortalSprite: Sprite;
   private playerTitleText: Text;
   private npcInteractPrompt: Text;
 
@@ -53,6 +55,11 @@ export class EntitySync {
     this.petSprite.anchor.set(0.5, 0.68);
     this.petSprite.visible = false;
     this.entityLayer.addChild(this.petSprite);
+
+    this.spirePortalSprite = new Sprite(this.assets.get('portal_dungeon').frames[0]);
+    this.spirePortalSprite.anchor.set(0.5, 0.72);
+    this.spirePortalSprite.visible = false;
+    this.entityLayer.addChild(this.spirePortalSprite);
 
     this.playerTitleText = new Text({
       text: '',
@@ -245,14 +252,23 @@ export class EntitySync {
       this.weaponSprite.visible = true;
       this.weaponSprite.texture = wSet.frames[wIdx];
       const ang = sim.player.aimAngle;
-      const distOff = 15 - sim.player.recoil * 0.6;
+      const cosA = Math.cos(ang);
+      if (cosA < -0.18) this.weaponFlipY = -1;
+      else if (cosA > 0.18) this.weaponFlipY = 1;
+
+      const isBlade = sim.build.weaponArchetype === 'pen_blade';
+      const swingDir = sim.player.attackCounter % 2 === 0 ? 1 : -1;
+      const swingProgress = Math.min(1, sim.player.recoil / 7);
+      const swingRot = isBlade ? swingDir * (0.95 - swingProgress * 1.9) * (swingProgress > 0.02 ? 1 : 0) : 0;
+      const distOff = isBlade ? 14 + swingProgress * 4 : 15 - sim.player.recoil * 0.6;
+      const finalAng = ang + swingRot;
+
       this.weaponSprite.position.set(
-        sim.player.x + Math.cos(ang) * distOff,
-        sim.player.y - 2 + Math.sin(ang) * distOff
+        sim.player.x + Math.cos(finalAng) * distOff,
+        sim.player.y - 2 + Math.sin(finalAng) * distOff
       );
-      this.weaponSprite.rotation = ang;
-      const flipY = Math.cos(ang) < 0 ? -1 : 1;
-      this.weaponSprite.scale.set(wSet.baseScale, wSet.baseScale * flipY);
+      this.weaponSprite.rotation = finalAng;
+      this.weaponSprite.scale.set(wSet.baseScale, wSet.baseScale * this.weaponFlipY);
       this.weaponSprite.zIndex = sim.player.y + 2;
     } else {
       this.weaponSprite.visible = false;
@@ -273,6 +289,7 @@ export class EntitySync {
     }
 
     if (sim.sceneMode === 'town') {
+      this.spirePortalSprite.visible = false;
       this.syncTownDynamic(sim);
     } else if (sim.sceneMode === 'dungeon') {
       this.syncDungeonDynamic(sim);
@@ -356,6 +373,28 @@ export class EntitySync {
       if (sim.spire.layerCleared) {
         this.groundFxLayer.circle(cx, cy, 88).fill({ color: 0xf1cf7a, alpha: 0.12 * pulse });
       }
+    }
+
+    // 1.5 Interactive Spire Ascension / Boss Victory Portal
+    const spPortal = sim.spire?.spirePortal;
+    if (spPortal?.active) {
+      const isWinPortal = spPortal.kind === 'victory';
+      const pSet = this.assets.get('portal_dungeon');
+      const pf = Math.floor(sim.simTime * 5) % pSet.frames.length;
+      this.spirePortalSprite.visible = true;
+      this.spirePortalSprite.texture = pSet.frames[pf];
+      this.spirePortalSprite.tint = isWinPortal ? 0xffdf7a : 0xffffff;
+      this.spirePortalSprite.position.set(spPortal.x, spPortal.y + Math.sin(sim.simTime * 3.5) * 3);
+      this.spirePortalSprite.scale.set(pSet.baseScale * (isWinPortal ? 1.15 : 1.05));
+      this.spirePortalSprite.zIndex = spPortal.y - 6;
+
+      const glowCol = isWinPortal ? 0xf6dc8d : 0x66c7e8;
+      const pPulse = 1 + Math.sin(sim.simTime * 5) * 0.08;
+      this.groundFxLayer.circle(spPortal.x, spPortal.y + 6, 44 * pPulse).fill({ color: glowCol, alpha: 0.16 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y + 6, 44 * pPulse).stroke({ color: glowCol, width: 2.5, alpha: 0.88 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y + 6, 32 * pPulse).stroke({ color: 0xfff5d6, width: 1.4, alpha: 0.65 });
+    } else {
+      this.spirePortalSprite.visible = false;
     }
 
     // Legacy gate fallback (no-op on gate-free Spire Arenas)

@@ -349,6 +349,47 @@ def make_npc_merchant(frame: int) -> Image.Image:
     return finalize_sprite(im)
 
 
+def make_npc_armorer(frame: int) -> Image.Image:
+    """Armorer Baron — Master of Blades & Guild Plate (48x48, 2 frames)."""
+    im = new_img(48, 48)
+    b = 1 if frame == 1 else 0
+    # Steel-capped greaves
+    rect(im, 14, 37, 21, 44, rgba("#33302e"))
+    rect(im, 26, 37, 33, 44, rgba("#33302e"))
+    rect(im, 15, 38, 20, 41, rgba("#706b66"))
+    rect(im, 27, 38, 32, 41, rgba("#706b66"))
+    # Royal plum-burgundy brigandine & burnished brass pauldrons
+    poly(im, [(11, 21 + b), (36, 21 + b), (34, 39), (13, 39)], rgba("#4c1d3d"))
+    poly(im, [(14, 22 + b), (33, 22 + b), (32, 38), (15, 38)], rgba("#6e2b58"))
+    # Brass studded chest plate trim + heavy belt
+    rect(im, 16, 23 + b, 31, 31 + b, rgba("#5a534c"))
+    rect(im, 18, 24 + b, 29, 30 + b, rgba("#807870"))
+    rect(im, 22, 24 + b, 25, 30 + b, rgba("#d9a441"))
+    rect(im, 13, 32 + b, 34, 35 + b, rgba("#3b2010"))
+    rect(im, 21, 31 + b, 26, 35 + b, rgba("#f1cf7a"))
+    # Armored brass pauldrons
+    ellipse(im, 8, 20 + b, 17, 28 + b, rgba("#b5812b"))
+    ellipse(im, 30, 20 + b, 39, 28 + b, rgba("#b5812b"))
+    ellipse(im, 10, 21 + b, 15, 25 + b, rgba("#f1cf7a"))
+    ellipse(im, 32, 21 + b, 37, 25 + b, rgba("#f1cf7a"))
+    # Face, neat silver-streaked beard & golden monocle
+    ellipse(im, 16, 8 + b, 31, 22 + b, rgba("#f0ba89"))
+    poly(im, [(17, 17 + b), (30, 17 + b), (28, 23 + b), (19, 23 + b)], rgba("#4a3830"))
+    rect(im, 19, 14 + b, 20, 16 + b, rgba("#1b130e"))
+    ellipse(im, 25, 12 + b, 30, 17 + b, rgba("#d9a441"))
+    ellipse(im, 26, 13 + b, 29, 16 + b, rgba("#93e4ff"))
+    # Plumed merchant-knight cap
+    rect(im, 14, 6 + b, 33, 11 + b, rgba("#4c1d3d"))
+    rect(im, 15, 9 + b, 32, 11 + b, rgba("#d9a441"))
+    poly(im, [(10, 8 + b), (15, 3 + b), (17, 9 + b)], rgba("#f6dc8d"))
+    # Upright gleaming display greatsword held in right hand
+    rect(im, 39, 9 + b, 42, 32 + b, rgba("#94a3b8"))
+    rect(im, 40, 10 + b, 41, 31 + b, rgba("#f8fafc"))
+    rect(im, 36, 31 + b, 45, 34 + b, rgba("#d9a441"))
+    rect(im, 39, 34 + b, 42, 41 + b, rgba("#5c3219"))
+    return finalize_sprite(im)
+
+
 # ==============================================================================
 # 3. PET COMPANIONS (32x32, 2 frames)
 # ==============================================================================
@@ -1033,6 +1074,35 @@ def make_prop_stall() -> Image.Image:
     return finalize_sprite(im)
 
 
+def make_prop_weapon_rack() -> Image.Image:
+    """Walnut Armory Weapon Rack displaying gleaming blades & brass heater shield (48x48)."""
+    im = new_img(48, 48)
+    # Walnut stand frame
+    rect(im, 6, 37, 41, 43, rgba("#3b2213"))
+    rect(im, 8, 38, 39, 41, rgba("#6b3e1f"))
+    rect(im, 9, 10, 12, 39, rgba("#4a2915"))
+    rect(im, 35, 10, 38, 39, rgba("#4a2915"))
+    rect(im, 7, 11, 40, 14, rgba("#7c4b2b"))
+    rect(im, 7, 25, 40, 28, rgba("#7c4b2b"))
+    rect(im, 9, 12, 38, 13, rgba("#c89131"))
+    # Left: gleaming blue starlight pen-blade
+    rect(im, 15, 7, 18, 32, rgba("#3fb5d6"))
+    rect(im, 16, 8, 17, 30, rgba("#e0f2fe"))
+    rect(im, 13, 30, 20, 33, rgba("#d9a441"))
+    rect(im, 16, 33, 17, 38, rgba("#5c3219"))
+    # Center: crimson-and-brass heater shield
+    poly(im, [(21, 16), (31, 16), (31, 26), (26, 32), (21, 26)], rgba("#9b2226"))
+    poly(im, [(22, 17), (30, 17), (30, 25), (26, 30), (22, 25)], rgba("#c9383c"))
+    line(im, 26, 17, 26, 30, rgba("#f1cf7a"), 2)
+    line(im, 22, 22, 30, 22, rgba("#f1cf7a"), 2)
+    # Right: gilded arcane staff
+    rect(im, 32, 12, 34, 38, rgba("#8c5228"))
+    ellipse(im, 30, 6, 36, 13, rgba("#d9a441"))
+    ellipse(im, 31, 7, 35, 11, rgba("#b67ae8"))
+    px(im, 33, 8, rgba("#ffffff"))
+    return finalize_sprite(im)
+
+
 def make_prop_banner(frame: int) -> Image.Image:
     """Hanging Crimson & Gold Academy Crest Wall Banner (24x40)."""
     im = new_img(24, 40)
@@ -1077,6 +1147,15 @@ def icon_wpn_cannon(im):
     rect(im, 4, 7, 18, 15, rgba("#a8481d"))
     rect(im, 17, 6, 21, 16, rgba("#d9a441"))
     rect(im, 8, 9, 14, 13, rgba("#c9383c"))
+
+
+def icon_ui_armory(im):
+    # Crossed sword + brass heater shield
+    line(im, 4, 19, 19, 4, rgba("#e2e8f0"), 2)
+    line(im, 4, 16, 8, 20, rgba("#d9a441"), 2)
+    poly(im, [(8, 7), (19, 7), (19, 14), (13, 20), (8, 14)], rgba("#9b2226"))
+    poly(im, [(10, 9), (17, 9), (17, 14), (13, 18), (10, 14)], rgba("#d9a441"))
+    px(im, 13, 12, rgba("#fff7d6"))
 
 
 def icon_wpn_staff(im):
@@ -1465,6 +1544,7 @@ def build_atlas():
         "icon_ui_anvil": make_icon_box(icon_ui_anvil),
         "icon_ui_scroll": make_icon_box(icon_ui_scroll),
         "icon_ui_shop": make_icon_box(icon_ui_shop),
+        "icon_ui_armory": make_icon_box(icon_ui_armory),
         "icon_ui_portal": make_icon_box(icon_ui_portal),
         "icon_ui_paw": make_icon_box(icon_ui_paw),
         "icon_ui_trophy": make_icon_box(icon_ui_trophy),
@@ -1498,6 +1578,8 @@ def build_atlas():
         "npc_blacksmith_1": make_npc_blacksmith(1),
         "npc_merchant_0": make_npc_merchant(0),
         "npc_merchant_1": make_npc_merchant(1),
+        "npc_armorer_0": make_npc_armorer(0),
+        "npc_armorer_1": make_npc_armorer(1),
         # Pets (32x32)
         "pet_cat_0": make_pet_cat(0),
         "pet_cat_1": make_pet_cat(1),
@@ -1555,6 +1637,7 @@ def build_atlas():
         "prop_forge_hearth_0": make_prop_forge_hearth(0),
         "prop_forge_hearth_1": make_prop_forge_hearth(1),
         "prop_stall_0": make_prop_stall(),
+        "prop_weapon_rack_0": make_prop_weapon_rack(),
         "prop_banner_0": make_prop_banner(0),
         "prop_banner_1": make_prop_banner(1),
     }

@@ -7,6 +7,7 @@ import { ITEM_SETS, ITEM_TEMPLATES, MECHANIC_RUNES } from '../src/content/items/
 import { PETS } from '../src/content/pets';
 import { MAIN_QUESTS } from '../src/content/quests/quests';
 import { getAllMaterials, getRegisteredActs } from '../src/content/registry/actRegistry';
+import { GEAR_CATALOG } from '../src/content/shop/gearShop';
 import { SPIRE_BLESSINGS, SPIRE_EVENTS } from '../src/content/spire/spireEvents';
 import { TITLES } from '../src/content/titles';
 import { WEAPON_ATTACK_DEFS } from '../src/content/weapons/attackDefs';
@@ -152,6 +153,13 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
         expect(offer.gemColor && Boolean(GEM_SPECS[offer.gemColor]), `Shop gem color missing: ${offer.gemColor}`).toBe(true);
       }
     }
+
+    // Dedicated Gear Merchant Catalog
+    expect(GEAR_CATALOG.length).toBeGreaterThanOrEqual(20);
+    for (const offer of GEAR_CATALOG) {
+      expect(itemById.has(offer.templateId), `Gear catalog template missing: ${offer.templateId}`).toBe(true);
+    }
+    expect(uiFrames.has('icon_ui_armory')).toBe(true);
 
     // Runes, Gems, Spire Events & Blessings, Pets, Quests
     for (const rune of Object.values(MECHANIC_RUNES)) {

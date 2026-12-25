@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { GameBridge } from './gameBridge';
 import { CharacterModal } from './components/CharacterModal';
 import { ForgeModal } from './components/ForgeModal';
+import { GearShopModal } from './components/GearShopModal';
 import { HudOverlay } from './components/HudOverlay';
 import { PxIcon } from './components/PxIcon';
 import { SpireChoiceModal } from './components/SpireChoiceModal';
@@ -57,6 +58,7 @@ export const App: React.FC<Props> = ({ bridge }) => {
       {/* Open Grimoire RPG Modals (re-render ONLY on explicit UI/profile mutations) */}
       {bridge.modal === 'character' && <CharacterModal bridge={bridge} />}
       {bridge.modal === 'forge' && <ForgeModal bridge={bridge} />}
+      {bridge.modal === 'gear_shop' && <GearShopModal bridge={bridge} />}
       {bridge.modal === 'shop' && <ShopModal bridge={bridge} />}
       {bridge.modal === 'quest' && <QuestModal bridge={bridge} />}
       {bridge.modal === 'portal' && <PortalModal bridge={bridge} />}

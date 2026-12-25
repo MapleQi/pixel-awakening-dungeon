@@ -25,7 +25,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     {
       id: 'portal_dungeon',
       name: '试炼传送阵',
-      roleTag: '出征副本',
+      roleTag: '5层试炼塔',
       spriteKey: 'portal_dungeon',
       tileX: 13.5,
       tileY: 3.3,
@@ -41,6 +41,15 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       glowColor: 0xd9a441,
     },
     {
+      id: 'armorer',
+      name: '装备商 · 巴伦',
+      roleTag: '兵器与防具行',
+      spriteKey: 'npc_armorer',
+      tileX: 21.5,
+      tileY: 6.5,
+      glowColor: 0xc084fc,
+    },
+    {
       id: 'blacksmith',
       name: '炼金主管 · 霍克',
       roleTag: '打造·强化·镶嵌',
@@ -52,7 +61,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     {
       id: 'merchant',
       name: '补给店主 · 莉娜',
-      roleTag: '学分商店',
+      roleTag: '药水与宝石',
       spriteKey: 'npc_merchant',
       tileX: 21.5,
       tileY: 13.0,
@@ -63,14 +72,16 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       name: '第 99 号大厦推荐门',
       roleTag: '第二幕入口',
       spriteKey: 'portal_tower',
-      tileX: 22.5,
-      tileY: 6.2,
+      tileX: 13.5,
+      tileY: 14.8,
       glowColor: 0xf1cf7a,
     },
   ],
   lamps: [
     { tileX: 11.5, tileY: 2.8 },
     { tileX: 16.5, tileY: 2.8 },
+    { tileX: 11.5, tileY: 15.2 },
+    { tileX: 16.5, tileY: 15.2 },
     { tileX: 4.0, tileY: 4.0 },
     { tileX: 24.0, tileY: 4.0 },
     { tileX: 4.0, tileY: 14.5 },
@@ -79,17 +90,19 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     { tileX: 17.4, tileY: 9.0 },
   ],
   carpets: [
-    // North-South & East-West ceremonial crimson runners
+    // North-South & East-West ceremonial crimson runners connecting North Trial Portal <-> South Act II Gate
     { tileX: 13, tileY: 4, tileW: 2, tileH: 11, pxOffsetX: 6, pxTrimW: -12, mainColor: '#7d1e22', trimColor: '#d4a246' },
     { tileX: 5, tileY: 8, tileW: 18, tileH: 2, pxOffsetY: 8, pxTrimH: -16, mainColor: '#7d1e22', trimColor: '#d4a246' },
-    // Mentor Study Carpet (West)
+    // Mentor Study Carpet (Upper-Left)
     { tileX: 4, tileY: 5, tileW: 4, tileH: 3, pxOffsetY: 8, mainColor: '#253159', trimColor: '#c89131' },
-    // Blacksmith Forge Hearth Pad (South-West)
+    // Armorer Baron Weaponry Carpet (Upper-Right)
+    { tileX: 20, tileY: 5, tileW: 4, tileH: 3, pxOffsetY: 8, pxTrimW: 12, mainColor: '#4c1d3d', trimColor: '#d4a246' },
+    // Blacksmith Forge Hearth Pad (Lower-Left)
     { tileX: 4, tileY: 11, tileW: 4, tileH: 3, pxOffsetY: 8, pxTrimW: 12, mainColor: '#3d281c', trimColor: '#b56e2b' },
-    // Merchant Lina Supply Mat (South-East)
+    // Merchant Lina Supply Mat (Lower-Right)
     { tileX: 20, tileY: 11, tileW: 4, tileH: 3, pxOffsetY: 8, pxTrimW: 12, mainColor: '#1d5438', trimColor: '#d4a246' },
-    // Act II Sealed Threshold Border (East)
-    { tileX: 21, tileY: 5, tileW: 3, tileH: 3, pxOffsetY: 8, pxTrimW: 16, mainColor: '#36322f', trimColor: '#c89131' },
+    // Act II Sealed Threshold Mat (South Center, directly opposite North Trial Portal)
+    { tileX: 12, tileY: 14, tileW: 4, tileH: 2, pxOffsetY: 4, pxTrimH: 8, mainColor: '#36322f', trimColor: '#d4a246' },
   ],
   decorProps: [
     // 6 Hanging Academy Banners along North Wall
@@ -99,10 +112,22 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     { spriteKey: 'prop_banner', tileX: 16.2, tileY: 2.02, zOffset: -40, fps: 2.4 },
     { spriteKey: 'prop_banner', tileX: 19.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
     { spriteKey: 'prop_banner', tileX: 22.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    // Mentor Bookshelves framing study alcove
+    // Mentor Bookshelves framing Upper-Left study alcove
     { spriteKey: 'prop_bookshelf', tileX: 4.5, tileY: 4.95, zOffset: -12 },
     { spriteKey: 'prop_bookshelf', tileX: 7.5, tileY: 4.95, zOffset: -12 },
-    // Blacksmith Blazing Forge Hearth
+    // Armorer Weapon Racks framing Upper-Right Armory alcove
+    {
+      spriteKey: 'prop_weapon_rack',
+      tileX: 23.6,
+      tileY: 6.3,
+      zOffset: -6,
+      lightColor: 0xf1cf7a,
+      lightScale: 2.0,
+      lightAlpha: 0.22,
+      lightOffsetY: -14,
+    },
+    { spriteKey: 'prop_weapon_rack', tileX: 20.4, tileY: 4.95, zOffset: -12 },
+    // Blacksmith Blazing Forge Hearth (Lower-Left)
     {
       spriteKey: 'prop_forge_hearth',
       tileX: 4.3,
@@ -114,7 +139,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       lightAlpha: 0.34,
       lightOffsetY: -16,
     },
-    // Merchant Striped Supply Stall
+    // Merchant Striped Supply Stall (Lower-Right)
     {
       spriteKey: 'prop_stall',
       tileX: 23.6,

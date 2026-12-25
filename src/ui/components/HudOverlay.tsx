@@ -78,7 +78,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               </span>
               {inDungeon && sim.runLoot && (
                 <span className="pouch-pill">
-                  袋内 +{sim.runLoot.creditsCollected}币 · {sim.runLoot.itemsCollected.length}装
+                  袋内 +{sim.runLoot.creditsCollected}币 · {sim.runLoot.gemsCollected.length}石
                 </span>
               )}
             </div>
@@ -232,6 +232,10 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_ui_anvil" size="sm" />
               <span>工坊</span>
             </button>
+            <button className="qnav-btn" onClick={() => bridge.openModal('gear_shop')}>
+              <PxIcon bridge={bridge} name="icon_ui_armory" size="sm" />
+              <span>装备行</span>
+            </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('shop')}>
               <PxIcon bridge={bridge} name="icon_ui_shop" size="sm" />
               <span>补给</span>
@@ -293,6 +297,15 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
           </div>
         )}
       </div>
+
+      {/* Interactive Spire Portal Prompt CTA (works via E key OR direct click/tap!) */}
+      {inDungeon && sim.state === 'dungeon_playing' && sim.getNearbyDungeonInteractLabel() && (
+        <button className="portal-interact-cta" onClick={() => bridge.interactSpirePortal()}>
+          <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
+          <kbd>E</kbd>
+          <span>{sim.getNearbyDungeonInteractLabel()}</span>
+        </button>
+      )}
 
       {/* Bottom Action Bar (Desktop only — Mobile uses VirtualControls) */}
       {!bridge.showTouchControls() && inDungeon && sim.state === 'dungeon_playing' && (

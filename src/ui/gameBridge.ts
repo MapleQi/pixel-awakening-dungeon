@@ -1,4 +1,11 @@
 import { AudioEngine } from '../audio/audioEngine';
+import {
+  buyCatalogGear,
+  buyFeaturedGear,
+  FeaturedGearOffer,
+  getGearRefreshCost,
+  rollFeaturedGearStock,
+} from '../content/shop/gearShop';
 import { InputManager } from '../platform/inputManager';
 import { SaveManager } from '../platform/saveManager';
 import { PixiRenderer } from '../render/pixiRenderer';
@@ -30,6 +37,7 @@ export type ModalId =
   | 'character'
   | 'forge'
   | 'shop'
+  | 'gear_shop'
   | 'quest'
   | 'portal'
   | 'tower_preview'
@@ -56,6 +64,7 @@ export class GameBridge {
   private noticeTimer: number | null = null;
   private cpTimer: number | null = null;
   private toastTimer: number | null = null;
+  private featuredGearStock: FeaturedGearOffer[] = [];
   private seq = 1;
   version = 0;
 
@@ -76,6 +85,7 @@ export class GameBridge {
       if (npcId === 'mentor') this.openModal('quest');
       else if (npcId === 'blacksmith') this.openModal('forge');
       else if (npcId === 'merchant') this.openModal('shop');
+      else if (npcId === 'armorer') this.openModal('gear_shop');
       else if (npcId === 'portal_dungeon') this.openModal('portal');
       else if (npcId === 'portal_tower') this.openModal('tower_preview');
     };
@@ -181,9 +191,13 @@ export class GameBridge {
   // ==================== ACTIONS ====================
   enterAcademyTown(): void {
     this.audio.init();
+    const returningFromDungeon = this.sim.sceneMode === 'dungeon';
     this.settlement = null;
     this.modal = 'none';
     this.sim.enterTown();
+    if (returningFromDungeon || this.featuredGearStock.length === 0) {
+      this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
+    }
     this.save.save();
     this.notify();
   }
@@ -219,6 +233,80 @@ export class GameBridge {
       }
       this.notify();
     }
+  }
+
+  closeSpireChoice(): void {
+    this.input.clearBuffers();
+    this.sim.closeSpireChoice();
+    this.notify();
+  }
+
+  interactSpirePortal(): void {
+    this.input.clearBuffers();
+    if (this.sim.interactSpirePortal()) {
+      this.notify();
+    }
+  }
+
+  getFeaturedGearStock(): FeaturedGearOffer[] {
+    if (this.featuredGearStock.length === 0) {
+      this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
+    }
+    return this.featuredGearStock;
+  }
+
+  refreshFeaturedGear(): void {
+    const cost = getGearRefreshCost(this.sim.profile);
+    if (this.sim.profile.credits < cost) {
+      this.showToast(`学分币不足（刷新货架需要 ${cost} 币）`, false);
+      return;
+    }
+    this.sim.profile.credits -= cost;
+    this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
+    this.audio.play('forge');
+    this.save.save();
+    this.showToast(`已消耗 ${cost} 学分币，巴伦换上了 6 件全新奇珍！`, true);
+    this.notify();
+  }
+
+  buyFeaturedGearItem(itemUid: string, autoEquip: boolean): void {
+    let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = buyFeaturedGear(this.sim.profile, this.getFeaturedGearStock(), itemUid);
+      if (res.ok) {
+        this.audio.play('loot_rare');
+        if (autoEquip && res.item) {
+          const eq = equipInventoryItem(this.sim.profile, res.item.uid);
+          if (eq.ok) res.message = `${res.message} 并已穿戴！`;
+        }
+      }
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  buyCatalogGearItem(offerId: string, autoEquip: boolean): void {
+    let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = buyCatalogGear(this.sim.profile, offerId, this.sim.rng);
+      if (res.ok) {
+        this.audio.play('forge');
+        if (autoEquip && res.item) {
+          const eq = equipInventoryItem(this.sim.profile, res.item.uid);
+          if (eq.ok) res.message = `${res.message} 并已穿戴！`;
+        }
+      }
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  setBgmVolume(v: number): void {
+    this.audio.setBgmVolume(v);
+    this.notify();
+  }
+
+  setSfxVolume(v: number): void {
+    this.audio.setSfxVolume(v);
+    this.notify();
   }
 
   allocateStat(attr: AttributeKey, pts = 1): void {
