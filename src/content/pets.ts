@@ -32,7 +32,8 @@ export const PETS: PetDef[] = [
       { stat: 'critChance', kind: 'flat', value: 0.08 },
       { stat: 'damage', kind: 'pct', value: 0.1 },
     ],
-    unlockHint: '学院补给站 900 学分币领养（或通关第二章解锁）',
+    unlockHint: '学院补给站 900 学分币领养（通关第 1 章解锁）',
+    unlockCondition: { type: 'clear_chapter', chapterIndex: 1 },
     shopCost: 900,
   },
   {
@@ -51,7 +52,8 @@ export const PETS: PetDef[] = [
       { stat: 'attackSpeed', kind: 'pct', value: 0.12 },
       { stat: 'lifesteal', kind: 'flat', value: 0.04 },
     ],
-    unlockHint: '学院补给站 2400 学分币领养（通关第三章后开放）',
+    unlockHint: '学院补给站 2400 学分币领养（通关第 3 章后开放）',
+    unlockCondition: { type: 'clear_chapter', chapterIndex: 3 },
     shopCost: 2400,
   },
 ];

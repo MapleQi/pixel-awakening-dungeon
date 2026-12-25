@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MATERIALS } from '../../content/acts/act1_academy';
+import { getAllMaterials } from '../../content/registry/actRegistry';
 import { CRAFT_RECIPES, ENHANCE_TABLE, GEM_SPECS } from '../../content/crafting/crafting';
 import { getItemTemplate, MECHANIC_RUNES, RARITY_META, SLOT_LABELS } from '../../content/items/items';
 import { canCraftRecipe, getHighestClearedChapter } from '../../sim/rpg/blacksmith';
@@ -32,6 +32,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
 
   const selectedGear = allGear.find((g) => g.item.uid === targetUid)?.item ?? allGear[0]?.item ?? null;
   const maxCleared = getHighestClearedChapter(p);
+  const allMaterials = getAllMaterials();
 
   const gemBuckets: Array<{ color: GemColor; tier: number; count: number }> = [];
   for (const color of ['red', 'yellow', 'green', 'purple'] as GemColor[]) {
@@ -204,7 +205,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
         {tab === 'craft' && (
           <div className="modal-single-scroll">
             <div className="mat-wallet-bar">
-              {Object.values(MATERIALS).map((m) => (
+              {Object.values(allMaterials).map((m) => (
                 <span key={m.id} className="mat-chip">
                   <img src={renderer.assets.getIconUrl(m.iconKey)} alt="" className="mini-px" />
                   {m.name}: <b className="num-font">{p.materials[m.id] ?? 0}</b>
@@ -239,7 +240,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         const have = p.materials[mid] ?? 0;
                         return (
                           <span key={mid} className={have >= qty ? 'ok-c' : 'bad-c'}>
-                            {MATERIALS[mid]?.name ?? mid} {have}/{qty}
+                            {allMaterials[mid]?.name ?? mid} {have}/{qty}
                           </span>
                         );
                       })}
