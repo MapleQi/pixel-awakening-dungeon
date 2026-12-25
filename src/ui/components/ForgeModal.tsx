@@ -27,6 +27,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
 
   const [targetUid, setTargetUid] = useState<string>(allGear[0]?.item.uid ?? '');
   const [selectedSocketIdx, setSelectedSocketIdx] = useState<number>(0);
+  const [forgePulseKey, setForgePulseKey] = useState<number>(0);
 
   const selectedGear = allGear.find((g) => g.item.uid === targetUid)?.item ?? allGear[0]?.item ?? null;
   const maxCleared = getHighestClearedChapter(p);
@@ -108,7 +109,9 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                   return (
                     <div className="forge-stage">
                       <div className="fs-header">
-                        <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon xl" />
+                        <div key={forgePulseKey} className={`forge-icon-aura rarity-${selectedGear.rarity} ${forgePulseKey > 0 ? 'forge-flash' : ''}`}>
+                          <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon xl" />
+                        </div>
                         <div>
                           <div className="fs-name" style={{ color: rMeta.color }}>
                             {selectedGear.name} <b>+{selectedGear.enhanceLevel}</b>
@@ -153,9 +156,13 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                           </div>
 
                           <button
-                            className="act-btn primary big-forge"
-                            onClick={() => bridge.enhanceItem(selectedGear.uid)}
+                            className="act-btn primary big-forge sheen-btn"
+                            onClick={() => {
+                              setForgePulseKey((k) => k + 1);
+                              bridge.enhanceItem(selectedGear.uid);
+                            }}
                           >
+                            <span className="btn-sheen" />
                             🔨 稳健强化至 +{rule.nextLevel}
                           </button>
                         </>

@@ -6,6 +6,7 @@ import { isMainQuestReadyToClaim } from '../sim/rpg/progression';
 import { GameSimulation } from '../sim/simulation';
 import { TILE_SIZE, TileGrid, TileType } from '../sim/world/tileGrid';
 import { AssetRegistry } from './assetRegistry';
+import { TitleBackdrop } from './titleBackdrop';
 
 interface Particle {
   x: number;
@@ -105,6 +106,10 @@ export class PixiRenderer {
   private labelLayer = new Container();
   private textLayer = new Container();
   private vignetteSprite: Sprite | null = null;
+  private titleBackdrop: TitleBackdrop | null = null;
+  private ambientMotes: Array<{ ox: number; oy: number; phase: number; spd: number; size: number }> = [];
+  pointerNormX = 0;
+  pointerNormY = 0;
 
   private bakedKey = '';
   private bakedChunkTextures: Texture[] = [];
@@ -168,8 +173,21 @@ export class PixiRenderer {
     this.world.addChild(this.textLayer);
     this.app.stage.addChild(this.world);
 
+    this.titleBackdrop = new TitleBackdrop(this.assets.glowTexture);
+    this.app.stage.addChild(this.titleBackdrop.container);
+
     this.vignetteSprite = this.createVignetteSprite();
     this.app.stage.addChild(this.vignetteSprite);
+
+    for (let i = 0; i < 36; i++) {
+      this.ambientMotes.push({
+        ox: (Math.random() - 0.5) * 1150,
+        oy: (Math.random() - 0.5) * 720,
+        phase: Math.random() * Math.PI * 2,
+        spd: 14 + Math.random() * 26,
+        size: 1.6 + Math.random() * 2.2,
+      });
+    }
 
     this.playerSprite = new Sprite(this.assets.get('student').frames[0]);
     this.playerSprite.anchor.set(0.5, 0.64);
@@ -596,7 +614,29 @@ export class PixiRenderer {
     }
   }
 
+  spawnTitleBurst(screenX: number, screenY: number): void {
+    this.titleBackdrop?.spawnClickBurst(screenX, screenY);
+  }
+
   render(sim: GameSimulation, dt: number): void {
+    if (sim.sceneMode === 'title') {
+      this.world.visible = false;
+      if (this.titleBackdrop) {
+        this.titleBackdrop.container.visible = true;
+        this.titleBackdrop.update(
+          dt,
+          this.app.screen.width,
+          this.app.screen.height,
+          this.pointerNormX,
+          this.pointerNormY
+        );
+      }
+      return;
+    }
+
+    this.world.visible = true;
+    if (this.titleBackdrop) this.titleBackdrop.container.visible = false;
+
     this.ensureSceneBaked(sim);
 
     // Smooth responsive zoom (slightly wider view on short mobile landscape screens so arena feels spacious!)
@@ -706,6 +746,21 @@ export class PixiRenderer {
       this.renderTownDynamic(sim);
     } else if (sim.sceneMode === 'dungeon') {
       this.renderDungeonDynamic(sim);
+    }
+
+    // Subtle biome-colored ambient floating fireflies / stardust motes in Town & Dungeons
+    const moteColor = sim.sceneMode === 'town' ? 0xfde047 : sim.currentBiome.accentGlow;
+    for (const m of this.ambientMotes) {
+      m.oy -= m.spd * dt;
+      if (m.oy < -380) {
+        m.oy = 380;
+        m.ox = (Math.random() - 0.5) * 1150;
+      }
+      const wx = this.camX + m.ox + Math.sin(sim.simTime * 1.4 + m.phase) * 18;
+      const wy = this.camY + m.oy;
+      const tw = 0.25 + 0.5 * (0.5 + 0.5 * Math.sin(sim.simTime * 2.4 + m.phase));
+      this.vfxAddGfx.circle(wx, wy, m.size * 1.9).fill({ color: moteColor, alpha: tw * 0.28 });
+      this.vfxAddGfx.circle(wx, wy, m.size).fill({ color: 0xffffff, alpha: tw * 0.7 });
     }
 
     this.stepAndRenderFx(dt);

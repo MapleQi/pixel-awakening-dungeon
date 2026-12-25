@@ -655,99 +655,250 @@ button {
   border-color: #fef08a;
 }
 
-/* ==================== TITLE SCREEN ==================== */
+/* ==================== SPECTACULAR ANIMATED TITLE SCREEN ==================== */
 .title-overlay {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 35%, rgba(30, 41, 92, 0.92), rgba(9, 11, 20, 0.98));
+  /* Translucent frame so the live 60fps WebGL2 Celestial Astrolabe, Aurora & Meteor Shower shine through! */
+  background: radial-gradient(circle at 50% 45%, rgba(12, 18, 42, 0.12) 0%, rgba(7, 10, 22, 0.62) 100%);
   pointer-events: auto;
-  padding: 12px;
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
 
+.title-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  width: min(940px, 96vw);
+  max-height: calc(100dvh - 20px);
+  animation: stageEntrance 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Animated Hero + Cat + 4-Weapon Orbital Pedestal */
+.title-pedestal {
+  position: relative;
+  width: 228px;
+  height: 228px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pedestal-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.pedestal-ring.ring-outer {
+  inset: 4px;
+  border: 2px dashed rgba(250, 204, 21, 0.55);
+  box-shadow: 0 0 28px rgba(56, 189, 248, 0.28), inset 0 0 24px rgba(129, 140, 248, 0.2);
+  animation: spinCW 22s linear infinite;
+}
+.pedestal-ring.ring-inner {
+  inset: 26px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  border-top-color: #fde047;
+  border-bottom-color: #c084fc;
+  animation: spinCCW 13s linear infinite;
+}
+
+.pedestal-glow {
+  position: absolute;
+  width: 145px;
+  height: 145px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.45), rgba(99, 102, 241, 0.18) 55%, transparent 72%);
+  animation: auraBreathe 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.pedestal-hero {
+  position: relative;
+  z-index: 3;
+  width: 108px;
+  height: 108px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 14px rgba(56, 189, 248, 0.5));
+  animation: heroFloat 3s ease-in-out infinite;
+}
+
+.pedestal-cat {
+  position: absolute;
+  z-index: 4;
+  right: 26px;
+  bottom: 34px;
+  width: 54px;
+  height: 54px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 10px rgba(251, 146, 60, 0.55));
+  animation: catHop 2.1s ease-in-out infinite;
+}
+
+.pedestal-weapons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.orbit-wpn {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(15, 22, 46, 0.86);
+  border: 1.5px solid rgba(125, 211, 252, 0.65);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: weaponHover 2.8s ease-in-out infinite;
+}
+.orbit-wpn.orbit-0 { top: 8px; left: 22px; }
+.orbit-wpn.orbit-1 { top: 8px; right: 22px; border-color: rgba(250, 204, 21, 0.7); }
+.orbit-wpn.orbit-2 { bottom: 26px; left: 12px; border-color: rgba(249, 115, 22, 0.7); }
+.orbit-wpn.orbit-3 { top: 86px; left: -10px; border-color: rgba(192, 132, 252, 0.75); }
+
 .title-card {
-  width: min(680px, 94vw);
+  flex: 1;
+  max-width: 630px;
   max-height: calc(100dvh - 20px);
   overflow-y: auto;
   padding: 20px 24px;
-  border-radius: 18px;
-  background: var(--panel-bg);
-  border: 1.5px solid rgba(56, 189, 248, 0.45);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(14, 20, 42, 0.82), rgba(18, 25, 52, 0.76));
+  border: 1.5px solid rgba(125, 211, 252, 0.42);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 40px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 11px;
 }
 
-.title-top-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.title-hero-img {
-  width: 78px;
-  height: 78px;
-  border-radius: 14px;
-  background: rgba(30, 41, 82, 0.85);
-  border: 2px solid #facc15;
-  padding: 6px;
-}
 .title-act-pill {
-  display: inline-block;
+  align-self: flex-start;
   font-size: 11px;
   font-weight: 800;
-  color: #fde047;
-  background: rgba(250, 204, 21, 0.14);
-  border: 1px solid rgba(250, 204, 21, 0.4);
-  padding: 2px 10px;
+  color: #fef08a;
+  background: linear-gradient(90deg, rgba(250, 204, 21, 0.18), rgba(56, 189, 248, 0.18));
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  padding: 3px 12px;
   border-radius: 999px;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.22);
 }
-.title-copy h1 {
-  margin: 4px 0;
-  font-size: 28px;
-  letter-spacing: 2px;
-  background: linear-gradient(90deg, #e0f2fe, #38bdf8, #fde047);
+.sparkle-dot {
+  display: inline-block;
+  color: #38bdf8;
+  animation: starTwinkle 1.8s ease-in-out infinite;
+}
+
+.logo-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.game-logo {
+  margin: 0;
+  font-size: 38px;
+  line-height: 1.08;
+  letter-spacing: 5px;
+  font-weight: 900;
+  background: linear-gradient(105deg, #bae6fd 0%, #38bdf8 22%, #fef08a 46%, #ffffff 52%, #facc15 62%, #818cf8 85%, #bae6fd 100%);
+  background-size: 240% auto;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 16px rgba(56, 189, 248, 0.42));
+  animation: logoShimmer 4.2s linear infinite;
 }
-.title-copy p {
+.logo-star {
+  font-size: 20px;
+  color: #fde047;
+  text-shadow: 0 0 14px rgba(250, 204, 21, 0.9);
+  animation: starTwinkle 2.1s ease-in-out infinite;
+}
+.logo-star.s2 {
+  color: #38bdf8;
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.9);
+  animation-delay: 0.9s;
+}
+.logo-en {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2.6px;
+  color: rgba(186, 230, 253, 0.78);
+  margin-top: -4px;
+}
+
+.title-desc {
   margin: 0;
-  font-size: 12px;
-  color: #cbd5e1;
-  line-height: 1.45;
+  font-size: 12.5px;
+  color: #dbeafe;
+  line-height: 1.5;
 }
 
 .title-feature-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 .title-feature-strip span {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(30, 41, 74, 0.9);
-  border: 1px solid rgba(129, 140, 248, 0.3);
+  border-radius: 9px;
+  background: rgba(24, 34, 68, 0.86);
+  border: 1px solid rgba(129, 140, 248, 0.38);
+  color: #e0f2fe;
+  animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .title-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 9px;
+  margin-top: 2px;
 }
 .big-start {
   flex: 1;
   min-width: 220px;
   font-size: 15px !important;
-  padding: 11px 18px !important;
+  padding: 12px 20px !important;
+  background: linear-gradient(135deg, #2563eb 0%, #0284c7 50%, #4f46e5 100%) !important;
+  border: 1.5px solid #bae6fd !important;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.45), 0 8px 22px rgba(2, 132, 199, 0.45);
+  animation: ctaBreathe 2.8s ease-in-out infinite;
+}
+.glass-btn {
+  background: rgba(24, 34, 68, 0.78) !important;
+  border: 1px solid rgba(125, 211, 252, 0.35) !important;
 }
 .title-ctrl-hint {
   font-size: 11px;
-  color: var(--text-dim);
-  text-align: center;
+  color: #94a3b8;
+  text-align: left;
+}
+
+/* Glossy Sweeping Sheen Utility for Hero Buttons */
+.sheen-btn {
+  position: relative;
+  overflow: hidden;
+}
+.btn-sheen {
+  position: absolute;
+  top: 0;
+  left: -80%;
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(115deg, transparent 0%, rgba(255, 255, 255, 0.36) 50%, transparent 100%);
+  transform: skewX(-20deg);
+  pointer-events: none;
+  animation: btnSheenSweep 3.1s ease-in-out infinite;
 }
 
 /* ==================== COMPACT LANDSCAPE 2-COLUMN MODALS ==================== */
@@ -755,7 +906,7 @@ button {
   position: fixed;
   inset: 0;
   background: rgba(5, 7, 15, 0.72);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -763,6 +914,7 @@ button {
     max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   pointer-events: auto;
   z-index: 50;
+  animation: fadeInBg 0.16s ease-out both;
 }
 
 .modal-box {
@@ -771,9 +923,10 @@ button {
   background: var(--panel-bg);
   border: 1.5px solid var(--panel-border);
   border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 28px rgba(56, 189, 248, 0.12);
   max-height: calc(100dvh - 18px);
   overflow: hidden;
+  animation: modalSpringIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .wide-modal {
   width: min(920px, 96vw);
@@ -1776,6 +1929,120 @@ button {
   }
 }
 
+/* ==================== GLOBAL UI JUICE & RARITY VFX ==================== */
+.act-btn,
+.qnav-btn,
+.qnav-icon,
+.tab-pill,
+.equip-slot-btn,
+.bag-cell {
+  transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+.act-btn:hover:not(:disabled),
+.qnav-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+}
+.act-btn:active:not(:disabled),
+.qnav-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Rarity Aura Glows (Rare / Epic / Legendary!) */
+.rarity-rare {
+  box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.18);
+}
+.rarity-epic {
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.28), inset 0 0 14px rgba(192, 132, 252, 0.22);
+  animation: epicPulse 3s ease-in-out infinite;
+}
+.rarity-legendary {
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45), inset 0 0 16px rgba(251, 191, 36, 0.26);
+  animation: legendaryGlow 2.4s ease-in-out infinite;
+}
+
+.forge-icon-aura {
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1.5px solid rgba(125, 211, 252, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.forge-flash {
+  animation: forgeBurst 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes stageEntrance {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes spinCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes spinCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes auraBreathe {
+  0%, 100% { transform: scale(0.95); opacity: 0.72; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+@keyframes heroFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-9px); }
+}
+@keyframes catHop {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(-4deg); }
+}
+@keyframes weaponHover {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes logoShimmer {
+  0% { background-position: 0% center; }
+  100% { background-position: 240% center; }
+}
+@keyframes starTwinkle {
+  0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  50% { opacity: 0.45; transform: scale(0.78) rotate(22deg); }
+}
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ctaBreathe {
+  0%, 100% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.45), 0 8px 20px rgba(2, 132, 199, 0.42); }
+  50% { box-shadow: 0 0 36px rgba(250, 204, 21, 0.55), 0 10px 26px rgba(56, 189, 248, 0.55); }
+}
+@keyframes btnSheenSweep {
+  0%, 55% { left: -80%; }
+  100% { left: 135%; }
+}
+@keyframes fadeInBg {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modalSpringIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes epicPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(192, 132, 252, 0.25), inset 0 0 12px rgba(192, 132, 252, 0.18); }
+  50% { box-shadow: 0 0 18px rgba(192, 132, 252, 0.5), inset 0 0 16px rgba(192, 132, 252, 0.32); }
+}
+@keyframes legendaryGlow {
+  0%, 100% { box-shadow: 0 0 14px rgba(251, 191, 36, 0.4), inset 0 0 14px rgba(251, 191, 36, 0.22); }
+  50% { box-shadow: 0 0 26px rgba(250, 204, 21, 0.78), inset 0 0 20px rgba(250, 204, 21, 0.38); }
+}
+@keyframes forgeBurst {
+  0% { transform: scale(1.18); box-shadow: 0 0 38px rgba(250, 204, 21, 0.95); }
+  100% { transform: scale(1); }
+}
+
 /* ==================== COMPACT MOBILE LANDSCAPE TUNING (e.g. 667x375 / 844x390) ==================== */
 @media (max-height: 460px) {
   .hero-card {
@@ -1810,16 +2077,52 @@ button {
     width: 96px;
     height: 68px;
   }
+  .title-stage {
+    gap: 14px;
+  }
+  .title-pedestal {
+    width: 158px;
+    height: 158px;
+  }
+  .pedestal-hero {
+    width: 78px;
+    height: 78px;
+  }
+  .pedestal-cat {
+    width: 40px;
+    height: 40px;
+    right: 14px;
+    bottom: 20px;
+  }
+  .orbit-wpn {
+    width: 28px;
+    height: 28px;
+  }
   .title-card {
-    padding: 12px 16px;
-    gap: 8px;
+    padding: 12px 15px;
+    gap: 6px;
   }
-  .title-hero-img {
-    width: 56px;
-    height: 56px;
+  .game-logo {
+    font-size: 25px;
+    letter-spacing: 3px;
   }
-  .title-copy h1 {
-    font-size: 22px;
+  .logo-en {
+    font-size: 9px;
+  }
+  .title-desc {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .title-feature-strip span {
+    font-size: 10px;
+    padding: 2px 7px;
+  }
+  .big-start {
+    padding: 8px 14px !important;
+    font-size: 13px !important;
+  }
+  .title-ctrl-hint {
+    display: none;
   }
   .modal-head {
     padding: 6px 10px;

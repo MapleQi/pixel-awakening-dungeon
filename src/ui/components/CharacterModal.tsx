@@ -67,7 +67,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                 return (
                   <button
                     key={slot}
-                    className={`equip-slot-btn ${active ? 'selected' : ''}`}
+                    className={`equip-slot-btn ${it ? `rarity-${it.rarity}` : ''} ${active ? 'selected' : ''}`}
                     style={{ borderColor: rCol }}
                     onClick={() => it && setSelectedUid(it.uid)}
                   >
@@ -186,7 +186,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                   return (
                     <button
                       key={it.uid}
-                      className={`bag-cell ${selectedItem?.uid === it.uid ? 'selected' : ''}`}
+                      className={`bag-cell rarity-${it.rarity} ${selectedItem?.uid === it.uid ? 'selected' : ''}`}
                       style={{ borderColor: rCol }}
                       onClick={() => setSelectedUid(it.uid)}
                     >
