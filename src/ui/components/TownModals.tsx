@@ -631,7 +631,7 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
           <textarea
             className="save-textarea"
             rows={3}
-            placeholder="粘贴 SLAC3:... 存档码或 JSON 内容后点击导入..."
+            placeholder="粘贴 SLAC4: / SLAC3: 存档码或 JSON 内容后点击导入..."
             value={importTxt}
             onChange={(e) => setImportTxt(e.target.value)}
           />

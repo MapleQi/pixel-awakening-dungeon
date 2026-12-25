@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getMainQuest } from '../../content/quests/quests';
 import { isMainQuestReadyToClaim, xpRequiredForNextLevel } from '../../sim/rpg/progression';
 import { GameBridge } from '../gameBridge';
@@ -83,6 +83,17 @@ const DungeonMinimap: React.FC<{ bridge: GameBridge }> = ({ bridge }) => {
 };
 
 export const HudOverlay: React.FC<Props> = ({ bridge }) => {
+  const [, setHudTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      // Isolated 12Hz refresh for live HP/shield/CD/minimap/boss bars without re-rendering modals!
+      if (bridge.sim.sceneMode === 'dungeon' || bridge.modal === 'none') {
+        setHudTick((t) => t + 1);
+      }
+    }, 85);
+    return () => window.clearInterval(timer);
+  }, [bridge]);
+
   const { sim, renderer, audio, input } = bridge;
   const p = sim.profile;
   const b = sim.build;
