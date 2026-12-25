@@ -1,5 +1,6 @@
 import { Texture, TextureSource } from 'pixi.js';
-import { PIXEL_SPRITES } from './pixelMatrices';
+import atlasUrl from '../assets/academy_atlas.png';
+import atlasMeta from '../assets/academy_atlas.json';
 
 export interface CompiledSpriteTextures {
   frames: Texture[];
@@ -10,30 +11,46 @@ export interface CompiledSpriteTextures {
   baseScale: number;
 }
 
-interface SpriteManifestEntry {
-  files: string[];
-  baseScale: number;
+interface AtlasFrameRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
-const PNG_MANIFEST: Record<string, SpriteManifestEntry> = {
-  knight: { files: ['knight_0.png', 'knight_1.png'], baseScale: 1.65 },
-  slime: { files: ['slime_0.png', 'slime_1.png'], baseScale: 1.55 },
-  goblin: { files: ['goblin_0.png', 'goblin_1.png'], baseScale: 1.62 },
-  skeleton: { files: ['skeleton_0.png', 'skeleton_1.png'], baseScale: 1.68 },
-  imp: { files: ['imp_0.png', 'imp_1.png'], baseScale: 1.58 },
-  mage: { files: ['mage_0.png', 'mage_1.png'], baseScale: 1.68 },
-  minotaur: { files: ['minotaur_0.png', 'minotaur_1.png'], baseScale: 1.82 },
-  boss_cannon: { files: ['boss_cannon_0.png', 'boss_cannon_1.png'], baseScale: 1.92 },
-  boss_necro: { files: ['boss_necro_0.png', 'boss_necro_1.png'], baseScale: 1.98 },
-  boss_dragon: { files: ['boss_dragon_0.png', 'boss_dragon_1.png'], baseScale: 2.15 },
-  crate: { files: ['crate_0.png'], baseScale: 1.6 },
-  chest: { files: ['chest_0.png', 'chest_1.png'], baseScale: 1.68 },
-  shrine: { files: ['shrine_0.png', 'shrine_1.png'], baseScale: 1.88 },
-  torch: { files: ['torch_0.png', 'torch_1.png', 'torch_2.png'], baseScale: 1.65 },
-  weapon_pistol: { files: ['weapon_pistol_0.png'], baseScale: 1.45 },
-  weapon_gatling: { files: ['weapon_gatling_0.png', 'weapon_gatling_1.png'], baseScale: 1.55 },
-  weapon_staff: { files: ['weapon_staff_0.png'], baseScale: 1.55 },
-  weapon_cannon: { files: ['weapon_cannon_0.png'], baseScale: 1.52 },
+const ATLAS_FRAMES = (atlasMeta as { width: number; height: number; frames: Record<string, AtlasFrameRect> }).frames;
+
+const SPRITE_GROUPS: Record<string, { files: string[]; baseScale: number }> = {
+  student: { files: ['student_0', 'student_1'], baseScale: 1.65 },
+  npc_mentor: { files: ['npc_mentor_0', 'npc_mentor_1'], baseScale: 1.72 },
+  npc_blacksmith: { files: ['npc_blacksmith_0', 'npc_blacksmith_1'], baseScale: 1.72 },
+  npc_merchant: { files: ['npc_merchant_0', 'npc_merchant_1'], baseScale: 1.72 },
+  pet_cat: { files: ['pet_cat_0', 'pet_cat_1'], baseScale: 1.38 },
+  pet_owl: { files: ['pet_owl_0', 'pet_owl_1'], baseScale: 1.38 },
+  pet_plane: { files: ['pet_plane_0', 'pet_plane_1'], baseScale: 1.38 },
+  origami: { files: ['origami_0', 'origami_1'], baseScale: 1.55 },
+  ink_slime: { files: ['ink_slime_0', 'ink_slime_1'], baseScale: 1.55 },
+  type_golem: { files: ['type_golem_0', 'type_golem_1'], baseScale: 1.65 },
+  flask_imp: { files: ['flask_imp_0', 'flask_imp_1'], baseScale: 1.55 },
+  coil_sentinel: { files: ['coil_sentinel_0', 'coil_sentinel_1'], baseScale: 1.65 },
+  condenser: { files: ['condenser_0', 'condenser_1'], baseScale: 1.68 },
+  ball_turret: { files: ['ball_turret_0', 'ball_turret_1'], baseScale: 1.65 },
+  dumbbell_golem: { files: ['dumbbell_golem_0', 'dumbbell_golem_1'], baseScale: 1.78 },
+  hourglass_wraith: { files: ['hourglass_wraith_0', 'hourglass_wraith_1'], baseScale: 1.72 },
+  boss_grimoire: { files: ['boss_grimoire_0', 'boss_grimoire_1'], baseScale: 1.85 },
+  boss_reactor: { files: ['boss_reactor_0', 'boss_reactor_1'], baseScale: 1.92 },
+  boss_coach: { files: ['boss_coach_0', 'boss_coach_1'], baseScale: 1.96 },
+  boss_clock: { files: ['boss_clock_0', 'boss_clock_1'], baseScale: 2.08 },
+  wpn_pen_blade: { files: ['wpn_pen_blade_0'], baseScale: 1.45 },
+  wpn_cube_gun: { files: ['wpn_cube_gun_0', 'wpn_cube_gun_1'], baseScale: 1.45 },
+  wpn_alch_cannon: { files: ['wpn_alch_cannon_0'], baseScale: 1.5 },
+  wpn_star_staff: { files: ['wpn_star_staff_0'], baseScale: 1.5 },
+  crate: { files: ['crate_0'], baseScale: 1.55 },
+  chest: { files: ['chest_0', 'chest_1'], baseScale: 1.65 },
+  shrine: { files: ['shrine_0', 'shrine_1'], baseScale: 1.75 },
+  lamp: { files: ['lamp_0', 'lamp_1', 'lamp_2'], baseScale: 1.55 },
+  portal_dungeon: { files: ['portal_dungeon_0', 'portal_dungeon_1'], baseScale: 2.15 },
+  portal_tower: { files: ['portal_tower_0'], baseScale: 2.15 },
 };
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -45,38 +62,17 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function imageToCanvas(img: HTMLImageElement, flashWhite: boolean): HTMLCanvasElement {
+function sliceCanvas(img: HTMLImageElement, rect: AtlasFrameRect, flashWhite: boolean): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = img.naturalWidth || img.width;
-  c.height = img.naturalHeight || img.height;
+  c.width = rect.w;
+  c.height = rect.h;
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, 0, 0);
+  ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
   if (flashWhite) {
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, c.width, c.height);
-  }
-  return c;
-}
-
-function renderMatrixToCanvas(rows: string[], palette: Record<string, string>, flashWhite: boolean): HTMLCanvasElement {
-  const h = rows.length;
-  const w = rows[0].length;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const ch = rows[y][x];
-      if (ch === '.' || ch === ' ') continue;
-      const col = palette[ch];
-      if (!col) continue;
-      ctx.fillStyle = flashWhite ? '#ffffff' : col;
-      ctx.fillRect(x, y, 1, 1);
-    }
   }
   return c;
 }
@@ -100,23 +96,34 @@ function createSoftGlowTexture(size = 128): Texture {
 }
 
 /**
- * Semantic Asset Registry: loads crisp multi-shaded HD Pixel Art PNGs from /assets/sprites/
- * with automatic white-flash silhouettes, smooth GPU radial glow textures, and matrix fallback.
+ * Versioned Single-Atlas Asset Registry:
+ * Loads ONE Vite content-hashed Sprite Atlas (zero cache staleness on GitHub Pages!)
+ * and provides crisp PixiJS textures + cached UI icon data URLs.
  */
 export class AssetRegistry {
   private readonly sprites = new Map<string, CompiledSpriteTextures>();
+  private readonly iconDataUrls = new Map<string, string>();
   readonly glowTexture: Texture;
+  private atlasImg: HTMLImageElement | null = null;
 
   constructor() {
     TextureSource.defaultOptions.scaleMode = 'nearest';
     this.glowTexture = createSoftGlowTexture(128);
-    this.compileFallbackMatrices();
   }
 
-  private compileFallbackMatrices(): void {
-    for (const [key, spec] of Object.entries(PIXEL_SPRITES)) {
-      const canvases = spec.frames.map((m) => renderMatrixToCanvas(m, spec.palette, false));
-      const flashCanvases = spec.frames.map((m) => renderMatrixToCanvas(m, spec.palette, true));
+  async loadAll(): Promise<void> {
+    this.atlasImg = await loadImage(atlasUrl);
+
+    for (const [key, entry] of Object.entries(SPRITE_GROUPS)) {
+      const canvases: HTMLCanvasElement[] = [];
+      const flashCanvases: HTMLCanvasElement[] = [];
+      for (const frameName of entry.files) {
+        const rect = ATLAS_FRAMES[frameName];
+        if (!rect) continue;
+        canvases.push(sliceCanvas(this.atlasImg, rect, false));
+        flashCanvases.push(sliceCanvas(this.atlasImg, rect, true));
+      }
+      if (canvases.length === 0) continue;
       this.sprites.set(key, {
         frames: canvases.map((c) => {
           const t = Texture.from(c);
@@ -129,56 +136,27 @@ export class AssetRegistry {
           return t;
         }),
         canvases,
-        width: spec.frames[0][0].length,
-        height: spec.frames[0].length,
-        baseScale: 2.8,
+        width: canvases[0].width,
+        height: canvases[0].height,
+        baseScale: entry.baseScale,
       });
+    }
+
+    // Pre-cache UI icon data URLs (both 24x24 icons and 32x32 portraits)
+    for (const [frameName, rect] of Object.entries(ATLAS_FRAMES)) {
+      if (frameName.startsWith('icon_') || frameName.endsWith('_0')) {
+        const key = frameName.endsWith('_0') ? frameName.slice(0, -2) : frameName;
+        const c = sliceCanvas(this.atlasImg, rect, false);
+        this.iconDataUrls.set(key, c.toDataURL());
+      }
     }
   }
 
-  async loadAll(): Promise<void> {
-    const tasks = Object.entries(PNG_MANIFEST).map(async ([key, entry]) => {
-      try {
-        const imgs = await Promise.all(entry.files.map((f) => loadImage(`./assets/sprites/${f}`)));
-        const canvases = imgs.map((im) => imageToCanvas(im, false));
-        const flashCanvases = imgs.map((im) => imageToCanvas(im, true));
-        const frames = canvases.map((c) => {
-          const t = Texture.from(c);
-          t.source.scaleMode = 'nearest';
-          return t;
-        });
-        const flashFrames = flashCanvases.map((c) => {
-          const t = Texture.from(c);
-          t.source.scaleMode = 'nearest';
-          return t;
-        });
-        this.sprites.set(key, {
-          frames,
-          flashFrames,
-          canvases,
-          width: canvases[0].width,
-          height: canvases[0].height,
-          baseScale: entry.baseScale,
-        });
-      } catch {
-        // Silently keep built-in fallback matrix if an external PNG is missing
-      }
-    });
-    await Promise.all(tasks);
-  }
-
   get(key: string): CompiledSpriteTextures {
-    return this.sprites.get(key) ?? this.sprites.get('slime')!;
+    return this.sprites.get(key) ?? this.sprites.get('student')!;
   }
 
-  drawIconToCanvas(canvas: HTMLCanvasElement, key: string): void {
-    const set = this.get(key);
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingEnabled = false;
-    const scale = Math.min((canvas.width - 8) / set.width, (canvas.height - 8) / set.height);
-    const dw = set.width * scale;
-    const dh = set.height * scale;
-    ctx.drawImage(set.canvases[0], (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+  getIconUrl(key: string): string {
+    return this.iconDataUrls.get(key) ?? this.iconDataUrls.get('student') ?? '';
   }
 }

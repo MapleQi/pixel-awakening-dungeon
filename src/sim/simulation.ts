@@ -1,15 +1,8 @@
-import { BIOMES, BiomeDef } from '../content/biomes';
-import {
-  AWAKENINGS,
-  AwakeningDef,
-  CardDef,
-  CardHost,
-  getActiveAwakenings,
-  rollDraftCards,
-  rollStarterCards,
-} from '../content/cards';
+import { ACADEMY_BIOMES, AcademyBiomeTheme, getChapterDef, MATERIALS } from '../content/acts/act1_academy';
+import { GEM_SPECS } from '../content/crafting/crafting';
 import { ENEMIES } from '../content/enemies';
-import { BASE_HERO, SHRINE_OPTIONS } from '../content/hero';
+import { BASE_HERO } from '../content/hero';
+import { MECHANIC_RUNES, RARITY_META } from '../content/items/items';
 import { AIHost, EnemyEntity, stepEnemyBrain } from './ai/brains';
 import { ObjectPool, Poolable } from './core/pool';
 import { SeededRNG } from './core/rng';
@@ -17,15 +10,30 @@ import { SpatialHash } from './core/spatialHash';
 import {
   childEffectContext,
   createEffectContext,
-  DraftMode,
+  Difficulty,
   EffectContext,
   InputState,
+  ItemRarity,
   PickupKind,
   ProjectileShape,
-  ShrineOption,
+  SceneMode,
   SimPresentationEvent,
   SimState,
+  WeaponArchetype,
 } from './core/types';
+import { computeCharacterBuild } from './rpg/buildCalculator';
+import { rollDungeonEquipDrop, rollDungeonGemOrRune } from './rpg/itemFactory';
+import { grantProfileXp, syncAchievementTitles } from './rpg/progression';
+import {
+  BuildSummary,
+  ChapterDef,
+  GemInstance,
+  ItemInstance,
+  MechanicId,
+  RpgSaveProfile,
+  RunLootTracker,
+  TownNpcDef,
+} from './rpg/types';
 import { TriggerBus } from './rules/triggerBus';
 import { StatPipeline } from './stats/statPipeline';
 import { StatusContainer } from './stats/statusSystem';
@@ -36,6 +44,8 @@ import {
   generateDungeonFloor,
   setRoomGatesLocked,
 } from './world/dungeonGen';
+import { TILE_SIZE, TileGrid, TileType } from './world/tileGrid';
+import { generateAcademyTown, GeneratedTown } from './world/townGen';
 
 export interface PlayerProjectile extends Poolable {
   x: number;
@@ -48,7 +58,7 @@ export interface PlayerProjectile extends Poolable {
   color: number;
   life: number;
   pierce: number;
-  ricochet: number;
+  homing: number;
   explosive: number;
   ctx: EffectContext;
   hitIds: Set<number>;
@@ -67,15 +77,13 @@ export interface EnemyProjectile extends Poolable {
 }
 
 export interface ZoneEntity {
-  kind: 'vortex' | 'enemy_bomb';
+  kind: 'enemy_bomb';
   x: number;
   y: number;
   radius: number;
   life: number;
   maxLife: number;
-  tick: number;
   damage: number;
-  ctx?: EffectContext;
 }
 
 export interface PickupEntity {
@@ -86,7 +94,11 @@ export interface PickupEntity {
   vx: number;
   vy: number;
   value: number;
-  tier: 'cyan' | 'gold';
+  materialId?: string;
+  item?: ItemInstance;
+  gem?: GemInstance;
+  rarity?: ItemRarity;
+  label?: string;
   life: number;
 }
 
@@ -116,13 +128,6 @@ export interface ShrineEntity {
   used: boolean;
 }
 
-export interface PortalEntity {
-  roomId: number;
-  x: number;
-  y: number;
-  active: boolean;
-}
-
 export interface SpawnPortal {
   roomId: number;
   defId: string;
@@ -141,6 +146,15 @@ export interface OrbPosition {
   angle: number;
 }
 
+export interface PetRuntime {
+  x: number;
+  y: number;
+  facingLeft: boolean;
+  animTimer: number;
+  assistCd: number;
+  targetPickupId: number | null;
+}
+
 export interface PlayerState {
   x: number;
   y: number;
@@ -152,42 +166,19 @@ export interface PlayerState {
   animTimer: number;
   recoil: number;
   muzzleFlash: number;
-
   hp: number;
   shield: number;
   invulnTimer: number;
   hurtFlash: number;
   attackCd: number;
-  attackCount: number;
+  attackCounter: number;
   dashCd: number;
-  dashTimer: number;
+  dashTime: number;
   dashDirX: number;
   dashDirY: number;
-
-  rollBurstTimer: number;
-  rollBurstShots: number;
-  rollBurstDuration: number;
-  gatlingEnabled: boolean;
-  gatlingHeat: number;
-  overhealShield: boolean;
-  lowHpRage: boolean;
-  hasClone: boolean;
-  cloneX: number;
-  cloneY: number;
-
-  bonusProjectiles: number;
-  ricochet: number;
-  orbBaseCount: number;
-  orbDouble: boolean;
-  orbSpeedMult: number;
-  orbCrit: boolean;
+  potionCd: number;
   orbAngle: number;
   orbPositions: OrbPosition[];
-  drainAuraRadius: number;
-
-  cards: CardDef[];
-  cardStacks: Map<string, number>;
-  awakenings: Set<string>;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -198,76 +189,63 @@ function dist(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(bx - ax, by - ay);
 }
 
-function angleBetween(ax: number, ay: number, bx: number, by: number): number {
-  return Math.atan2(by - ay, bx - ax);
-}
-
-function pointToSegDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const l2 = dx * dx + dy * dy;
-  if (l2 === 0) return Math.hypot(px - x1, py - y1);
-  const t = clamp(((px - x1) * dx + (py - y1) * dy) / l2, 0, 1);
-  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
-}
-
-/**
- * 100% Headless Pure-TypeScript Game Simulation.
- * Zero DOM / Pixi / Audio imports — runnable in Vitest at 10,000+ ticks/sec!
- */
-export class GameSimulation {
+export class GameSimulation implements AIHost {
+  sceneMode: SceneMode = 'title';
   state: SimState = 'title';
-  seed = 1337;
-  rng = new SeededRNG(1337);
   simTime = 0;
-  runTime = 0;
+  rng: SeededRNG;
 
-  floorIndex = 1;
-  endless = false;
-  floor!: GeneratedFloor;
-  biome!: BiomeDef;
-  activeRoomId = 0;
-
-  stats!: StatPipeline;
+  profile: RpgSaveProfile;
+  build: BuildSummary;
+  stats: StatPipeline;
   bus = new TriggerBus();
-  player!: PlayerState;
 
+  // Worlds
+  town: GeneratedTown | null = null;
+  floor: GeneratedFloor | null = null;
+  currentChapter: ChapterDef = getChapterDef(1);
+  currentDifficulty: Difficulty = 'normal';
+  currentBiome: AcademyBiomeTheme = ACADEMY_BIOMES.library_cellar;
+  currentRoomId = 0;
+  nearbyTownNpc: TownNpcDef | null = null;
+
+  // Entities
+  player: PlayerState;
+  pet: PetRuntime = { x: 0, y: 0, facingLeft: false, animTimer: 0, assistCd: 1.5, targetPickupId: null };
   enemies: EnemyEntity[] = [];
-  readonly enemySpatial = new SpatialHash<EnemyEntity>(96);
-  private readonly queryScratch: EnemyEntity[] = [];
-
-  readonly playerProjectiles: ObjectPool<PlayerProjectile>;
-  readonly enemyProjectiles: ObjectPool<EnemyProjectile>;
-
+  enemyGrid = new SpatialHash<EnemyEntity>(96);
+  playerProjs: ObjectPool<PlayerProjectile>;
+  enemyProjs: ObjectPool<EnemyProjectile>;
   zones: ZoneEntity[] = [];
   pickups: PickupEntity[] = [];
   crates: CrateEntity[] = [];
   chests: ChestEntity[] = [];
-  shrine: ShrineEntity | null = null;
-  portal: PortalEntity | null = null;
+  shrines: ShrineEntity[] = [];
   spawnPortals: SpawnPortal[] = [];
 
-  level = 1;
-  xp = 0;
-  xpToNext = 125;
-  totalKills = 0;
-  totalDamage = 0;
-  magnetBurstTimer = 0;
-  nearInteractable: 'shrine' | 'portal' | null = null;
+  runLoot: RunLootTracker | null = null;
+  activeBoss: EnemyEntity | null = null;
+  bossClearTimer = -1;
 
-  draftMode: DraftMode = 'starter';
-  draftRerollsLeft = 1;
-  currentDraftChoices: CardDef[] = [];
-  pendingDraftQueue: Array<{ mode: DraftMode; guaranteedHighTier: boolean }> = [];
-  shrineOptions: ShrineOption[] = SHRINE_OPTIONS;
+  // Presentation & Callbacks
+  events: SimPresentationEvent[] = [];
+  onProfileMutated?: () => void;
+  onTownNpcInteract?: (npcId: TownNpcDef['id']) => void;
+  onDungeonSettled?: (outcome: 'victory' | 'defeat' | 'extracted', loot: RunLootTracker) => void;
 
   private nextEntityId = 1;
-  private events: SimPresentationEvent[] = [];
-  private readonly cardHost: CardHost;
-  private readonly aiHost: AIHost;
+  private toastSeq = 1;
+  private activeMechanics = new Set<MechanicId>();
+  private soulOrbCount = 0;
 
-  constructor() {
-    this.playerProjectiles = new ObjectPool<PlayerProjectile>(
+  constructor(profile: RpgSaveProfile, seed = 20261225) {
+    this.rng = new SeededRNG(seed);
+    this.profile = profile;
+    this.build = computeCharacterBuild(profile);
+    this.stats = new StatPipeline({ ...this.build.stats });
+    this.player = this.createInitialPlayer();
+
+    this.playerProjs = new ObjectPool<PlayerProjectile>(
       () => ({
         active: false,
         x: 0,
@@ -277,20 +255,19 @@ export class GameSimulation {
         radius: 6,
         shape: 'bullet',
         damage: 10,
-        color: 0x5ceeff,
+        color: 0x38bdf8,
         life: 0,
         pierce: 0,
-        ricochet: 0,
+        homing: 0,
         explosive: 0,
-        ctx: createEffectContext('pool', ['primary']),
+        ctx: createEffectContext('init', ['primary']),
         hitIds: new Set<number>(),
         trail: [],
       }),
-      128,
-      1024
+      180
     );
 
-    this.enemyProjectiles = new ObjectPool<EnemyProjectile>(
+    this.enemyProjs = new ObjectPool<EnemyProjectile>(
       () => ({
         active: false,
         x: 0,
@@ -302,15 +279,46 @@ export class GameSimulation {
         color: 0xff6b4a,
         life: 0,
       }),
-      128,
-      1024
+      220
     );
+  }
 
-    this.cardHost = this.buildCardHost();
-    this.aiHost = this.buildAIHost();
-    // Pre-generate Floor 1 preview for title background
-    this.floor = generateDungeonFloor(1, this.seed);
-    this.biome = BIOMES[this.floor.biome];
+  get playerX(): number {
+    return this.player.x;
+  }
+  get playerY(): number {
+    return this.player.y;
+  }
+  get playerRadius(): number {
+    return this.player.radius;
+  }
+
+  private createInitialPlayer(): PlayerState {
+    return {
+      x: 560,
+      y: 380,
+      vx: 0,
+      vy: 0,
+      radius: 15,
+      aimAngle: 0,
+      facingLeft: false,
+      animTimer: 0,
+      recoil: 0,
+      muzzleFlash: 0,
+      hp: this.build.stats.maxHp,
+      shield: 0,
+      invulnTimer: 0,
+      hurtFlash: 0,
+      attackCd: 0,
+      attackCounter: 0,
+      dashCd: 0,
+      dashTime: 0,
+      dashDirX: 1,
+      dashDirY: 0,
+      potionCd: 0,
+      orbAngle: 0,
+      orbPositions: [],
+    };
   }
 
   private emit(ev: SimPresentationEvent): void {
@@ -324,116 +332,234 @@ export class GameSimulation {
     return out;
   }
 
-  // ==================== RUN & FLOOR LIFECYCLE ====================
-  startRun(seed?: number): void {
-    this.seed = (seed ?? Math.floor(Date.now() % 1000000007)) >>> 0;
-    this.rng = new SeededRNG(this.seed);
-    this.simTime = 0;
-    this.runTime = 0;
-    this.floorIndex = 1;
-    this.endless = false;
-    this.level = 1;
-    this.xp = 0;
-    this.xpToNext = 125;
-    this.totalKills = 0;
-    this.totalDamage = 0;
-    this.magnetBurstTimer = 0;
-    this.pendingDraftQueue = [];
-    this.bus.clear();
+  /**
+   * Recomputes stats, Combat Power, and TriggerBus mechanic hooks directly from the live RpgSaveProfile.
+   */
+  syncBuildFromProfile(preserveHpRatio = true): void {
+    const oldMax = Math.max(1, this.build.stats.maxHp);
+    const ratio = preserveHpRatio ? clamp(this.player.hp / oldMax, 0.05, 1) : 1;
 
-    this.stats = new StatPipeline(BASE_HERO.baseStats);
-    this.player = {
-      x: 0,
-      y: 0,
-      vx: 0,
-      vy: 0,
-      radius: 16,
-      aimAngle: 0,
-      facingLeft: false,
-      animTimer: 0,
-      recoil: 0,
-      muzzleFlash: 0,
-      hp: this.stats.get('maxHp'),
-      shield: 0,
-      invulnTimer: 0.6,
-      hurtFlash: 0,
-      attackCd: 0,
-      attackCount: 0,
-      dashCd: 0,
-      dashTimer: 0,
-      dashDirX: 1,
-      dashDirY: 0,
-      rollBurstTimer: 0,
-      rollBurstShots: 0,
-      rollBurstDuration: 0,
-      gatlingEnabled: false,
-      gatlingHeat: 0,
-      overhealShield: false,
-      lowHpRage: false,
-      hasClone: false,
-      cloneX: 0,
-      cloneY: 0,
-      bonusProjectiles: 0,
-      ricochet: 0,
-      orbBaseCount: 0,
-      orbDouble: false,
-      orbSpeedMult: 1,
-      orbCrit: false,
-      orbAngle: 0,
-      orbPositions: [],
-      drainAuraRadius: 0,
-      cards: [],
-      cardStacks: new Map(),
-      awakenings: new Set(),
-    };
+    this.build = computeCharacterBuild(this.profile);
+    this.stats = new StatPipeline({ ...this.build.stats });
+    this.activeMechanics = new Set(this.build.activeMechanics);
+    this.player.hp = preserveHpRatio ? Math.min(this.build.stats.maxHp, Math.max(1, this.build.stats.maxHp * ratio)) : this.build.stats.maxHp;
 
-    this.loadFloor(1);
-    this.openDraft('starter', true);
-    this.emit({ type: 'bgm', mode: 'battle' });
-    this.emit({ type: 'sfx', name: 'card' });
+    this.registerMechanicHooks();
   }
 
-  loadFloor(floorNum: number): void {
-    this.floorIndex = floorNum;
-    this.floor = generateDungeonFloor(floorNum, this.seed);
-    this.biome = BIOMES[this.floor.biome];
-    this.activeRoomId = this.floor.startRoomId;
+  private registerMechanicHooks(): void {
+    this.bus.clear();
+    this.soulOrbCount = this.activeMechanics.has('mech_soul_orbs') ? 3 : 0;
 
-    this.enemies = [];
-    this.playerProjectiles.clear();
-    this.enemyProjectiles.clear();
-    this.zones = [];
-    this.pickups = [];
-    this.crates = [];
-    this.chests = [];
-    this.shrine = null;
-    this.portal = null;
-    this.spawnPortals = [];
-    this.nearInteractable = null;
-
-    const startRoom = this.floor.rooms[this.floor.startRoomId];
-    this.player.x = startRoom.cx;
-    this.player.y = startRoom.cy;
-    this.player.cloneX = startRoom.cx - 56;
-    this.player.cloneY = startRoom.cy + 14;
-    this.player.dashTimer = 0;
-    this.player.invulnTimer = 0.8;
-
-    // Discover neighbors adjacent to start so minimap shows exits immediately!
-    startRoom.discovered = true;
-    for (const nbId of startRoom.neighbors) {
-      this.floor.rooms[nbId].discovered = true;
+    // Chain Lightning rune/set
+    if (this.activeMechanics.has('mech_chain_lightning')) {
+      this.bus.register({
+        id: 'rune_chain_lightning',
+        sourceId: 'mech',
+        event: 'OnHit',
+        icdSec: 0.16,
+        handler: (p) => {
+          if (p.ctx.procCoeff <= 0 || !this.rng.chance(0.45)) return;
+          const insMult = 1 + this.profile.allocated.ins * 0.025;
+          this.triggerChainLightning(
+            p.enemyId,
+            this.build.stats.damage * 0.65 * insMult,
+            3,
+            childEffectContext(p.ctx, 'mech_chain_lightning', ['lightning'], 0)
+          );
+        },
+      });
     }
 
-    // Populate Crates, Treasure Room Chest, and Shrine Room Altar
-    for (const cs of this.floor.crateSpawns) {
+    // Explosive Burst rune/set
+    if (this.activeMechanics.has('mech_explosive_burst')) {
+      this.bus.register({
+        id: 'rune_explosive_kill',
+        sourceId: 'mech',
+        event: 'OnKill',
+        icdSec: 0.08,
+        handler: (p) => {
+          this.triggerExplosion(
+            p.x,
+            p.y,
+            96,
+            this.build.stats.damage * 0.85,
+            0xf97316,
+            childEffectContext(p.ctx, 'mech_explosive_burst', ['explosion'], 0)
+          );
+        },
+      });
+      this.bus.register({
+        id: 'rune_explosive_crit',
+        sourceId: 'mech',
+        event: 'OnCrit',
+        icdSec: 0.35,
+        handler: (p) => {
+          this.triggerExplosion(
+            p.x,
+            p.y,
+            84,
+            this.build.stats.damage * 0.65,
+            0xf97316,
+            childEffectContext(p.ctx, 'mech_explosive_burst', ['explosion'], 0)
+          );
+        },
+      });
+    }
+
+    // Crit Nova trait
+    if (this.activeMechanics.has('mech_crit_nova')) {
+      this.bus.register({
+        id: 'trait_crit_nova',
+        sourceId: 'mech',
+        event: 'OnCrit',
+        icdSec: 0.45,
+        handler: (p) => {
+          this.triggerExplosion(
+            p.x,
+            p.y,
+            102,
+            this.build.stats.damage * 0.72,
+            0x38bdf8,
+            childEffectContext(p.ctx, 'mech_crit_nova', ['explosion'], 0)
+          );
+        },
+      });
+    }
+
+    // Titan Thorns rune/trait
+    if (this.activeMechanics.has('mech_titan_thorns')) {
+      this.bus.register({
+        id: 'rune_titan_thorns',
+        sourceId: 'mech',
+        event: 'OnDamaged',
+        icdSec: 0.55,
+        handler: (p) => {
+          this.player.shield = Math.min(this.build.stats.maxHp * 0.65, this.player.shield + this.build.stats.maxHp * 0.12);
+          this.triggerExplosion(
+            this.player.x,
+            this.player.y,
+            150,
+            this.build.stats.maxHp * 0.35 + this.build.stats.damage * 0.8,
+            0x10b981,
+            childEffectContext(p.ctx, 'mech_titan_thorns', ['thorns'], 0)
+          );
+        },
+      });
+    }
+
+    // Overclock piercing beam every 5 attacks
+    if (this.activeMechanics.has('mech_overclock')) {
+      this.bus.register({
+        id: 'rune_overclock_beam',
+        sourceId: 'mech',
+        event: 'OnAttack',
+        icdSec: 0.25,
+        handler: (p) => {
+          if (p.attackIndex % 5 !== 0) return;
+          this.firePiercingBeam(
+            p.aimAngle,
+            this.build.stats.damage * 1.45,
+            0xfacc15,
+            childEffectContext(p.ctx, 'mech_overclock', ['laser'], 0)
+          );
+        },
+      });
+    }
+
+    // Dash Echo 4pc Chronos / legendary trait
+    if (this.activeMechanics.has('mech_dash_echo')) {
+      this.bus.register({
+        id: 'rune_dash_echo',
+        sourceId: 'mech',
+        event: 'OnDash',
+        icdSec: 0.4,
+        handler: (p) => {
+          this.player.shield = Math.min(this.build.stats.maxHp * 0.7, this.player.shield + this.build.stats.maxHp * 0.18);
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2;
+            this.spawnPlayerProj(
+              p.startX,
+              p.startY,
+              ang,
+              640,
+              this.build.stats.damage * 0.72,
+              'star_orb',
+              0x818cf8,
+              0,
+              6.5,
+              0,
+              childEffectContext(p.ctx, 'mech_dash_echo', ['proc'], 0)
+            );
+          }
+        },
+      });
+    }
+  }
+
+  // ==================== SCENE TRANSITIONS ====================
+  enterTown(): void {
+    this.clearCombatEntities();
+    this.sceneMode = 'town';
+    this.state = 'town';
+    this.floor = null;
+    this.runLoot = null;
+    this.activeBoss = null;
+    this.bossClearTimer = -1;
+
+    this.town = generateAcademyTown();
+    this.syncBuildFromProfile(false);
+    this.player.x = this.town.spawnX;
+    this.player.y = this.town.spawnY;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.shield = 0;
+    this.player.potionCd = 0;
+    this.player.dashCd = 0;
+    this.pet.x = this.player.x - 36;
+    this.pet.y = this.player.y + 18;
+    this.nearbyTownNpc = null;
+
+    this.emit({ type: 'bgm', mode: 'town' });
+  }
+
+  startDungeon(chapterIndex: number, difficulty: Difficulty, seed?: number): void {
+    this.clearCombatEntities();
+    this.town = null;
+    this.currentChapter = getChapterDef(chapterIndex);
+    this.currentDifficulty = difficulty;
+    this.currentBiome = ACADEMY_BIOMES[this.currentChapter.biomeId];
+    this.sceneMode = 'dungeon';
+    this.state = 'dungeon_playing';
+    this.bossClearTimer = -1;
+
+    const runSeed = seed ?? ((Date.now() ^ Math.imul(chapterIndex, 0x9e3779b1)) >>> 0);
+    this.rng = new SeededRNG(runSeed);
+    this.floor = generateDungeonFloor(chapterIndex, runSeed);
+    this.syncBuildFromProfile(false);
+
+    const startRoom = this.floor.rooms[this.floor.startRoomId];
+    this.currentRoomId = startRoom.id;
+    this.player.x = startRoom.cx;
+    this.player.y = startRoom.cy;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.shield = 0;
+    this.player.invulnTimer = 0.8;
+    this.player.dashCd = 0;
+    this.player.potionCd = 0;
+    this.pet.x = this.player.x - 34;
+    this.pet.y = this.player.y + 18;
+    this.pet.targetPickupId = null;
+
+    for (const c of this.floor.crateSpawns) {
       this.crates.push({
         id: this.nextEntityId++,
-        roomId: cs.roomId,
-        x: cs.x,
-        y: cs.y,
-        hp: 30,
-        radius: 18,
+        roomId: c.roomId,
+        x: c.x,
+        y: c.y,
+        hp: 28 * this.currentChapter.enemyHpMult[difficulty],
+        radius: 17,
         hitFlash: 0,
       });
     }
@@ -442,381 +568,672 @@ export class GameSimulation {
       if (r.type === 'treasure') {
         this.chests.push({ id: this.nextEntityId++, roomId: r.id, x: r.cx, y: r.cy, opened: false, bob: 0 });
       } else if (r.type === 'shrine') {
-        this.shrine = { roomId: r.id, x: r.cx, y: r.cy, used: false };
+        this.shrines.push({ roomId: r.id, x: r.cx, y: r.cy, used: false });
       }
     }
 
-    const label = floorNum > 3 ? `🔥 无尽深渊第 ${floorNum} 层 · ${this.biome.name.split('·')[1] ?? ''}` : this.biome.name;
-    this.emit({ type: 'notice', text: label, kind: 'room' });
+    this.runLoot = {
+      chapterIndex,
+      difficulty,
+      xpGained: 0,
+      levelsGained: 0,
+      creditsCollected: 0,
+      materialsCollected: {},
+      itemsCollected: [],
+      gemsCollected: [],
+      kills: 0,
+      bossDefeated: false,
+      extractedCleanly: false,
+      lostCredits: 0,
+      lostMaterials: {},
+      recentToasts: [],
+    };
+
     this.emit({ type: 'bgm', mode: 'battle' });
+    this.emit({
+      type: 'notice',
+      text: `⚔️ 目标：深入清理异象并击败【${this.currentChapter.bossName}】`,
+      kind: 'wave',
+    });
   }
 
-  // ==================== MAIN FIXED 60Hz TICK ====================
+  private clearCombatEntities(): void {
+    this.enemies.length = 0;
+    this.playerProjs.releaseAll();
+    this.enemyProjs.releaseAll();
+    this.zones.length = 0;
+    this.pickups.length = 0;
+    this.crates.length = 0;
+    this.chests.length = 0;
+    this.shrines.length = 0;
+    this.spawnPortals.length = 0;
+    this.activeBoss = null;
+  }
+
+  canSafeExtract(): boolean {
+    if (this.sceneMode !== 'dungeon' || this.state !== 'dungeon_playing' || !this.floor) return false;
+    const room = this.floor.rooms[this.currentRoomId];
+    return Boolean(room && room.state !== 'locked' && this.spawnPortals.length === 0);
+  }
+
+  extractFromDungeon(): boolean {
+    if (!this.canSafeExtract() || !this.runLoot) return false;
+    this.finalizeDungeonRun('extracted');
+    return true;
+  }
+
+  private finalizeDungeonRun(outcome: 'victory' | 'defeat' | 'extracted'): void {
+    if (!this.runLoot) return;
+    const loot = this.runLoot;
+
+    if (outcome === 'victory' || outcome === 'extracted') {
+      loot.extractedCleanly = true;
+      loot.bossDefeated = outcome === 'victory';
+      this.profile.credits += loot.creditsCollected;
+      for (const [m, qty] of Object.entries(loot.materialsCollected)) {
+        this.profile.materials[m] = (this.profile.materials[m] ?? 0) + qty;
+      }
+      if (outcome === 'victory') {
+        this.profile.stats.runsCompleted += 1;
+        const key = `ch${loot.chapterIndex}`;
+        const list = this.profile.clearedChapters[key] ?? [];
+        if (!list.includes(loot.difficulty)) list.push(loot.difficulty);
+        this.profile.clearedChapters[key] = list;
+      } else {
+        this.profile.stats.runsExtracted += 1;
+      }
+      this.state = outcome === 'victory' ? 'dungeon_victory' : 'dungeon_extracted';
+    } else {
+      // Light-Hardcore Defeat Rule (Option 2):
+      // 100% XP & 100% picked-up Equipment/Gems are preserved!
+      // Only 30% of unextracted run Credits & common Materials are lost during emergency teleport.
+      loot.extractedCleanly = false;
+      this.profile.stats.runsDefeated += 1;
+      const lostCredits = Math.floor(loot.creditsCollected * 0.3);
+      const keptCredits = loot.creditsCollected - lostCredits;
+      loot.lostCredits = lostCredits;
+      this.profile.credits += keptCredits;
+
+      const bossCores = new Set(['core_ch1', 'core_ch2', 'core_ch3', 'core_ch4']);
+      for (const [m, qty] of Object.entries(loot.materialsCollected)) {
+        if (bossCores.has(m)) {
+          this.profile.materials[m] = (this.profile.materials[m] ?? 0) + qty;
+        } else {
+          const lost = Math.floor(qty * 0.3);
+          loot.lostMaterials[m] = lost;
+          this.profile.materials[m] = (this.profile.materials[m] ?? 0) + (qty - lost);
+        }
+      }
+      this.state = 'dungeon_defeat';
+    }
+
+    syncAchievementTitles(this.profile);
+    this.syncBuildFromProfile(true);
+    this.onProfileMutated?.();
+    this.onDungeonSettled?.(outcome, loot);
+    this.emit({ type: 'bgm', mode: 'idle' });
+    this.emit({ type: 'sfx', name: outcome === 'defeat' ? 'hurt' : 'victory' });
+  }
+
+  private pushLootToast(text: string, color: string): void {
+    if (!this.runLoot) return;
+    this.runLoot.recentToasts.unshift({ id: this.toastSeq++, text, color });
+    if (this.runLoot.recentToasts.length > 5) this.runLoot.recentToasts.pop();
+  }
+
+  // ==================== MAIN FIXED-TIMESTEP LOOP ====================
   step(dt: number, input: InputState): void {
-    if (this.state !== 'playing') return;
+    if (this.state === 'town') {
+      this.stepTown(dt, input);
+      return;
+    }
+    if (this.state !== 'dungeon_playing' || !this.floor) return;
 
     this.simTime += dt;
-    this.runTime += dt;
     this.bus.resetTickBudget(this.simTime);
 
-    if (this.magnetBurstTimer > 0) this.magnetBurstTimer -= dt;
+    this.stepPlayerDungeon(dt, input);
+    this.stepPet(dt, true);
+    this.stepRoomProgression(dt);
+    this.stepSpawnPortals(dt);
+    this.stepEnemies(dt);
+    this.stepPlayerProjectiles(dt);
+    this.stepEnemyProjectiles(dt);
+    this.stepZones(dt);
+    this.stepPickups(dt);
+    this.stepCratesAndProps(dt, input);
 
-    // Rebuild enemy spatial hash for O(1) collision & targeting
-    this.rebuildEnemySpatial();
-
-    this.updatePlayer(dt, input);
-    this.updateRoomTriggers(input);
-    this.updateSpawnPortals(dt);
-    this.updateOrbs(dt);
-
-    // Emit periodic OnTick hooks (drain aura, titan quake, sky thunder, shield regen)
-    this.bus.emit('OnTick', {
-      dt,
-      simTime: this.simTime,
-      ctx: createEffectContext('tick', ['proc'], 0.25, 0),
-    });
-
-    this.updateEnemies(dt);
-    this.updatePlayerProjectiles(dt);
-    this.updateEnemyProjectiles(dt);
-    this.updateZones(dt);
-    this.updatePickupsAndProps(dt);
-    this.checkActiveRoomClear();
-  }
-
-  private rebuildEnemySpatial(): void {
-    this.enemySpatial.clear();
-    for (let i = 0; i < this.enemies.length; i++) {
-      if (this.enemies[i].hp > 0) this.enemySpatial.insert(this.enemies[i]);
+    if (this.bossClearTimer > 0) {
+      this.bossClearTimer -= dt;
+      // Gently pull all remaining Boss room drops toward player so nothing is missed!
+      for (const pk of this.pickups) {
+        const ang = Math.atan2(this.player.y - pk.y, this.player.x - pk.x);
+        pk.x += Math.cos(ang) * 520 * dt;
+        pk.y += Math.sin(ang) * 520 * dt;
+      }
+      if (this.bossClearTimer <= 0) {
+        this.finalizeDungeonRun('victory');
+      }
     }
   }
 
-  // ==================== PLAYER & CONTROLS ====================
-  getEffectiveDamage(): number {
-    let dmg = this.stats.get('damage');
-    if (this.player.lowHpRage) {
-      const missing = clamp(1 - this.player.hp / this.stats.get('maxHp'), 0, 1);
-      dmg *= 1 + missing * 1.4;
-    }
-    return dmg;
-  }
-
-  getEffectiveAttackSpeed(): number {
-    let mult = this.stats.get('attackSpeed');
-    if (this.player.rollBurstTimer > 0) mult += 0.35;
-    if (this.player.lowHpRage) {
-      const missing = clamp(1 - this.player.hp / this.stats.get('maxHp'), 0, 1);
-      mult += missing * 2.0;
-    }
-    if (this.player.gatlingEnabled) {
-      mult += this.player.gatlingHeat * 2.1;
-    }
-    return mult;
-  }
-
-  getEffectiveOrbCount(): number {
-    let count = this.player.orbBaseCount;
-    if (this.player.orbDouble) count *= 2;
-    return Math.min(10, count);
-  }
-
-  private updatePlayer(dt: number, input: InputState): void {
+  private stepTown(dt: number, input: InputState): void {
+    if (!this.town) return;
+    this.simTime += dt;
     const p = this.player;
-    p.aimAngle = angleBetween(p.x, p.y, input.aimWorldX, input.aimWorldY);
-    p.facingLeft = Math.cos(p.aimAngle) < 0;
+    const spd = this.build.stats.moveSpeed;
+    const mag = Math.hypot(input.moveX, input.moveY);
+    if (mag > 0.05) {
+      p.vx = (input.moveX / mag) * spd;
+      p.vy = (input.moveY / mag) * spd;
+      p.facingLeft = p.vx < -10;
+      p.animTimer += dt * 7;
+    } else {
+      p.vx = 0;
+      p.vy = 0;
+      p.animTimer += dt * 2.2;
+    }
 
-    if (p.attackCd > 0) p.attackCd -= dt;
-    if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+    const res = this.town.grid.resolveCircleMove(p.x, p.y, p.vx * dt, p.vy * dt, p.radius);
+    p.x = res.x;
+    p.y = res.y;
+
+    this.stepPet(dt, false);
+
+    // Detect closest NPC within interaction radius
+    let closest: TownNpcDef | null = null;
+    let bestD = 92;
+    for (const npc of this.town.npcs) {
+      const nx = (npc.tileX + 0.5) * TILE_SIZE;
+      const ny = (npc.tileY + 0.5) * TILE_SIZE;
+      const d = dist(p.x, p.y, nx, ny);
+      if (d < bestD) {
+        bestD = d;
+        closest = npc;
+      }
+    }
+    this.nearbyTownNpc = closest;
+    if (closest && input.interactPressed) {
+      this.emit({ type: 'sfx', name: 'pickup' });
+      this.onTownNpcInteract?.(closest.id);
+    }
+  }
+
+  private getActiveGrid(): TileGrid | null {
+    return this.sceneMode === 'town' ? this.town?.grid ?? null : this.floor?.grid ?? null;
+  }
+
+  private stepPlayerDungeon(dt: number, input: InputState): void {
+    const p = this.player;
+    const grid = this.floor!.grid;
+
     if (p.invulnTimer > 0) p.invulnTimer -= dt;
     if (p.hurtFlash > 0) p.hurtFlash -= dt;
-    if (p.rollBurstTimer > 0) p.rollBurstTimer -= dt;
-    if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 7);
-    if (p.muzzleFlash > 0) p.muzzleFlash = Math.max(0, p.muzzleFlash - dt);
+    if (p.dashCd > 0) p.dashCd -= dt;
+    if (p.potionCd > 0) p.potionCd -= dt;
+    if (p.attackCd > 0) p.attackCd -= dt;
+    if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 26);
+    if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
 
-    const firing = input.fireHeld || input.autoFire;
-    if (p.gatlingEnabled) {
-      if (firing) p.gatlingHeat = Math.min(1, p.gatlingHeat + dt * 0.55);
-      else p.gatlingHeat = Math.max(0, p.gatlingHeat - dt * 0.55);
+    // Health Potion (Q key or mobile potion tap)
+    if (input.potionPressed) {
+      this.tryUsePotion();
     }
 
-    // Cheng Yaojin low-HP green regen!
-    const maxHp = this.stats.get('maxHp');
-    if (p.lowHpRage && p.hp < maxHp * 0.55) {
-      this.healPlayer((maxHp - p.hp) * 0.11 * dt, false);
+    // Aim calculation: manual joystick dir > smart auto-aim nearest enemy > desktop mouse aim
+    if (input.useAimDir && Math.hypot(input.aimDirX, input.aimDirY) > 0.15) {
+      p.aimAngle = Math.atan2(input.aimDirY, input.aimDirX);
+    } else if (input.smartAutoAim || input.autoFire) {
+      const nearest = this.findNearestEnemy(p.x, p.y, 540);
+      if (nearest) {
+        p.aimAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+      } else if (Math.hypot(input.moveX, input.moveY) > 0.1) {
+        p.aimAngle = Math.atan2(input.moveY, input.moveX);
+      } else if (!input.smartAutoAim) {
+        p.aimAngle = Math.atan2(input.aimWorldY - p.y, input.aimWorldX - p.x);
+      }
+    } else {
+      p.aimAngle = Math.atan2(input.aimWorldY - p.y, input.aimWorldX - p.x);
+    }
+    p.facingLeft = Math.cos(p.aimAngle) < 0;
+
+    // Dash
+    if (input.dashPressed && p.dashCd <= 0 && p.dashTime <= 0) {
+      const mag = Math.hypot(input.moveX, input.moveY);
+      const dx = mag > 0.05 ? input.moveX / mag : Math.cos(p.aimAngle);
+      const dy = mag > 0.05 ? input.moveY / mag : Math.sin(p.aimAngle);
+      p.dashDirX = dx;
+      p.dashDirY = dy;
+      p.dashTime = 0.2;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.34);
+      p.dashCd = this.build.stats.dashCd;
+      this.emit({ type: 'sfx', name: 'dash' });
+      this.emit({ type: 'afterimage', x: p.x, y: p.y, scale: this.build.stats.scale, flipX: p.facingLeft });
+      this.bus.emit('OnDash', {
+        startX: p.x,
+        startY: p.y,
+        dirX: dx,
+        dirY: dy,
+        ctx: createEffectContext('dash', ['primary'], 0.6),
+      });
     }
 
     // Movement
-    let ix = input.moveX;
-    let iy = input.moveY;
-    const ilen = Math.hypot(ix, iy);
-    if (ilen > 0.001) {
-      ix /= ilen;
-      iy /= ilen;
-    }
-
-    if (input.dashPressed && p.dashCd <= 0) {
-      this.triggerDash(ix, iy);
-    }
-
-    if (p.dashTimer > 0) {
-      p.dashTimer -= dt;
-      p.x += p.dashDirX * 780 * dt;
-      p.y += p.dashDirY * 780 * dt;
-      if (this.rng.chance(0.75)) {
-        this.emit({ type: 'afterimage', x: p.x, y: p.y, scale: this.stats.get('scale'), flipX: p.facingLeft });
+    let dx = 0;
+    let dy = 0;
+    if (p.dashTime > 0) {
+      p.dashTime -= dt;
+      const dashSpd = this.build.stats.moveSpeed * 2.8;
+      dx = p.dashDirX * dashSpd * dt;
+      dy = p.dashDirY * dashSpd * dt;
+      if (Math.random() < 0.55) {
+        this.emit({ type: 'afterimage', x: p.x, y: p.y, scale: this.build.stats.scale, flipX: p.facingLeft });
       }
     } else {
-      const spd = this.stats.get('moveSpeed');
-      p.vx = ix * spd;
-      p.vy = iy * spd;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-    }
-
-    if (ilen > 0.01 || p.dashTimer > 0) p.animTimer += dt * 10;
-
-    // O(1) TileGrid collision (walls, pillars, locked gates)
-    this.floor.grid.resolveCircle(p);
-
-    // Clone smooth follow
-    if (p.hasClone) {
-      const tx = p.x + Math.cos(p.aimAngle + Math.PI * 0.72) * 58;
-      const ty = p.y + Math.sin(p.aimAngle + Math.PI * 0.72) * 58;
-      p.cloneX += (tx - p.cloneX) * Math.min(1, dt * 8.5);
-      p.cloneY += (ty - p.cloneY) * Math.min(1, dt * 8.5);
-    }
-
-    if (firing && p.attackCd <= 0 && p.dashTimer <= 0) {
-      this.performPrimaryAttack(input.aimWorldX, input.aimWorldY);
-    }
-  }
-
-  private triggerDash(ix: number, iy: number): void {
-    const p = this.player;
-    const startX = p.x;
-    const startY = p.y;
-    p.dashCd = this.stats.get('dashCd');
-    p.invulnTimer = Math.max(p.invulnTimer, 0.42);
-    p.dashDirX = ix !== 0 || iy !== 0 ? ix : Math.cos(p.aimAngle);
-    p.dashDirY = ix !== 0 || iy !== 0 ? iy : Math.sin(p.aimAngle);
-    p.dashTimer = 0.21;
-    if (p.rollBurstShots > 0) p.rollBurstTimer = p.rollBurstDuration;
-
-    this.emit({ type: 'sfx', name: 'dash' });
-    this.bus.emit('OnDash', {
-      startX,
-      startY,
-      dirX: p.dashDirX,
-      dirY: p.dashDirY,
-      ctx: createEffectContext('dash', ['primary'], 0.8, 0),
-    });
-  }
-
-  private performPrimaryAttack(aimX: number, aimY: number): void {
-    const p = this.player;
-    const aspd = this.getEffectiveAttackSpeed();
-    p.attackCd = Math.max(0.052, BASE_HERO.baseAttackInterval / aspd);
-    p.attackCount++;
-    p.recoil = 1.0;
-    p.muzzleFlash = 0.055;
-
-    const dmg = this.getEffectiveDamage();
-    const extra = p.bonusProjectiles + (p.rollBurstTimer > 0 ? p.rollBurstShots : 0);
-    const primaryCtx = createEffectContext('primary', ['primary'], 1.0, 0);
-
-    this.firePlayerVolley(p.x, p.y, p.aimAngle, dmg, extra, false, primaryCtx);
-    if (p.hasClone) {
-      const cAng = angleBetween(p.cloneX, p.cloneY, aimX, aimY);
-      this.firePlayerVolley(p.cloneX, p.cloneY, cAng, dmg * 0.8, Math.min(2, extra), true, childEffectContext(primaryCtx, 'clone', ['primary'], 0.6));
-    }
-
-    this.bus.emit('OnAttack', {
-      aimAngle: p.aimAngle,
-      attackIndex: p.attackCount,
-      ctx: primaryCtx,
-    });
-  }
-
-  private firePlayerVolley(
-    ox: number,
-    oy: number,
-    baseAngle: number,
-    dmg: number,
-    extraCount: number,
-    isClone: boolean,
-    ctx: EffectContext
-  ): void {
-    const p = this.player;
-    const shots = 1 + extraCount;
-    const spread = shots <= 3 ? 0.13 : Math.min(0.1, 0.8 / shots);
-    const isGatling = p.gatlingEnabled || p.awakenings.has('awaken_rapid') || p.rollBurstTimer > 0;
-    if (!isClone) this.emit({ type: 'sfx', name: isGatling ? 'gatling' : 'shoot' });
-
-    const spd = this.stats.get('projectileSpeed');
-    for (let i = 0; i < shots; i++) {
-      const pr = this.playerProjectiles.acquire();
-      if (!pr) break;
-      const offset = (i - (shots - 1) / 2) * spread;
-      const ang = baseAngle + offset + (isGatling ? this.rng.range(-0.025, 0.025) : 0);
-      pr.x = ox + Math.cos(ang) * 20;
-      pr.y = oy + Math.sin(ang) * 20;
-      pr.vx = Math.cos(ang) * spd;
-      pr.vy = Math.sin(ang) * spd;
-      pr.radius = isGatling ? 6.5 : 6;
-      pr.shape = 'bullet';
-      pr.damage = dmg * (shots > 4 ? 0.85 : 1.0);
-      pr.color = isClone ? 0x48f5ff : isGatling ? 0xffd452 : 0x5ceeff;
-      pr.life = 1.35;
-      pr.pierce = 0;
-      pr.ricochet = p.ricochet;
-      pr.explosive = 0;
-      pr.ctx = ctx;
-      pr.hitIds.clear();
-      pr.trail.length = 0;
-    }
-  }
-
-  // ==================== ROOM STATE MACHINE & EXPLORATION ====================
-  private updateRoomTriggers(input: InputState): void {
-    const p = this.player;
-    const room = findRoomContaining(this.floor.rooms, p.x, p.y, 26);
-
-    if (room) {
-      this.activeRoomId = room.id;
-      if (!room.discovered) room.discovered = true;
-      for (const nb of room.neighbors) this.floor.rooms[nb].discovered = true;
-
-      // Stepping into an unvisited combat or boss room locks gates & starts battle!
-      if (room.state === 'unvisited' && (room.type === 'combat' || room.type === 'boss')) {
-        this.lockAndStartRoom(room);
+      const mag = Math.hypot(input.moveX, input.moveY);
+      if (mag > 0.05) {
+        const spd = this.build.stats.moveSpeed;
+        dx = (input.moveX / mag) * spd * dt;
+        dy = (input.moveY / mag) * spd * dt;
+        p.animTimer += dt * 7.5;
+      } else {
+        p.animTimer += dt * 2.2;
       }
     }
 
-    // Check interactables (Shrine Altar / Boss Next-Floor Portal)
-    this.nearInteractable = null;
-    if (this.shrine && !this.shrine.used && dist(p.x, p.y, this.shrine.x, this.shrine.y) < 76) {
-      this.nearInteractable = 'shrine';
-      if (input.interactPressed) {
-        this.state = 'shrine';
-        this.emit({ type: 'sfx', name: 'click' });
-      }
-    } else if (this.portal && this.portal.active && dist(p.x, p.y, this.portal.x, this.portal.y) < 62) {
-      this.nearInteractable = 'portal';
-      if (input.interactPressed) {
-        this.enterNextFloorPortal();
+    const res = grid.resolveCircleMove(p.x, p.y, dx, dy, p.radius);
+    p.x = res.x;
+    p.y = res.y;
+
+    // Primary weapon attack
+    const wantsFire = input.fireHeld || (input.autoFire && this.enemies.length > 0);
+    if (wantsFire && p.attackCd <= 0) {
+      this.performWeaponAttack();
+    }
+
+    // Orbiting Soul Orbs (if rune or legendary trait active)
+    p.orbPositions.length = 0;
+    if (this.soulOrbCount > 0) {
+      p.orbAngle += dt * 3.8;
+      const orbR = 76;
+      const orbDmg = this.build.stats.damage * (0.62 + this.profile.allocated.ins * 0.015);
+      for (let i = 0; i < this.soulOrbCount; i++) {
+        const ang = p.orbAngle + (i / this.soulOrbCount) * Math.PI * 2;
+        const ox = p.x + Math.cos(ang) * orbR;
+        const oy = p.y + Math.sin(ang) * orbR;
+        p.orbPositions.push({ x: ox, y: oy, angle: ang });
+
+        const hits = this.enemyGrid.queryRadius(ox, oy, 26);
+        for (const e of hits) {
+          if (e.hp <= 0 || e.orbHitCd > 0) continue;
+          e.orbHitCd = 0.28;
+          const dealt = this.damageEnemy(e, orbDmg, createEffectContext('mech_soul_orbs', ['orb'], 0.35), false, ox, oy);
+          if (dealt > 0) this.healPlayer(dealt * 0.18, true);
+        }
       }
     }
   }
 
-  private lockAndStartRoom(room: DungeonRoom): void {
-    room.state = 'locked';
-    setRoomGatesLocked(this.floor.grid, room, true);
-    this.spawnNextWaveInRoom(room);
+  tryUsePotion(): boolean {
+    if (this.sceneMode !== 'dungeon' || this.state !== 'dungeon_playing') return false;
+    if (this.player.potionCd > 0 || this.profile.potions <= 0) return false;
+    if (this.player.hp >= this.build.stats.maxHp - 1) return false;
 
-    if (room.type === 'boss') {
-      this.emit({ type: 'bgm', mode: 'boss' });
-      this.emit({ type: 'sfx', name: 'boss' });
-      this.emit({ type: 'shake', mag: 10 });
-      this.emit({ type: 'notice', text: `⚠️ Boss 现身 · ${ENEMIES[this.biome.bossId].name}`, kind: 'boss' });
+    this.profile.potions -= 1;
+    this.player.potionCd = 5.5;
+    const healAmt = this.build.stats.maxHp * 0.45;
+    this.healPlayer(healAmt, false);
+    this.emit({ type: 'sfx', name: 'heal' });
+    this.emit({ type: 'burst', x: this.player.x, y: this.player.y, color: 0x4ade80, count: 16, speed: 150 });
+    this.onProfileMutated?.();
+    return true;
+  }
+
+  private performWeaponAttack(): void {
+    const p = this.player;
+    const arch: WeaponArchetype = this.build.weaponArchetype;
+    const atkSpd = Math.max(0.25, this.build.stats.attackSpeed);
+    const baseDmg = this.build.stats.damage;
+    const hasMulti = this.activeMechanics.has('mech_multishot');
+
+    p.attackCounter += 1;
+    p.recoil = 7;
+    p.muzzleFlash = 0.06;
+
+    const ctx = createEffectContext(`weapon_${arch}`, ['primary'], 1.0);
+
+    if (arch === 'pen_blade') {
+      // Sweeping melee-mid starlight blade cleave + short piercing wave!
+      p.attackCd = 0.34 / atkSpd;
+      const slashRadius = hasMulti ? 148 : 126;
+      const slashArc = hasMulti ? 2.45 : 1.95;
+      this.emit({ type: 'sfx', name: 'shoot' });
+      this.emit({
+        type: 'slash',
+        x: p.x,
+        y: p.y,
+        angle: p.aimAngle,
+        radius: slashRadius,
+        arc: slashArc,
+        color: 0x38bdf8,
+        life: 0.16,
+      });
+
+      // Cleave all enemies inside front arc
+      const nearby = this.enemyGrid.queryRadius(p.x, p.y, slashRadius + 24);
+      for (const e of nearby) {
+        if (e.hp <= 0) continue;
+        const d = dist(p.x, p.y, e.x, e.y);
+        if (d > slashRadius + e.radius) continue;
+        const ang = Math.atan2(e.y - p.y, e.x - p.x);
+        const diff = Math.abs(Math.atan2(Math.sin(ang - p.aimAngle), Math.cos(ang - p.aimAngle)));
+        if (diff <= slashArc * 0.55 || d < 40) {
+          this.damageEnemy(e, baseDmg * 1.15, createEffectContext('pen_blade', ['primary', 'slash'], 1.0), true, p.x, p.y);
+        }
+      }
+      // Also hit crates inside arc
+      for (const c of this.crates) {
+        if (c.hp <= 0) continue;
+        if (dist(p.x, p.y, c.x, c.y) <= slashRadius + c.radius) {
+          this.damageCrate(c, baseDmg);
+        }
+      }
+
+      // Send forward starlight crescent wave(s)
+      const waveAngles = hasMulti ? [p.aimAngle - 0.24, p.aimAngle, p.aimAngle + 0.24] : [p.aimAngle];
+      for (const wa of waveAngles) {
+        this.spawnPlayerProj(
+          p.x + Math.cos(wa) * 20,
+          p.y + Math.sin(wa) * 20,
+          wa,
+          620,
+          baseDmg * 0.65,
+          'slash_wave',
+          0x67e8f9,
+          2,
+          10,
+          0,
+          ctx,
+          0.34
+        );
+      }
+    } else if (arch === 'cube_gun') {
+      // Crisp high-RPM rapid arcane bolts
+      p.attackCd = 0.21 / atkSpd;
+      this.emit({ type: 'sfx', name: 'shoot' });
+      const offsets = hasMulti ? [-0.14, 0, 0.14] : [0];
+      for (const off of offsets) {
+        const ang = p.aimAngle + off + this.rng.range(-0.025, 0.025);
+        this.spawnPlayerProj(
+          p.x + Math.cos(ang) * 20,
+          p.y + Math.sin(ang) * 20,
+          ang,
+          this.build.stats.projectileSpeed,
+          baseDmg * (hasMulti ? 0.78 : 1.0),
+          'bullet',
+          0x38bdf8,
+          0,
+          6,
+          0,
+          ctx
+        );
+      }
+    } else if (arch === 'alch_cannon') {
+      // Heavy explosive mortar blasts
+      p.attackCd = 0.56 / atkSpd;
+      this.emit({ type: 'sfx', name: 'explosion' });
+      this.emit({ type: 'shake', mag: 3.5 });
+      const offsets = hasMulti ? [-0.2, 0, 0.2] : [0];
+      for (const off of offsets) {
+        const ang = p.aimAngle + off;
+        this.spawnPlayerProj(
+          p.x + Math.cos(ang) * 22,
+          p.y + Math.sin(ang) * 22,
+          ang,
+          610,
+          baseDmg * (hasMulti ? 0.85 : 1.25),
+          'rocket',
+          0xf97316,
+          0,
+          9.5,
+          96,
+          ctx
+        );
+      }
     } else {
-      this.emit({ type: 'sfx', name: 'click' });
-      this.emit({ type: 'notice', text: '⚔️ 房间封锁 · 清空怪物开启大门！', kind: 'wave' });
+      // Star Staff: piercing + homing arcane starlight orbs
+      p.attackCd = 0.3 / atkSpd;
+      this.emit({ type: 'sfx', name: 'shoot' });
+      const offsets = hasMulti ? [-0.26, 0, 0.26] : [0];
+      for (const off of offsets) {
+        const ang = p.aimAngle + off;
+        this.spawnPlayerProj(
+          p.x + Math.cos(ang) * 20,
+          p.y + Math.sin(ang) * 20,
+          ang,
+          660,
+          baseDmg * (hasMulti ? 0.8 : 1.05),
+          'star_orb',
+          0xa78bfa,
+          1,
+          8,
+          0,
+          ctx,
+          1.3,
+          4.8
+        );
+      }
+    }
+
+    this.bus.emit('OnAttack', { aimAngle: p.aimAngle, attackIndex: p.attackCounter, ctx });
+  }
+
+  private stepPet(dt: number, inDungeon: boolean): void {
+    const petDef = this.build.activePet;
+    if (!petDef) return;
+    const pet = this.pet;
+    pet.animTimer += dt * 6;
+
+    let goalX = this.player.x + (this.player.facingLeft ? 34 : -34);
+    let goalY = this.player.y + 18;
+    let moveSpeed = 290;
+
+    if (inDungeon) {
+      // Dash to pick up nearby loot drops!
+      let chosenPickup: PickupEntity | null = null;
+      let bestD = 250 + petDef.pickupRadiusBonus;
+      for (const pk of this.pickups) {
+        if (pk.kind === 'heart' && this.player.hp >= this.build.stats.maxHp - 2) continue;
+        const d = dist(this.player.x, this.player.y, pk.x, pk.y);
+        if (d < bestD) {
+          bestD = d;
+          chosenPickup = pk;
+        }
+      }
+      if (chosenPickup) {
+        goalX = chosenPickup.x;
+        goalY = chosenPickup.y;
+        moveSpeed = 430;
+        if (dist(pet.x, pet.y, chosenPickup.x, chosenPickup.y) < 28) {
+          // Pull drop straight to player
+          chosenPickup.x = this.player.x;
+          chosenPickup.y = this.player.y;
+        }
+      }
+
+      // Periodic assist attack
+      pet.assistCd -= dt;
+      if (pet.assistCd <= 0 && this.enemies.length > 0) {
+        const target = this.findNearestEnemy(pet.x, pet.y, 440);
+        if (target) {
+          pet.assistCd = petDef.assistCooldown;
+          const ang = Math.atan2(target.y - pet.y, target.x - pet.x);
+          this.spawnPlayerProj(
+            pet.x,
+            pet.y,
+            ang,
+            660,
+            this.build.stats.damage * petDef.assistDmgMult,
+            'star_orb',
+            petDef.assistColor,
+            0,
+            6.5,
+            0,
+            createEffectContext(`pet_${petDef.id}`, ['pet'], 0.25),
+            1.0,
+            5.5
+          );
+        }
+      }
+    }
+
+    const dx = goalX - pet.x;
+    const dy = goalY - pet.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 8) {
+      const step = Math.min(d, moveSpeed * dt);
+      pet.x += (dx / d) * step;
+      pet.y += (dy / d) * step;
+      pet.facingLeft = dx < -4;
     }
   }
 
-  private spawnNextWaveInRoom(room: DungeonRoom): void {
-    room.wavesSpawned++;
-    if (room.type === 'boss') {
-      this.spawnPortalInRoom(room, this.biome.bossId, false, room.cx, room.y0 + 130);
-      const adds = 3 + Math.min(3, this.floorIndex);
-      for (let i = 0; i < adds; i++) {
-        this.spawnPortalInRoom(room, this.rng.pick(this.biome.enemyPool), false);
-      }
-      return;
+  // ==================== ROOMS, SPAWNING & COMBAT ====================
+  private stepRoomProgression(_dt: number): void {
+    const floor = this.floor!;
+    const room = findRoomContaining(floor.rooms, this.player.x, this.player.y, 26);
+    if (!room) return;
+
+    this.currentRoomId = room.id;
+    room.discovered = true;
+    for (const nb of room.neighbors) {
+      floor.rooms[nb].discovered = true;
     }
 
-    const baseCount = 6 + this.floorIndex * 2 + (room.wavesSpawned - 1) * 2;
-    for (let i = 0; i < baseCount; i++) {
-      this.spawnPortalInRoom(room, this.rng.pick(this.biome.enemyPool), false);
+    if (room.state === 'unvisited' && (room.type === 'combat' || room.type === 'boss')) {
+      room.state = 'locked';
+      setRoomGatesLocked(floor.grid, room, true);
+      if (room.type === 'boss') {
+        this.emit({ type: 'bgm', mode: 'boss' });
+        this.emit({
+          type: 'notice',
+          text: `⚠ ${this.currentChapter.bossName}：${this.currentChapter.bossIntroLine}`,
+          kind: 'boss',
+        });
+        this.spawnBossForRoom(room);
+      } else {
+        this.emit({ type: 'notice', text: '异象结界启动！清除房间内怪物', kind: 'room' });
+        this.spawnWaveForRoom(room);
+      }
     }
-    if (room.wavesSpawned === room.wavesTotal && this.rng.chance(0.45 + this.floorIndex * 0.1)) {
-      this.spawnPortalInRoom(room, this.rng.pick(this.biome.elitePool), true);
+
+    if (room.state === 'locked') {
+      const remaining = this.getRoomEnemyCount(room.id) + this.spawnPortals.filter((s) => s.roomId === room.id).length;
+      if (remaining === 0) {
+        if (room.wavesSpawned < room.wavesTotal) {
+          this.spawnWaveForRoom(room);
+        } else {
+          room.state = 'cleared';
+          setRoomGatesLocked(floor.grid, room, false);
+          this.emit({ type: 'sfx', name: 'room_clear' });
+          this.bus.emit('OnRoomClear', {
+            roomId: room.id,
+            isBossRoom: room.type === 'boss',
+            ctx: createEffectContext('room_clear', ['primary'], 0),
+          });
+          if (room.type !== 'boss') {
+            this.emit({ type: 'notice', text: '房间肃清！结界已解除（可继续深入或安全撤离）', kind: 'room' });
+            // Small room clear credit bonus
+            this.spawnCreditOrb(room.cx, room.cy, Math.round(12 * this.currentChapter.rewardMult[this.currentDifficulty]));
+          }
+        }
+      }
     }
   }
 
-  private spawnPortalInRoom(room: DungeonRoom, defId: string, elite: boolean, forceX?: number, forceY?: number): void {
-    const def = ENEMIES[defId];
-    let x = forceX ?? room.cx;
-    let y = forceY ?? room.cy;
+  private spawnWaveForRoom(room: DungeonRoom): void {
+    room.wavesSpawned += 1;
+    const ch = this.currentChapter;
+    const diff = this.currentDifficulty;
+    const count = 4 + Math.min(3, ch.index) + (diff === 'nightmare' ? 2 : diff === 'elite' ? 1 : 0);
 
-    if (forceX === undefined || forceY === undefined) {
-      for (let tries = 0; tries < 24; tries++) {
-        const rx = this.rng.range(room.x0 + 56, room.x1 - 56);
-        const ry = this.rng.range(room.y0 + 56, room.y1 - 56);
-        if (this.floor.grid.isSolidWorld(rx, ry)) continue;
-        if (dist(rx, ry, this.player.x, this.player.y) < 150) continue;
-        x = rx;
-        y = ry;
-        break;
-      }
-    } else if (dist(x, y, this.player.x, this.player.y) < 130) {
-      y = room.y1 - 120;
+    for (let i = 0; i < count; i++) {
+      const defId = this.rng.pick(ch.monsterPool);
+      const isElite = i === 0 && (diff !== 'normal' || this.rng.chance(0.28));
+      const sx = this.rng.range(room.x0 + 70, room.x1 - 70);
+      const sy = this.rng.range(room.y0 + 70, room.y1 - 70);
+      this.spawnPortals.push({
+        roomId: room.id,
+        defId,
+        x: sx,
+        y: sy,
+        elite: isElite,
+        timer: 0.72,
+        maxTimer: 0.72,
+        isBoss: false,
+        color: isElite ? 0xfacc15 : this.currentBiome.accentGlow,
+      });
     }
+  }
 
+  private spawnBossForRoom(room: DungeonRoom): void {
+    room.wavesSpawned = 1;
     this.spawnPortals.push({
       roomId: room.id,
-      defId,
-      x,
-      y,
-      elite,
-      timer: def.isBoss ? 0.85 : 0.55,
-      maxTimer: def.isBoss ? 0.85 : 0.55,
-      isBoss: !!def.isBoss,
-      color: elite ? 0xffd452 : def.color,
+      defId: this.currentChapter.bossId,
+      x: room.cx,
+      y: room.cy,
+      elite: false,
+      timer: 1.05,
+      maxTimer: 1.05,
+      isBoss: true,
+      color: 0xf43f5e,
     });
   }
 
-  private updateSpawnPortals(dt: number): void {
+  private stepSpawnPortals(dt: number): void {
     for (let i = this.spawnPortals.length - 1; i >= 0; i--) {
       const sp = this.spawnPortals[i];
       sp.timer -= dt;
       if (sp.timer <= 0) {
+        this.materializeEnemy(sp.roomId, sp.defId, sp.x, sp.y, sp.elite);
         this.spawnPortals.splice(i, 1);
-        this.spawnEnemy(sp.roomId, sp.defId, sp.x, sp.y, sp.elite);
       }
     }
   }
 
-  private spawnEnemy(roomId: number, defId: string, x: number, y: number, elite: boolean): EnemyEntity {
-    const def = ENEMIES[defId];
-    const floorScale = 1 + (this.floorIndex - 1) * 0.42;
-    const dmgScale = 1 + (this.floorIndex - 1) * 0.14;
-    const maxHp = Math.round(def.hp * (def.isBoss ? (this.floorIndex > 3 ? 1 + (this.floorIndex - 3) * 0.55 : 1) : floorScale) * (elite ? 2.2 : 1));
+  private materializeEnemy(roomId: number, defId: string, x: number, y: number, elite: boolean): void {
+    const def = ENEMIES[defId] ?? ENEMIES.origami;
+    const ch = this.currentChapter;
+    const diff = this.currentDifficulty;
+    const hpMult = ch.enemyHpMult[diff] * (elite ? 1.85 : 1.0);
+    const dmgMult = ch.enemyDmgMult[diff] * (elite ? 1.25 : 1.0);
 
     const enemy: EnemyEntity = {
       id: this.nextEntityId++,
-      defId,
-      name: elite ? `★精英·${def.name}` : def.name,
+      defId: def.id,
+      name: elite ? `精英·${def.name}` : def.name,
       spriteKey: def.spriteKey,
-      isBoss: !!def.isBoss,
+      isBoss: Boolean(def.isBoss),
       elite,
       roomId,
       x,
       y,
       kbX: 0,
       kbY: 0,
-      radius: def.radius * (elite ? 1.22 : 1),
-      scale: def.scale * (elite ? 1.24 : 1),
-      color: elite ? 0xffd452 : def.color,
-      hp: maxHp,
-      maxHp,
-      speed: def.speed * (elite ? 1.1 : 1),
-      damage: Math.round(def.damage * dmgScale * (elite ? 1.2 : 1)),
-      xp: def.xp * (elite ? 3 : 1),
+      radius: def.radius * (elite ? 1.15 : 1.0),
+      scale: def.scale * (elite ? 1.15 : 1.0),
+      color: def.bulletColor ?? this.currentBiome.accentGlow,
+      hp: Math.round(def.hp * hpMult),
+      maxHp: Math.round(def.hp * hpMult),
+      speed: def.speed * (diff === 'nightmare' ? 1.12 : 1.0),
+      damage: Math.round(def.damage * dmgMult),
+      xp: Math.round(def.xp * ch.rewardMult[diff] * (elite ? 2.1 : 1.0)),
+      credits: Math.round(def.credits * ch.rewardMult[diff] * (elite ? 2.2 : 1.0)),
       brain: def.brain,
-      fireRate: def.fireRate ?? 2.1,
-      projSpeed: def.projSpeed ?? 320,
-      aiTimer: this.rng.range(0.7, 1.4),
+      fireRate: def.brain === 'mage' ? 2.2 : 1.9,
+      projSpeed: 300 + ch.index * 16,
+      aiTimer: this.rng.range(0.5, 1.3),
       aiState: 'idle',
       aiSubTimer: 0,
       aimAngle: 0,
@@ -830,738 +1247,674 @@ export class GameSimulation {
       statuses: new StatusContainer(),
     };
     this.enemies.push(enemy);
-    if (enemy.isBoss || elite) {
-      this.emit({ type: 'burst', x, y, color: enemy.color, count: 22, speed: 200 });
-    }
-    return enemy;
+    if (enemy.isBoss) this.activeBoss = enemy;
+    this.emit({ type: 'burst', x, y, color: enemy.isBoss ? 0xf43f5e : 0x38bdf8, count: enemy.isBoss ? 24 : 10, speed: 140 });
   }
 
-  private checkActiveRoomClear(): void {
-    const room = this.floor.rooms[this.activeRoomId];
-    if (!room || room.state !== 'locked') return;
-    const activeInRoom =
-      this.enemies.some((e) => e.roomId === room.id && e.hp > 0) ||
-      this.spawnPortals.some((sp) => sp.roomId === room.id);
-    if (activeInRoom) return;
-
-    if (room.wavesSpawned < room.wavesTotal) {
-      this.spawnNextWaveInRoom(room);
-      return;
+  private stepEnemies(dt: number): void {
+    const grid = this.floor!.grid;
+    this.enemyGrid.clear();
+    for (const e of this.enemies) {
+      if (e.hp > 0) this.enemyGrid.insert(e);
     }
 
-    // Room Cleared! Open energy gates!
-    room.state = 'cleared';
-    setRoomGatesLocked(this.floor.grid, room, false);
-    this.magnetBurstTimer = 1.6;
-    this.healPlayer(this.stats.get('maxHp') * 0.1, false);
-    this.emit({ type: 'sfx', name: 'levelup' });
-
-    this.bus.emit('OnRoomClear', {
-      roomId: room.id,
-      isBossRoom: room.type === 'boss',
-      ctx: createEffectContext('room_clear', ['proc'], 0, 0),
-    });
-
-    if (room.type === 'boss') {
-      this.emit({ type: 'bgm', mode: 'battle' });
-      if (this.floorIndex === 3 && !this.endless) {
-        this.state = 'victory';
-        this.emit({ type: 'bgm', mode: 'idle' });
-        this.emit({ type: 'sfx', name: 'victory' });
-        return;
-      }
-      // Spawn Boss Chest + Next-Floor Portal!
-      this.chests.push({ id: this.nextEntityId++, roomId: room.id, x: room.cx - 75, y: room.cy, opened: false, bob: 0 });
-      this.portal = { roomId: room.id, x: room.cx + 75, y: room.cy, active: true };
-      this.emit({ type: 'notice', text: '👑 Boss 已击败！开启宝箱后踏入传送门进入下一层！', kind: 'awakening' });
-    } else {
-      this.emit({ type: 'notice', text: '✓ 房间清空！大门已开启，继续探索地牢！', kind: 'room' });
-    }
-  }
-
-  enterNextFloorPortal(): void {
-    this.healPlayer(this.stats.get('maxHp') * 0.3, false);
-    this.emit({ type: 'sfx', name: 'awakening' });
-    this.loadFloor(this.floorIndex + 1);
-  }
-
-  enterEndlessMode(): void {
-    this.endless = true;
-    this.healPlayer(this.stats.get('maxHp') * 0.5, false);
-    this.state = 'playing';
-    this.loadFloor(this.floorIndex + 1);
-  }
-
-  // ==================== ORBS, COMBAT & DAMAGE ====================
-  private updateOrbs(dt: number): void {
-    const p = this.player;
-    const count = this.getEffectiveOrbCount();
-    if (count <= 0) {
-      p.orbPositions.length = 0;
-      return;
-    }
-
-    p.orbAngle += 3.3 * p.orbSpeedMult * dt;
-    const awakened = p.awakenings.has('awaken_vamp');
-    const rDist = p.orbDouble ? 102 : 84;
-    const orbR = awakened ? 14 : 11;
-    const orbDmg = this.getEffectiveDamage() * (awakened ? 1.45 : 1.05);
-
-    p.orbPositions.length = count;
-    for (let i = 0; i < count; i++) {
-      const a = p.orbAngle + (i / count) * Math.PI * 2;
-      p.orbPositions[i] = { x: p.x + Math.cos(a) * rDist, y: p.y + Math.sin(a) * rDist, angle: a };
-    }
-
-    const candidates = this.enemySpatial.queryRadius(p.x, p.y, rDist + orbR + 36, this.queryScratch);
-    const orbCtx = createEffectContext('orb', ['orb'], 0.5, 0);
-
-    for (let i = 0; i < candidates.length; i++) {
-      const e = candidates[i];
-      if (e.hp <= 0 || e.orbHitCd > 0) continue;
-      let hit = false;
-      for (let oi = 0; oi < p.orbPositions.length; oi++) {
-        const op = p.orbPositions[oi];
-        if (dist(op.x, op.y, e.x, e.y) <= orbR + e.radius) {
-          hit = true;
-          break;
-        }
-      }
-      if (!hit && awakened && p.orbPositions.length >= 2) {
-        for (let oi = 0; oi < p.orbPositions.length; oi++) {
-          const a = p.orbPositions[oi];
-          const b = p.orbPositions[(oi + 1) % p.orbPositions.length];
-          if (pointToSegDist(e.x, e.y, a.x, a.y, b.x, b.y) <= e.radius + 9) {
-            hit = true;
-            break;
-          }
-        }
-      }
-      if (hit) {
-        e.orbHitCd = 0.22;
-        this.damageEnemy(e, orbDmg, orbCtx, {
-          canCrit: p.orbCrit || awakened,
-          knockback: 90,
-          fromX: p.x,
-          fromY: p.y,
-        });
-      }
-    }
-  }
-
-  damageEnemy(
-    enemy: EnemyEntity,
-    rawDmg: number,
-    ctx: EffectContext,
-    opts: { canCrit?: boolean; knockback?: number; fromX?: number; fromY?: number; stun?: number; noLifesteal?: boolean } = {}
-  ): number {
-    if (!enemy || enemy.hp <= 0 || !Number.isFinite(rawDmg)) return 0;
-
-    const canCrit = opts.canCrit !== false;
-    const isCrit = canCrit && this.rng.chance(this.stats.get('critChance'));
-    let finalDmg = Math.max(1, Math.round(rawDmg * (isCrit ? this.stats.get('critMult') : 1.0)));
-
-    enemy.hp -= finalDmg;
-    enemy.hitFlash = 0.09;
-    enemy.squash = 1.0;
-    this.totalDamage += finalDmg;
-
-    if (opts.knockback && !enemy.isBoss) {
-      const ang = angleBetween(opts.fromX ?? this.player.x, opts.fromY ?? this.player.y, enemy.x, enemy.y);
-      enemy.kbX += Math.cos(ang) * opts.knockback;
-      enemy.kbY += Math.sin(ang) * opts.knockback;
-    }
-    if (opts.stun && !enemy.isBoss) {
-      enemy.statuses.apply('stun', opts.stun);
-    }
-
-    const txtColor = isCrit ? '#ffe14d' : ctx.tags.has('lightning') ? '#63f5ff' : ctx.tags.has('orb') ? '#dfa8ff' : '#ffffff';
-    this.emit({
-      type: 'text',
-      x: enemy.x + this.rng.range(-14, 14),
-      y: enemy.y - enemy.radius - 8,
-      text: isCrit ? `${finalDmg}!` : `${finalDmg}`,
-      color: txtColor,
-      size: isCrit ? 19 : 13,
-    });
-
-    if (!opts.noLifesteal) {
-      const ls = this.stats.get('lifesteal');
-      if (ls > 0) this.healPlayer(finalDmg * ls, false);
-    }
-
-    if (isCrit) {
-      this.emit({ type: 'sfx', name: 'crit' });
-      if (enemy.isBoss) this.emit({ type: 'hitstop', sec: 0.014 });
-      this.bus.emit('OnCrit', { enemyId: enemy.id, damage: finalDmg, x: enemy.x, y: enemy.y, ctx });
-    } else {
-      this.emit({ type: 'sfx', name: 'hit' });
-    }
-
-    this.bus.emit('OnHit', { enemyId: enemy.id, damage: finalDmg, isCrit, x: enemy.x, y: enemy.y, ctx });
-
-    // Boss Phase 2 enrage
-    if (enemy.hp > 0 && enemy.defId === 'boss_dragon' && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
-      enemy.phase = 2;
-      enemy.speed *= 1.22;
-      this.emit({ type: 'sfx', name: 'boss' });
-      this.emit({ type: 'shake', mag: 14 });
-      this.emit({ type: 'notice', text: '🔥 炼狱红龙进入狂暴二阶段！', kind: 'boss' });
-    }
-
-    if (enemy.hp <= 0) {
-      this.onEnemyKilled(enemy, ctx);
-    }
-    return finalDmg;
-  }
-
-  private onEnemyKilled(enemy: EnemyEntity, ctx: EffectContext): void {
-    const idx = this.enemies.indexOf(enemy);
-    if (idx === -1) return;
-    this.enemies.splice(idx, 1);
-
-    this.totalKills++;
-    this.emit({ type: 'sfx', name: enemy.isBoss ? 'explosion' : 'kill' });
-    this.emit({ type: 'burst', x: enemy.x, y: enemy.y, color: enemy.color, count: enemy.isBoss ? 44 : 12, speed: enemy.isBoss ? 270 : 165 });
-
-    if (enemy.isBoss) {
-      this.emit({ type: 'hitstop', sec: 0.045 });
-      this.emit({ type: 'shake', mag: 15 });
-    }
-
-    // Spawn XP gems
-    const gemCount = enemy.isBoss ? 10 : enemy.elite ? 5 : 2;
-    const xpVal = Math.max(4, Math.round(enemy.xp / gemCount));
-    for (let i = 0; i < gemCount; i++) {
-      const a = this.rng.range(0, Math.PI * 2);
-      const s = this.rng.range(45, 130);
-      this.pickups.push({
-        id: this.nextEntityId++,
-        kind: 'xp',
-        x: enemy.x,
-        y: enemy.y,
-        vx: Math.cos(a) * s,
-        vy: Math.sin(a) * s,
-        value: xpVal,
-        tier: enemy.isBoss || enemy.elite ? 'gold' : 'cyan',
-        life: 45,
-      });
-    }
-
-    if (enemy.elite) {
-      this.chests.push({ id: this.nextEntityId++, roomId: enemy.roomId, x: enemy.x, y: enemy.y, opened: false, bob: 0 });
-      this.emit({ type: 'text', x: enemy.x, y: enemy.y - 34, text: '👑 黄金宝箱', color: '#ffd452', size: 16 });
-    } else if (this.rng.chance(0.06)) {
-      this.pickups.push({ id: this.nextEntityId++, kind: 'heart', x: enemy.x, y: enemy.y, vx: 0, vy: -30, value: 0.22, tier: 'cyan', life: 30 });
-    }
-
-    if (enemy.defId === 'imp') {
-      this.zones.push({ kind: 'enemy_bomb', x: enemy.x, y: enemy.y, radius: 74, life: 0.58, maxLife: 0.58, tick: 0, damage: enemy.damage });
-    }
-
-    this.bus.emit('OnKill', {
-      enemyId: enemy.id,
-      enemyMaxHp: enemy.maxHp,
-      x: enemy.x,
-      y: enemy.y,
-      isBoss: enemy.isBoss,
-      ctx: childEffectContext(ctx, 'kill', ['proc'], 0),
-    });
-  }
-
-  damagePlayer(rawDmg: number): void {
-    const p = this.player;
-    if (p.invulnTimer > 0 || this.state !== 'playing') return;
-
-    let armor = this.stats.get('armor');
-    const maxHp = this.stats.get('maxHp');
-    if (p.lowHpRage && p.hp < maxHp * 0.55) armor = Math.min(0.8, armor + 0.25);
-    let dmg = Math.max(1, Math.round(rawDmg * (1 - armor)));
-
-    p.invulnTimer = 0.68;
-    p.hurtFlash = 0.2;
-    this.emit({ type: 'sfx', name: 'hurt' });
-    this.emit({ type: 'shake', mag: 8 });
-    this.triggerKnockbackRing(p.x, p.y, 130, 240);
-
-    let absorbed = 0;
-    if (p.shield > 0) {
-      absorbed = Math.min(p.shield, dmg);
-      p.shield -= absorbed;
-      dmg -= absorbed;
-    }
-
-    if (dmg > 0) {
-      p.hp = Math.max(0, p.hp - dmg);
-      this.emit({ type: 'text', x: p.x, y: p.y - 26, text: `-${dmg}`, color: '#ff384b', size: 18 });
-    }
-
-    this.bus.emit('OnDamaged', {
-      rawDamage: rawDmg,
-      finalDamage: dmg,
-      absorbedByShield: absorbed,
-      ctx: createEffectContext('damaged', ['thorns'], 0, 0),
-    });
-
-    if (p.hp <= 0) {
-      this.state = 'gameover';
-      this.emit({ type: 'bgm', mode: 'idle' });
-      this.emit({ type: 'sfx', name: 'gameover' });
-    }
-  }
-
-  healPlayer(amount: number, showText = false): void {
-    if (amount <= 0 || !Number.isFinite(amount)) return;
-    const p = this.player;
-    const maxHp = this.stats.get('maxHp');
-    const missing = Math.max(0, maxHp - p.hp);
-    const actual = Math.min(missing, amount);
-    p.hp += actual;
-
-    let overflowShield = 0;
-    const overflow = amount - actual;
-    if (overflow > 0 && p.overhealShield) {
-      const beforeS = p.shield;
-      p.shield = Math.min(maxHp, p.shield + overflow);
-      overflowShield = p.shield - beforeS;
-    }
-
-    if (showText && actual >= 4) {
-      this.emit({ type: 'text', x: p.x, y: p.y - 30, text: `+${Math.round(actual)}`, color: '#4dff88', size: 15 });
-    }
-    if (actual >= 16) this.emit({ type: 'sfx', name: 'heal' });
-
-    if (actual + overflowShield > 0) {
-      this.bus.emit('OnHeal', {
-        amount: actual,
-        overflow: overflowShield,
-        ctx: createEffectContext('heal', ['proc'], 0, 0),
-      });
-    }
-  }
-
-  grantShield(amount: number): void {
-    if (amount <= 0) return;
-    const p = this.player;
-    const maxHp = this.stats.get('maxHp');
-    const before = p.shield;
-    p.shield = Math.min(maxHp, p.shield + amount);
-    const gained = p.shield - before;
-    if (gained > 0) {
-      this.bus.emit('OnHeal', {
-        amount: 0,
-        overflow: gained,
-        ctx: createEffectContext('shield', ['proc'], 0, 0),
-      });
-    }
-  }
-
-  private triggerKnockbackRing(x: number, y: number, radius: number, force: number): void {
-    this.emit({ type: 'ring', x, y, radius, color: 0xffd452, life: 0.28 });
-    const nearby = this.enemySpatial.queryRadius(x, y, radius, this.queryScratch);
-    for (let i = 0; i < nearby.length; i++) {
-      const e = nearby[i];
-      if (e.isBoss) continue;
-      const a = angleBetween(x, y, e.x, e.y);
-      e.kbX += Math.cos(a) * force;
-      e.kbY += Math.sin(a) * force;
-    }
-  }
-
-  // ==================== ENEMIES, PROJECTILES, ZONES, PICKUPS ====================
-  private updateEnemies(dt: number): void {
-    const p = this.player;
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const e = this.enemies[i];
-      if (!e || e.hp <= 0) continue;
-
-      e.animTimer += dt * 8;
+    const snap = this.enemies.slice();
+    for (const e of snap) {
+      if (e.hp <= 0) continue;
+      e.animTimer += dt * 5;
       if (e.hitFlash > 0) e.hitFlash -= dt;
-      if (e.squash > 0) e.squash = Math.max(0, e.squash - dt * 6);
+      if (e.squash > 0) e.squash = Math.max(0, e.squash - dt * 5);
       if (e.orbHitCd > 0) e.orbHitCd -= dt;
       if (e.contactCd > 0) e.contactCd -= dt;
 
-      e.statuses.update(dt, (burnDmg) => {
-        this.damageEnemy(e, burnDmg, createEffectContext('burn', ['dot'], 0, 1), { canCrit: false });
-      });
-      if (e.hp <= 0) continue;
-
-      if (Math.hypot(e.kbX, e.kbY) > 5) {
-        e.x += e.kbX * dt;
-        e.y += e.kbY * dt;
-        e.kbX *= Math.pow(0.0008, dt);
-        e.kbY *= Math.pow(0.0008, dt);
+      if (e.isBoss && e.phase === 1 && e.hp <= e.maxHp * 0.5) {
+        e.phase = 2;
+        this.emit({ type: 'shake', mag: 8 });
+        this.emit({ type: 'ring', x: e.x, y: e.y, radius: 180, color: 0xf43f5e, life: 0.4 });
+        this.emit({ type: 'notice', text: `🔥 ${e.name} 进入狂暴二阶段！`, kind: 'boss' });
       }
 
-      if (!e.statuses.has('stun')) {
-        stepEnemyBrain(e, dt, this.aiHost);
-      }
-      if (e.hp <= 0) continue;
+      const prevX = e.x;
+      const prevY = e.y;
+      stepEnemyBrain(e, dt, this);
+      const dx = e.x - prevX + e.kbX * dt;
+      const dy = e.y - prevY + e.kbY * dt;
+      e.kbX *= Math.pow(0.002, dt);
+      e.kbY *= Math.pow(0.002, dt);
 
-      this.floor.grid.resolveCircle(e);
-      if (e.contactCd <= 0 && dist(e.x, e.y, p.x, p.y) < e.radius + p.radius - 4) {
-        e.contactCd = 0.7;
+      const moved = grid.resolveCircleMove(prevX, prevY, dx, dy, e.radius);
+      e.x = moved.x;
+      e.y = moved.y;
+
+      // Contact damage
+      if (e.contactCd <= 0 && dist(e.x, e.y, this.player.x, this.player.y) < e.radius + this.player.radius - 3) {
+        e.contactCd = 0.65;
         this.damagePlayer(e.damage);
       }
     }
 
-    // Soft enemy separation using SpatialHash (O(N))
-    for (let i = 0; i < this.enemies.length; i++) {
-      const a = this.enemies[i];
-      const near = this.enemySpatial.queryRadius(a.x, a.y, a.radius + 32, this.queryScratch);
-      for (let j = 0; j < near.length; j++) {
-        const b = near[j];
-        if (b.id <= a.id) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const minD = a.radius + b.radius - 2;
-        const d2 = dx * dx + dy * dy;
-        if (d2 > 0.01 && d2 < minD * minD) {
-          const d = Math.sqrt(d2);
-          const push = (minD - d) * 0.35;
-          if (!a.isBoss) {
-            a.x -= (dx / d) * push;
-            a.y -= (dy / d) * push;
-          }
-          if (!b.isBoss) {
-            b.x += (dx / d) * push;
-            b.y += (dy / d) * push;
-          }
-        }
+    // Clean dead
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.enemies[i].hp <= 0) {
+        this.enemies.splice(i, 1);
       }
     }
   }
 
-  private updatePlayerProjectiles(dt: number): void {
-    const raw = this.playerProjectiles.getRawArray();
-    for (let i = 0; i < raw.length; i++) {
-      const pr = raw[i];
-      if (!pr.active) continue;
+  // ==================== PROJECTILES, DAMAGE & LOOT ====================
+  spawnPlayerProj(
+    x: number,
+    y: number,
+    angle: number,
+    speed: number,
+    damage: number,
+    shape: ProjectileShape,
+    color: number,
+    pierce: number,
+    radius: number,
+    explosive: number,
+    ctx: EffectContext,
+    life = 1.15,
+    homing = 0
+  ): void {
+    const pr = this.playerProjs.acquire();
+    pr.x = x;
+    pr.y = y;
+    pr.vx = Math.cos(angle) * speed;
+    pr.vy = Math.sin(angle) * speed;
+    pr.damage = damage;
+    pr.shape = shape;
+    pr.color = color;
+    pr.pierce = pierce;
+    pr.radius = radius;
+    pr.explosive = explosive;
+    pr.ctx = ctx;
+    pr.life = life;
+    pr.homing = homing;
+    pr.hitIds.clear();
+    pr.trail.length = 0;
+  }
 
+  private stepPlayerProjectiles(dt: number): void {
+    const grid = this.floor!.grid;
+    const list = this.playerProjs.activeList;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const pr = list[i];
       pr.life -= dt;
+      if (pr.life <= 0) {
+        this.playerProjs.releaseAt(i);
+        continue;
+      }
+
+      if (pr.homing > 0) {
+        const tgt = this.findNearestEnemy(pr.x, pr.y, 380, pr.hitIds);
+        if (tgt) {
+          const curAng = Math.atan2(pr.vy, pr.vx);
+          const wantAng = Math.atan2(tgt.y - pr.y, tgt.x - pr.x);
+          const diff = Math.atan2(Math.sin(wantAng - curAng), Math.cos(wantAng - curAng));
+          const spd = Math.hypot(pr.vx, pr.vy);
+          const nextAng = curAng + clamp(diff, -pr.homing * dt, pr.homing * dt);
+          pr.vx = Math.cos(nextAng) * spd;
+          pr.vy = Math.sin(nextAng) * spd;
+        }
+      }
+
       pr.trail.push({ x: pr.x, y: pr.y });
       if (pr.trail.length > 5) pr.trail.shift();
 
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
 
-      // Crate hit
-      let hitCrate = false;
-      for (let ci = this.crates.length - 1; ci >= 0; ci--) {
-        const cr = this.crates[ci];
-        if (dist(pr.x, pr.y, cr.x, cr.y) <= pr.radius + cr.radius) {
-          this.hitCrate(ci, pr.damage);
-          hitCrate = true;
-          break;
-        }
-      }
-      if (hitCrate && pr.pierce <= 0) {
-        this.playerProjectiles.release(pr);
-        continue;
-      }
-
-      if (pr.life <= 0 || this.floor.grid.isSolidWorld(pr.x, pr.y)) {
-        if (pr.explosive > 0 && pr.life > 0) {
-          this.cardHost.triggerExplosion(pr.x, pr.y, pr.explosive, pr.damage * 0.75, pr.color, false, pr.ctx);
-        }
-        this.playerProjectiles.release(pr);
-        continue;
-      }
-
-      // SpatialHash enemy collision
-      const hits = this.enemySpatial.queryRadius(pr.x, pr.y, pr.radius + 4, this.queryScratch);
-      let release = false;
-      for (let hi = 0; hi < hits.length; hi++) {
-        const e = hits[hi];
-        if (e.hp <= 0 || pr.hitIds.has(e.id)) continue;
-        pr.hitIds.add(e.id);
-        this.damageEnemy(e, pr.damage, pr.ctx, { knockback: 80, fromX: pr.x, fromY: pr.y });
-
+      if (grid.isSolidAtWorld(pr.x, pr.y)) {
         if (pr.explosive > 0) {
-          this.cardHost.triggerExplosion(pr.x, pr.y, pr.explosive, pr.damage * 0.75, pr.color, false, pr.ctx);
+          this.triggerExplosion(pr.x, pr.y, pr.explosive, pr.damage * 0.85, pr.color, childEffectContext(pr.ctx, 'explosion', ['explosion'], 0));
         }
+        this.emit({ type: 'burst', x: pr.x, y: pr.y, color: pr.color, count: 4, speed: 90 });
+        this.playerProjs.releaseAt(i);
+        continue;
+      }
 
-        if (pr.ricochet > 0) {
-          const next = this.findNearestEnemy(e.x, e.y, 350, pr.hitIds);
-          if (next) {
-            pr.ricochet--;
-            pr.damage *= 0.88;
-            const spd = Math.hypot(pr.vx, pr.vy);
-            const na = angleBetween(e.x, e.y, next.x, next.y);
-            pr.vx = Math.cos(na) * spd;
-            pr.vy = Math.sin(na) * spd;
+      // Check crates
+      let consumed = false;
+      for (const c of this.crates) {
+        if (c.hp <= 0) continue;
+        if (dist(pr.x, pr.y, c.x, c.y) < c.radius + pr.radius) {
+          this.damageCrate(c, pr.damage);
+          if (pr.pierce > 0) pr.pierce -= 1;
+          else {
+            consumed = true;
             break;
           }
         }
-
-        if (pr.pierce > 0) pr.pierce--;
-        else {
-          release = true;
-          break;
-        }
       }
-      if (release) this.playerProjectiles.release(pr);
-    }
-  }
-
-  private updateEnemyProjectiles(dt: number): void {
-    const p = this.player;
-    const raw = this.enemyProjectiles.getRawArray();
-    for (let i = 0; i < raw.length; i++) {
-      const pr = raw[i];
-      if (!pr.active) continue;
-      pr.life -= dt;
-      pr.x += pr.vx * dt;
-      pr.y += pr.vy * dt;
-      if (pr.life <= 0 || this.floor.grid.isSolidWorld(pr.x, pr.y)) {
-        this.enemyProjectiles.release(pr);
+      if (consumed) {
+        this.playerProjs.releaseAt(i);
         continue;
       }
-      if (dist(pr.x, pr.y, p.x, p.y) <= pr.radius + p.radius - 4) {
-        this.damagePlayer(pr.damage);
-        this.enemyProjectiles.release(pr);
+
+      // Check enemies
+      const near = this.enemyGrid.queryRadius(pr.x, pr.y, pr.radius + 48);
+      for (const e of near) {
+        if (e.hp <= 0 || pr.hitIds.has(e.id)) continue;
+        if (dist(pr.x, pr.y, e.x, e.y) <= e.radius + pr.radius) {
+          pr.hitIds.add(e.id);
+          this.damageEnemy(e, pr.damage, pr.ctx, true, pr.x, pr.y);
+          if (pr.explosive > 0) {
+            this.triggerExplosion(pr.x, pr.y, pr.explosive, pr.damage * 0.72, pr.color, childEffectContext(pr.ctx, 'explosion', ['explosion'], 0));
+          }
+          if (pr.pierce > 0) {
+            pr.pierce -= 1;
+          } else {
+            this.playerProjs.releaseAt(i);
+            break;
+          }
+        }
       }
     }
   }
 
-  private updateZones(dt: number): void {
+  private stepEnemyProjectiles(dt: number): void {
+    const grid = this.floor!.grid;
+    const list = this.enemyProjs.activeList;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const ep = list[i];
+      ep.life -= dt;
+      if (ep.life <= 0) {
+        this.enemyProjs.releaseAt(i);
+        continue;
+      }
+      ep.x += ep.vx * dt;
+      ep.y += ep.vy * dt;
+      if (grid.isSolidAtWorld(ep.x, ep.y)) {
+        this.enemyProjs.releaseAt(i);
+        continue;
+      }
+      if (dist(ep.x, ep.y, this.player.x, this.player.y) < ep.radius + this.player.radius - 2) {
+        this.damagePlayer(ep.damage);
+        this.enemyProjs.releaseAt(i);
+      }
+    }
+  }
+
+  private stepZones(dt: number): void {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const z = this.zones[i];
       z.life -= dt;
-      if (z.kind === 'vortex') {
-        z.tick -= dt;
-        const near = this.enemySpatial.queryRadius(z.x, z.y, z.radius + 80, this.queryScratch);
-        for (let ni = 0; ni < near.length; ni++) {
-          const e = near[ni];
-          if (!e.isBoss && e.hp > 0) {
-            const a = angleBetween(e.x, e.y, z.x, z.y);
-            e.x += Math.cos(a) * 230 * dt;
-            e.y += Math.sin(a) * 230 * dt;
-          }
-        }
-        if (z.tick <= 0) {
-          z.tick = 0.25;
-          const inside = this.enemySpatial.queryRadius(z.x, z.y, z.radius, this.queryScratch);
-          for (let ii = 0; ii < inside.length; ii++) {
-            this.damageEnemy(inside[ii], z.damage, z.ctx ?? createEffectContext('vortex', ['vortex'], 0, 1));
-          }
-        }
-      } else if (z.kind === 'enemy_bomb' && z.life <= 0) {
+      if (z.life <= 0) {
+        this.emit({ type: 'ring', x: z.x, y: z.y, radius: z.radius, color: 0xf43f5e, life: 0.25 });
         this.emit({ type: 'sfx', name: 'explosion' });
-        this.emit({ type: 'shake', mag: 6 });
-        this.emit({ type: 'ring', x: z.x, y: z.y, radius: z.radius, color: 0xff592b, life: 0.26 });
-        this.emit({ type: 'burst', x: z.x, y: z.y, color: 0xff592b, count: 16, speed: 200 });
-        if (dist(this.player.x, this.player.y, z.x, z.y) <= z.radius + this.player.radius - 5) {
+        if (dist(z.x, z.y, this.player.x, this.player.y) <= z.radius + this.player.radius * 0.6) {
           this.damagePlayer(z.damage);
         }
-      }
-      if (z.life <= 0) this.zones.splice(i, 1);
-    }
-  }
-
-  private hitCrate(idx: number, dmg: number): void {
-    const cr = this.crates[idx];
-    cr.hp -= dmg;
-    cr.hitFlash = 0.08;
-    if (cr.hp <= 0) {
-      this.crates.splice(idx, 1);
-      this.emit({ type: 'sfx', name: 'crate' });
-      this.emit({ type: 'burst', x: cr.x, y: cr.y, color: 0xc78c52, count: 12, speed: 150 });
-      if (this.rng.chance(0.62)) {
-        this.pickups.push({ id: this.nextEntityId++, kind: 'heart', x: cr.x, y: cr.y, vx: 0, vy: -36, value: 0.3, tier: 'cyan', life: 35 });
-      } else {
-        this.pickups.push({ id: this.nextEntityId++, kind: 'magnet', x: cr.x, y: cr.y, vx: 0, vy: -36, value: 1, tier: 'cyan', life: 35 });
+        this.zones.splice(i, 1);
       }
     }
   }
 
-  private updatePickupsAndProps(dt: number): void {
+  private damageEnemy(
+    e: EnemyEntity,
+    rawDmg: number,
+    ctx: EffectContext,
+    canCrit: boolean,
+    srcX: number,
+    srcY: number
+  ): number {
+    if (e.hp <= 0) return 0;
+    const isCrit = canCrit && this.rng.chance(this.build.stats.critChance);
+    const dmg = Math.max(1, Math.round(rawDmg * (isCrit ? this.build.stats.critMult : 1) * this.rng.range(0.94, 1.06)));
+
+    e.hp -= dmg;
+    e.hitFlash = 0.08;
+    e.squash = 0.28;
+    if (!e.isBoss) {
+      const ang = Math.atan2(e.y - srcY, e.x - srcX);
+      e.kbX += Math.cos(ang) * 160;
+      e.kbY += Math.sin(ang) * 160;
+    }
+
+    if (dmg > this.profile.stats.highestHit) this.profile.stats.highestHit = dmg;
+    this.emit({
+      type: 'text',
+      x: e.x + this.rng.range(-10, 10),
+      y: e.y - e.radius - 6,
+      text: isCrit ? `${dmg}!` : `${dmg}`,
+      color: isCrit ? '#fde047' : '#f8fafc',
+      size: isCrit ? 19 : 14,
+    });
+    this.emit({ type: 'sfx', name: isCrit ? 'crit' : 'hit' });
+
+    // Lifesteal
+    if (this.build.stats.lifesteal > 0 && ctx.procCoeff > 0) {
+      this.healPlayer(dmg * this.build.stats.lifesteal * ctx.procCoeff, true);
+    }
+
+    this.bus.emit('OnHit', { enemyId: e.id, damage: dmg, isCrit, x: e.x, y: e.y, ctx });
+    if (isCrit) {
+      this.bus.emit('OnCrit', { enemyId: e.id, damage: dmg, x: e.x, y: e.y, ctx });
+    }
+
+    if (e.hp <= 0) {
+      this.onEnemyKilled(e, ctx);
+    }
+    return dmg;
+  }
+
+  private onEnemyKilled(e: EnemyEntity, ctx: EffectContext): void {
+    this.profile.stats.totalKills += 1;
+    this.profile.bountyKills += 1;
+    if (this.runLoot) this.runLoot.kills += 1;
+
+    this.emit({ type: 'burst', x: e.x, y: e.y, color: e.isBoss ? 0xfacc15 : 0x38bdf8, count: e.isBoss ? 40 : 12, speed: e.isBoss ? 260 : 140 });
+    this.emit({ type: 'sfx', name: e.isBoss ? 'boss_die' : 'kill' });
+
+    // Drop XP & Credits
+    this.spawnPickup('xp', e.x, e.y, e.xp);
+    const bonusCred = Math.max(1, Math.round(e.credits * (1 + this.build.creditBonusPct)));
+    this.spawnCreditOrb(e.x, e.y, bonusCred);
+
+    const ch = this.currentChapter;
+    const diff = this.currentDifficulty;
+
+    if (e.isBoss) {
+      this.profile.stats.bossKills += 1;
+      this.emit({ type: 'shake', mag: 14 });
+      this.emit({ type: 'hitstop', sec: 0.08 });
+      this.emit({ type: 'notice', text: `🏆 成功击败【${e.name}】！正在吸取首领战利品……`, kind: 'boss' });
+
+      // Boss loot fountain: guaranteed Boss Core + common materials + Enhance Stones + 2 Equipment drops + Gem/Rune!
+      const coreQty = diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 1;
+      this.spawnMaterialPickup(e.x, e.y, ch.bossCoreMaterialId, coreQty);
+      this.spawnMaterialPickup(e.x, e.y, ch.commonMaterialId, 3 + ch.index);
+      this.spawnMaterialPickup(e.x, e.y, 'enhance_stone', 2 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 1 : 0));
+
+      const dropCount = diff === 'nightmare' ? 3 : 2;
+      for (let d = 0; d < dropCount; d++) {
+        const item = rollDungeonEquipDrop(ch.index, diff, 'boss', this.rng);
+        this.spawnEquipPickup(e.x, e.y, item);
+      }
+      const gem = rollDungeonGemOrRune(ch.index, diff, true, this.rng);
+      this.spawnGemPickup(e.x, e.y, gem);
+
+      this.bossClearTimer = 2.0;
+    } else {
+      // Regular / Elite material & loot drops (hardcore slow-burn pacing!)
+      if (e.elite || this.rng.chance(0.42)) {
+        this.spawnMaterialPickup(e.x, e.y, ch.commonMaterialId, e.elite ? 2 : 1);
+      }
+      if (e.elite || this.rng.chance(0.14)) {
+        this.spawnMaterialPickup(e.x, e.y, 'enhance_stone', 1);
+      }
+      const equipChance = e.elite ? 0.65 : 0.16;
+      if (this.rng.chance(equipChance)) {
+        const item = rollDungeonEquipDrop(ch.index, diff, e.elite ? 'elite' : 'normal', this.rng);
+        this.spawnEquipPickup(e.x, e.y, item);
+      }
+      if (e.elite && this.rng.chance(0.35)) {
+        this.spawnGemPickup(e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, this.rng));
+      }
+      if (this.rng.chance(0.08)) {
+        this.spawnPickup('heart', e.x, e.y, Math.round(this.build.stats.maxHp * 0.16));
+      }
+    }
+
+    this.bus.emit('OnKill', {
+      enemyId: e.id,
+      enemyMaxHp: e.maxHp,
+      x: e.x,
+      y: e.y,
+      isBoss: e.isBoss,
+      ctx,
+    });
+  }
+
+  private damagePlayer(rawDmg: number): void {
     const p = this.player;
+    if (p.invulnTimer > 0 || this.state !== 'dungeon_playing') return;
+
+    const afterArmor = Math.max(1, rawDmg * (1 - clamp(this.build.stats.armor, 0, 0.78)));
+    let absorbed = 0;
+    let finalDmg = afterArmor;
+    if (p.shield > 0) {
+      absorbed = Math.min(p.shield, finalDmg);
+      p.shield -= absorbed;
+      finalDmg -= absorbed;
+    }
+    p.hp = Math.max(0, p.hp - finalDmg);
+    p.invulnTimer = 0.58;
+    p.hurtFlash = 0.16;
+
+    this.emit({ type: 'sfx', name: 'hurt' });
+    this.emit({ type: 'shake', mag: 7 });
+    this.emit({ type: 'text', x: p.x, y: p.y - 26, text: `-${Math.round(finalDmg)}`, color: '#fb7185', size: 17 });
+    this.bus.emit('OnDamaged', {
+      rawDamage: rawDmg,
+      finalDamage: finalDmg,
+      absorbedByShield: absorbed,
+      ctx: createEffectContext('player_hurt', ['thorns'], 0),
+    });
+
+    if (p.hp <= 0) {
+      this.finalizeDungeonRun('defeat');
+    }
+  }
+
+  private healPlayer(amount: number, silent = false): void {
+    if (amount <= 0) return;
+    const before = this.player.hp;
+    this.player.hp = Math.min(this.build.stats.maxHp, this.player.hp + amount);
+    const actual = this.player.hp - before;
+    if (!silent && actual >= 1) {
+      this.emit({ type: 'text', x: this.player.x, y: this.player.y - 24, text: `+${Math.round(actual)}`, color: '#4ade80', size: 15 });
+    }
+  }
+
+  private triggerExplosion(x: number, y: number, radius: number, dmg: number, color: number, ctx: EffectContext): void {
+    this.emit({ type: 'ring', x, y, radius, color, life: 0.25 });
+    this.emit({ type: 'burst', x, y, color, count: 14, speed: 180 });
+    const hits = this.enemyGrid.queryRadius(x, y, radius);
+    for (const e of hits) {
+      if (e.hp > 0 && dist(x, y, e.x, e.y) <= radius + e.radius) {
+        this.damageEnemy(e, dmg, ctx, false, x, y);
+      }
+    }
+  }
+
+  private triggerChainLightning(startEnemyId: number, dmg: number, jumps: number, ctx: EffectContext): void {
+    const start = this.enemies.find((e) => e.id === startEnemyId);
+    if (!start) return;
+    const hitIds = new Set<number>([start.id]);
+    const pts: Array<{ x: number; y: number }> = [{ x: start.x, y: start.y }];
+    let curX = start.x;
+    let curY = start.y;
+    for (let j = 0; j < jumps; j++) {
+      const next = this.findNearestEnemy(curX, curY, 260, hitIds);
+      if (!next) break;
+      hitIds.add(next.id);
+      pts.push({ x: next.x, y: next.y });
+      this.damageEnemy(next, dmg, ctx, false, curX, curY);
+      curX = next.x;
+      curY = next.y;
+    }
+    if (pts.length >= 2) {
+      this.emit({ type: 'lightning', points: pts, color: 0xa78bfa, life: 0.18 });
+      this.emit({ type: 'sfx', name: 'lightning' });
+    }
+  }
+
+  private firePiercingBeam(angle: number, dmg: number, color: number, ctx: EffectContext): void {
+    const grid = this.floor!.grid;
+    const maxLen = 760;
+    const step = 16;
+    let ex = this.player.x;
+    let ey = this.player.y;
+    for (let d = 24; d <= maxLen; d += step) {
+      const nx = this.player.x + Math.cos(angle) * d;
+      const ny = this.player.y + Math.sin(angle) * d;
+      if (grid.isSolidAtWorld(nx, ny)) break;
+      ex = nx;
+      ey = ny;
+    }
+    this.emit({ type: 'beam', x1: this.player.x, y1: this.player.y, x2: ex, y2: ey, width: 16, color, life: 0.18 });
+    this.emit({ type: 'sfx', name: 'laser' });
+
+    const dx = ex - this.player.x;
+    const dy = ey - this.player.y;
+    const lenSq = Math.max(1, dx * dx + dy * dy);
+    for (const e of this.enemies.slice()) {
+      if (e.hp <= 0) continue;
+      const t = clamp(((e.x - this.player.x) * dx + (e.y - this.player.y) * dy) / lenSq, 0, 1);
+      const px = this.player.x + dx * t;
+      const py = this.player.y + dy * t;
+      if (dist(px, py, e.x, e.y) <= e.radius + 16) {
+        this.damageEnemy(e, dmg, ctx, true, this.player.x, this.player.y);
+      }
+    }
+  }
+
+  // ==================== PICKUPS, CRATES, CHESTS & FOUNTAIN ====================
+  private spawnPickup(kind: PickupKind, x: number, y: number, value: number): void {
+    const ang = this.rng.range(0, Math.PI * 2);
+    const spd = this.rng.range(60, 145);
+    this.pickups.push({
+      id: this.nextEntityId++,
+      kind,
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      value,
+      life: 45,
+    });
+  }
+
+  private spawnCreditOrb(x: number, y: number, amount: number): void {
+    this.spawnPickup('credits', x, y, amount);
+  }
+
+  private spawnMaterialPickup(x: number, y: number, materialId: string, qty: number): void {
+    const ang = this.rng.range(0, Math.PI * 2);
+    const spd = this.rng.range(80, 165);
+    const def = MATERIALS[materialId];
+    this.pickups.push({
+      id: this.nextEntityId++,
+      kind: 'material',
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      value: qty,
+      materialId,
+      rarity: def?.rarity ?? 'common',
+      label: def ? `${def.name}×${qty}` : materialId,
+      life: 90,
+    });
+  }
+
+  private spawnEquipPickup(x: number, y: number, item: ItemInstance): void {
+    const ang = this.rng.range(0, Math.PI * 2);
+    const spd = this.rng.range(90, 175);
+    this.pickups.push({
+      id: this.nextEntityId++,
+      kind: 'equip',
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      value: 1,
+      item,
+      rarity: item.rarity,
+      label: item.name,
+      life: 120,
+    });
+    if (item.rarity === 'epic' || item.rarity === 'legendary') {
+      this.emit({ type: 'sfx', name: 'loot_rare' });
+      this.emit({
+        type: 'notice',
+        text: item.rarity === 'legendary' ? `🌟 金光降临！掉落传说【${item.name}】！` : `✨ 紫光闪耀！掉落史诗【${item.name}】！`,
+        kind: 'loot',
+      });
+    }
+  }
+
+  private spawnGemPickup(x: number, y: number, gem: GemInstance): void {
+    const ang = this.rng.range(0, Math.PI * 2);
+    const spd = this.rng.range(85, 160);
+    const isRune = gem.kind === 'rune' && gem.runeId;
+    const label = isRune
+      ? MECHANIC_RUNES[gem.runeId!].name
+      : `Lv.${gem.tier ?? 1} ${GEM_SPECS[gem.gemColor ?? 'red'].name}`;
+    this.pickups.push({
+      id: this.nextEntityId++,
+      kind: 'gem',
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      value: 1,
+      gem,
+      rarity: isRune ? 'epic' : 'rare',
+      label,
+      life: 120,
+    });
+    if (isRune) {
+      this.emit({ type: 'sfx', name: 'loot_rare' });
+    }
+  }
+
+  private stepPickups(dt: number): void {
+    const grid = this.floor!.grid;
+    const magRadius = 115 + this.build.pickupRadiusBonus;
+
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.life -= dt;
-      pk.vx *= Math.pow(0.02, dt);
-      pk.vy *= Math.pow(0.02, dt);
-      pk.x += pk.vx * dt;
-      pk.y += pk.vy * dt;
-
-      const d = dist(pk.x, pk.y, p.x, p.y);
-      const magnetR = this.magnetBurstTimer > 0 && pk.kind === 'xp' ? 2200 : 200;
-      if (d < magnetR) {
-        const a = angleBetween(pk.x, pk.y, p.x, p.y);
-        pk.x += Math.cos(a) * (this.magnetBurstTimer > 0 ? 820 : 500) * dt;
-        pk.y += Math.sin(a) * (this.magnetBurstTimer > 0 ? 820 : 500) * dt;
-      }
-      if (d < p.radius + 18) {
+      if (pk.life <= 0) {
         this.pickups.splice(i, 1);
-        if (pk.kind === 'xp') {
-          this.emit({ type: 'sfx', name: 'xp' });
-          this.gainXp(pk.value);
-        } else if (pk.kind === 'heart') {
-          this.healPlayer(this.stats.get('maxHp') * pk.value, true);
-        } else if (pk.kind === 'magnet') {
-          this.magnetBurstTimer = 2.4;
-          this.emit({ type: 'sfx', name: 'levelup' });
-          this.emit({ type: 'text', x: p.x, y: p.y - 34, text: '🧲 全图吸取', color: '#48f5ff', size: 17 });
-        }
         continue;
       }
-      if (pk.life <= 0) this.pickups.splice(i, 1);
+
+      if (Math.hypot(pk.vx, pk.vy) > 4) {
+        const res = grid.resolveCircleMove(pk.x, pk.y, pk.vx * dt, pk.vy * dt, 8);
+        pk.x = res.x;
+        pk.y = res.y;
+        pk.vx *= Math.pow(0.01, dt);
+        pk.vy *= Math.pow(0.01, dt);
+      }
+
+      const d = dist(pk.x, pk.y, this.player.x, this.player.y);
+      if (d < magRadius) {
+        const ang = Math.atan2(this.player.y - pk.y, this.player.x - pk.x);
+        const pullSpd = 460;
+        pk.x += Math.cos(ang) * pullSpd * dt;
+        pk.y += Math.sin(ang) * pullSpd * dt;
+      }
+
+      if (d < 26) {
+        this.collectPickup(pk);
+        this.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  private collectPickup(pk: PickupEntity): void {
+    if (pk.kind === 'xp') {
+      const res = grantProfileXp(this.profile, pk.value);
+      if (this.runLoot) {
+        this.runLoot.xpGained += pk.value;
+        this.runLoot.levelsGained += res.levelsGained;
+      }
+      if (res.levelsGained > 0) {
+        this.syncBuildFromProfile(false); // Full heal on level-up!
+        this.emit({ type: 'sfx', name: 'levelup' });
+        this.emit({ type: 'ring', x: this.player.x, y: this.player.y, radius: 130, color: 0xfde047, life: 0.4 });
+        this.emit({
+          type: 'notice',
+          text: `🎉 升级至 Lv.${this.profile.level}！获得 +${res.levelsGained * 5} 自由属性点（生命已补满）`,
+          kind: 'levelup',
+        });
+        this.onProfileMutated?.();
+      }
+    } else if (pk.kind === 'credits') {
+      if (this.runLoot) this.runLoot.creditsCollected += pk.value;
+      this.emit({ type: 'sfx', name: 'pickup' });
+      this.emit({ type: 'text', x: this.player.x, y: this.player.y - 22, text: `+${pk.value} 币`, color: '#fde047', size: 13 });
+    } else if (pk.kind === 'material' && pk.materialId) {
+      if (this.runLoot) {
+        this.runLoot.materialsCollected[pk.materialId] =
+          (this.runLoot.materialsCollected[pk.materialId] ?? 0) + pk.value;
+      }
+      this.emit({ type: 'sfx', name: 'pickup' });
+      const def = MATERIALS[pk.materialId];
+      this.pushLootToast(`获得材料 ${def?.name ?? pk.materialId} ×${pk.value}`, RARITY_META[def?.rarity ?? 'common'].color);
+    } else if (pk.kind === 'equip' && pk.item) {
+      // Equipment goes directly into safe inventory (100% preserved even on defeat!)
+      if (this.profile.inventory.length < 80) {
+        this.profile.inventory.unshift(pk.item);
+      }
+      if (pk.item.rarity === 'legendary') this.profile.stats.legendariesFound += 1;
+      if (this.runLoot) this.runLoot.itemsCollected.push(pk.item);
+      const col = RARITY_META[pk.item.rarity].color;
+      this.emit({ type: 'sfx', name: pk.item.rarity === 'epic' || pk.item.rarity === 'legendary' ? 'loot_rare' : 'pickup' });
+      this.pushLootToast(`拾取 [${RARITY_META[pk.item.rarity].name}] ${pk.item.name}`, col);
+      this.onProfileMutated?.();
+    } else if (pk.kind === 'gem' && pk.gem) {
+      this.profile.gems.unshift(pk.gem);
+      if (this.runLoot) this.runLoot.gemsCollected.push(pk.gem);
+      this.emit({ type: 'sfx', name: 'loot_rare' });
+      this.pushLootToast(`拾取 ${pk.label ?? '星辉宝石'}`, pk.gem.kind === 'rune' ? '#c084fc' : '#38bdf8');
+      this.onProfileMutated?.();
+    } else if (pk.kind === 'heart') {
+      this.healPlayer(pk.value, false);
+      this.emit({ type: 'sfx', name: 'heal' });
+    }
+  }
+
+  private damageCrate(c: CrateEntity, dmg: number): void {
+    c.hp -= dmg;
+    c.hitFlash = 0.08;
+    if (c.hp <= 0) {
+      this.emit({ type: 'burst', x: c.x, y: c.y, color: 0xd97706, count: 10, speed: 120 });
+      this.emit({ type: 'sfx', name: 'kill' });
+      this.spawnCreditOrb(c.x, c.y, Math.round(10 * this.currentChapter.rewardMult[this.currentDifficulty]));
+      if (this.rng.chance(0.45)) {
+        this.spawnMaterialPickup(c.x, c.y, this.currentChapter.commonMaterialId, 1);
+      }
+      if (this.rng.chance(0.28)) {
+        this.spawnPickup('heart', c.x, c.y, Math.round(this.build.stats.maxHp * 0.2));
+      }
+    }
+  }
+
+  private stepCratesAndProps(dt: number, input: InputState): void {
+    for (let i = this.crates.length - 1; i >= 0; i--) {
+      if (this.crates[i].hitFlash > 0) this.crates[i].hitFlash -= dt;
+      if (this.crates[i].hp <= 0) this.crates.splice(i, 1);
     }
 
-    for (let i = this.chests.length - 1; i >= 0; i--) {
-      const ch = this.chests[i];
-      if (ch.opened) continue;
-      ch.bob += dt * 5;
-      if (dist(ch.x, ch.y, p.x, p.y) < p.radius + 32) {
+    for (const ch of this.chests) {
+      ch.bob += dt * 3;
+      if (!ch.opened && dist(this.player.x, this.player.y, ch.x, ch.y) < 58) {
         ch.opened = true;
-        this.emit({ type: 'sfx', name: 'chest' });
-        this.emit({ type: 'burst', x: ch.x, y: ch.y, color: 0xffd452, count: 28, speed: 240 });
-        this.healPlayer(this.stats.get('maxHp') * 0.25, true);
-        this.openDraft('chest', true);
-        break;
+        this.emit({ type: 'sfx', name: 'loot_rare' });
+        this.emit({ type: 'burst', x: ch.x, y: ch.y, color: 0xfacc15, count: 22, speed: 170 });
+        this.spawnCreditOrb(ch.x, ch.y, Math.round(35 * this.currentChapter.rewardMult[this.currentDifficulty]));
+        this.spawnMaterialPickup(ch.x, ch.y, this.currentChapter.commonMaterialId, 2);
+        this.spawnMaterialPickup(ch.x, ch.y, 'enhance_stone', 1);
+        const item = rollDungeonEquipDrop(this.currentChapter.index, this.currentDifficulty, 'chest', this.rng);
+        this.spawnEquipPickup(ch.x, ch.y, item);
+        if (this.rng.chance(0.55)) {
+          this.spawnGemPickup(ch.x, ch.y, rollDungeonGemOrRune(this.currentChapter.index, this.currentDifficulty, false, this.rng));
+        }
       }
     }
 
-    for (const cr of this.crates) {
-      if (cr.hitFlash > 0) cr.hitFlash -= dt;
-    }
-  }
-
-  private gainXp(amount: number): void {
-    this.xp += amount;
-    if (this.xp >= this.xpToNext) {
-      this.xp -= this.xpToNext;
-      this.level++;
-      this.xpToNext = Math.round(125 + (this.level - 1) * 90 + (this.level - 1) * (this.level - 1) * 18);
-
-      this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.8);
-      this.healPlayer(this.stats.get('maxHp') * 0.14, false);
-      this.triggerKnockbackRing(this.player.x, this.player.y, 210, 380);
-      this.emit({ type: 'sfx', name: 'levelup' });
-      this.openDraft('levelup', false);
-    }
-  }
-
-  // ==================== DRAFT, CARDS & SHRINE ====================
-  openDraft(mode: DraftMode, guaranteedHighTier: boolean): void {
-    if (this.state === 'draft' || this.state === 'shrine') {
-      this.pendingDraftQueue.push({ mode, guaranteedHighTier });
-      return;
-    }
-    this.draftMode = mode;
-    this.draftRerollsLeft = 1;
-    this.currentDraftChoices =
-      mode === 'starter'
-        ? rollStarterCards(this.rng)
-        : rollDraftCards(this.rng, this.floorIndex, this.player.cards, guaranteedHighTier);
-    this.state = 'draft';
-  }
-
-  rerollDraft(): boolean {
-    if (this.state !== 'draft' || this.draftRerollsLeft <= 0) return false;
-    this.draftRerollsLeft--;
-    this.currentDraftChoices =
-      this.draftMode === 'starter'
-        ? rollStarterCards(this.rng)
-        : rollDraftCards(this.rng, this.floorIndex, this.player.cards, this.draftMode === 'chest' || this.draftMode === 'shrine');
-    this.emit({ type: 'sfx', name: 'click' });
-    return true;
-  }
-
-  selectDraftCard(index: number): void {
-    if (this.state !== 'draft') return;
-    const card = this.currentDraftChoices[index];
-    if (!card) return;
-    this.grantCard(card);
-
-    this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.7);
-    if (this.pendingDraftQueue.length > 0) {
-      const next = this.pendingDraftQueue.shift()!;
-      this.state = 'playing';
-      this.openDraft(next.mode, next.guaranteedHighTier);
-      return;
-    }
-    this.state = 'playing';
-  }
-
-  /** Programmatically grants a CardDef (reused by Draft, Shrine, Tests, and Debug). */
-  grantCard(card: CardDef): void {
-    const p = this.player;
-    const prevMaxHp = this.stats.get('maxHp');
-    const beforeAw = new Set(p.awakenings);
-
-    p.cards.push(card);
-    const stacks = (p.cardStacks.get(card.id) ?? 0) + 1;
-    p.cardStacks.set(card.id, stacks);
-
-    // Re-attach cleanly by sourceId so stackable cards never duplicate hooks or modifiers!
-    this.stats.removeBySource(card.id);
-    this.bus.unregisterBySource(card.id);
-    card.attach(this.cardHost, stacks);
-
-    // Check newly unlocked Awakenings
-    const activeAw: AwakeningDef[] = getActiveAwakenings(p.cards);
-    let unlockedNew = false;
-    for (const aw of activeAw) {
-      if (!beforeAw.has(aw.id)) {
-        p.awakenings.add(aw.id);
-        aw.attach(this.cardHost);
-        unlockedNew = true;
-        this.emit({ type: 'sfx', name: 'awakening' });
-        this.emit({ type: 'zoom_pulse', amount: 0.07 });
-        this.emit({ type: 'burst', x: p.x, y: p.y, color: 0xffd452, count: 32, speed: 250 });
-        this.triggerKnockbackRing(p.x, p.y, 260, 420);
-        this.emit({ type: 'notice', text: `⚡ 流派觉醒 · 【${aw.icon} ${aw.name}】`, kind: 'awakening' });
+    for (const sh of this.shrines) {
+      if (!sh.used && dist(this.player.x, this.player.y, sh.x, sh.y) < 62 && input.interactPressed) {
+        sh.used = true;
+        this.player.hp = this.build.stats.maxHp;
+        this.player.shield = Math.min(this.build.stats.maxHp * 0.5, this.player.shield + this.build.stats.maxHp * 0.35);
+        this.emit({ type: 'sfx', name: 'heal' });
+        this.emit({ type: 'ring', x: sh.x, y: sh.y, radius: 110, color: 0x38bdf8, life: 0.35 });
+        this.emit({ type: 'notice', text: '✨ 饮用学院星泉：生命已完全恢复并获 35% 护盾！', kind: 'room' });
       }
     }
-    if (!unlockedNew) this.emit({ type: 'sfx', name: 'card' });
-
-    // If maxHp increased, grant the added HP immediately
-    const nextMaxHp = this.stats.get('maxHp');
-    if (nextMaxHp > prevMaxHp) {
-      p.hp += nextMaxHp - prevMaxHp;
-    }
   }
 
-  chooseShrineOption(optionId: string): void {
-    if (this.state !== 'shrine' || !this.shrine) return;
-    this.shrine.used = true;
-    const p = this.player;
-    const maxHp = this.stats.get('maxHp');
-
-    if (optionId === 'shrine_heal') {
-      this.healPlayer(maxHp, true);
-      this.grantShield(maxHp * 0.3);
-      this.emit({ type: 'notice', text: '💚 圣泉祈祷 · 生命全满并获护盾！', kind: 'room' });
-      this.state = 'playing';
-    } else if (optionId === 'shrine_sacrifice') {
-      const cost = Math.max(1, Math.floor(p.hp * 0.3));
-      p.hp = Math.max(1, p.hp - cost);
-      this.emit({ type: 'sfx', name: 'hurt' });
-      this.emit({ type: 'text', x: p.x, y: p.y - 30, text: `献祭 -${cost}`, color: '#ff4757', size: 17 });
-      this.state = 'playing';
-      this.openDraft('shrine', true);
-    } else if (optionId === 'shrine_empower') {
-      const uid = `shrine_${this.floorIndex}`;
-      this.stats.addModifier({ id: `${uid}_dmg`, sourceId: uid, stat: 'damage', kind: 'pct', value: 0.18 });
-      this.stats.addModifier({ id: `${uid}_cc`, sourceId: uid, stat: 'critChance', kind: 'flat', value: 0.1 });
-      this.stats.addModifier({ id: `${uid}_hp`, sourceId: uid, stat: 'maxHp', kind: 'flat', value: 25 });
-      p.hp += 25;
-      this.emit({ type: 'sfx', name: 'awakening' });
-      this.emit({ type: 'notice', text: '⚔️ 战魂赐福 · 全属性永久强化！', kind: 'awakening' });
-      this.state = 'playing';
+  getNearbyDungeonInteractLabel(): string | null {
+    if (this.sceneMode !== 'dungeon') return null;
+    for (const sh of this.shrines) {
+      if (!sh.used && dist(this.player.x, this.player.y, sh.x, sh.y) < 75) {
+        return '饮用星泉回复';
+      }
     }
+    return null;
   }
 
-  // ==================== HELPERS & HOST BRIDGES ====================
-  findNearestEnemy(x: number, y: number, maxDist: number, excludeIds?: Set<number>): EnemyEntity | null {
-    const candidates = this.enemySpatial.queryRadius(x, y, maxDist, this.queryScratch);
+  private findNearestEnemy(x: number, y: number, maxRange: number, exclude?: Set<number>): EnemyEntity | null {
     let best: EnemyEntity | null = null;
-    let bestD = maxDist;
-    for (let i = 0; i < candidates.length; i++) {
-      const e = candidates[i];
-      if (e.hp <= 0 || (excludeIds && excludeIds.has(e.id))) continue;
+    let bestD = maxRange;
+    for (const e of this.enemies) {
+      if (e.hp <= 0 || exclude?.has(e.id)) continue;
       const d = dist(x, y, e.x, e.y);
       if (d < bestD) {
         bestD = d;
@@ -1571,307 +1924,89 @@ export class GameSimulation {
     return best;
   }
 
-  private findEnemyById(id: number): EnemyEntity | undefined {
-    return this.enemies.find((e) => e.id === id && e.hp > 0);
+  // ==================== AIHost Implementation ====================
+  getRoomById(id: number): DungeonRoom | undefined {
+    return this.floor?.rooms[id];
   }
 
-  private buildCardHost(): CardHost {
-    const sim = this;
-    return {
-      get stats() {
-        return sim.stats;
-      },
-      get bus() {
-        return sim.bus;
-      },
-      getPlayerPos: () => ({
-        x: this.player.x,
-        y: this.player.y,
-        aimAngle: this.player.aimAngle,
-        hp: this.player.hp,
-        maxHp: this.stats.get('maxHp'),
-        shield: this.player.shield,
-      }),
-      getPlayerDamage: () => this.getEffectiveDamage(),
-      getStackCount: (cardId) => this.player.cardStacks.get(cardId) ?? 0,
-      hasAwakening: (id) => this.player.awakenings.has(id),
-      addBonusProjectiles: (delta) => {
-        // Recomputed from card stacks cleanly (only split_ricochet adds bonus projectiles right now)
-        const srStacks = this.player.cardStacks.get('split_ricochet') ?? 0;
-        this.player.bonusProjectiles = Math.max(delta, srStacks * 2);
-      },
-      addRicochet: (delta) => {
-        const srStacks = this.player.cardStacks.get('split_ricochet') ?? 0;
-        this.player.ricochet = Math.max(delta, srStacks * 2);
-      },
-      addOrbs: (delta, doubleFlag, speedDelta, critFlag) => {
-        if (delta > 0) {
-          const orbStacks = this.player.cardStacks.get('summon_orbs') ?? 0;
-          const awBonus = this.player.awakenings.has('awaken_vamp') ? 2 : 0;
-          this.player.orbBaseCount = Math.max(this.player.orbBaseCount, orbStacks * 3 + awBonus);
-        }
-        if (doubleFlag) {
-          if (this.player.orbBaseCount <= 0) this.player.orbBaseCount = 3;
-          this.player.orbDouble = true;
-        }
-        if (speedDelta) this.player.orbSpeedMult += speedDelta;
-        if (critFlag) this.player.orbCrit = true;
-      },
-      enableGatling: () => {
-        this.player.gatlingEnabled = true;
-      },
-      enableOverhealShield: () => {
-        this.player.overhealShield = true;
-        this.grantShield(this.stats.get('maxHp') * 0.35);
-      },
-      enableLowHpRage: () => {
-        this.player.lowHpRage = true;
-      },
-      enableClone: () => {
-        this.player.hasClone = true;
-      },
-      setRollBurst: (extraShots, durationSec) => {
-        this.player.rollBurstShots = extraShots;
-        this.player.rollBurstDuration = durationSec;
-      },
-      reduceDashCd: (sec) => {
-        this.player.dashCd = Math.max(0, this.player.dashCd - sec);
-      },
-      healPlayer: (amount, showText) => this.healPlayer(amount, showText),
-      grantShield: (amount) => this.grantShield(amount),
-      fireRocket: (angle, dmg, blastRadius, ctx) => {
-        const pr = this.playerProjectiles.acquire();
-        if (!pr) return;
-        pr.x = this.player.x + Math.cos(angle) * 20;
-        pr.y = this.player.y + Math.sin(angle) * 20;
-        pr.vx = Math.cos(angle) * 760;
-        pr.vy = Math.sin(angle) * 760;
-        pr.radius = 9;
-        pr.shape = 'rocket';
-        pr.damage = dmg;
-        pr.color = 0xff9d2e;
-        pr.life = 1.5;
-        pr.pierce = 0;
-        pr.ricochet = 0;
-        pr.explosive = blastRadius;
-        pr.ctx = childEffectContext(ctx, 'rocket', ['explosion'], 0.3);
-        pr.hitIds.clear();
-        pr.trail.length = 0;
-      },
-      fireTripleLasers: (count, dmg, ctx) => {
-        const p = this.player;
-        const laserCtx = childEffectContext(ctx, 'laser', ['laser', 'lightning'], 0.2);
-        const colors = [0x48f5ff, 0xa855f7, 0xffd452];
-        this.emit({ type: 'sfx', name: 'lightning' });
-        this.emit({ type: 'shake', mag: 5 });
-        for (let i = 0; i < count; i++) {
-          const off = (i - (count - 1) / 2) * 0.21;
-          const ang = p.aimAngle + off;
-          // Raycast neatly to stop right at dungeon wall!
-          let ex = p.x;
-          let ey = p.y;
-          const stepPx = 16;
-          for (let d = 20; d <= 900; d += stepPx) {
-            const tx = p.x + Math.cos(ang) * d;
-            const ty = p.y + Math.sin(ang) * d;
-            if (this.floor.grid.isSolidWorld(tx, ty)) break;
-            ex = tx;
-            ey = ty;
-          }
-          this.emit({
-            type: 'beam',
-            x1: p.x + Math.cos(ang) * 18,
-            y1: p.y + Math.sin(ang) * 18,
-            x2: ex,
-            y2: ey,
-            width: 22,
-            color: colors[i % colors.length],
-            life: 0.3,
-          });
-          for (const e of [...this.enemies]) {
-            if (e.hp > 0 && pointToSegDist(e.x, e.y, p.x, p.y, ex, ey) <= e.radius + 18) {
-              this.damageEnemy(e, dmg, laserCtx);
-            }
-          }
-        }
-      },
-      fireThornNova: (count, dmg, ctx) => {
-        const thornCtx = childEffectContext(ctx, 'thorns', ['thorns'], 0);
-        for (let i = 0; i < count; i++) {
-          const pr = this.playerProjectiles.acquire();
-          if (!pr) break;
-          const ang = (i / count) * Math.PI * 2;
-          pr.x = this.player.x;
-          pr.y = this.player.y;
-          pr.vx = Math.cos(ang) * 640;
-          pr.vy = Math.sin(ang) * 640;
-          pr.radius = 8;
-          pr.shape = 'axe';
-          pr.damage = dmg;
-          pr.color = 0xff4757;
-          pr.life = 0.85;
-          pr.pierce = 4;
-          pr.ricochet = 0;
-          pr.explosive = 0;
-          pr.ctx = thornCtx;
-          pr.hitIds.clear();
-          pr.trail.length = 0;
-        }
-      },
-      triggerChainLightning: (originEnemyId, dmg, jumps, ctx) => {
-        const start = this.findEnemyById(originEnemyId);
-        if (!start) return;
-        this.emit({ type: 'sfx', name: 'lightning' });
-        const lCtx = childEffectContext(ctx, 'chain_lightning', ['lightning'], 0);
-        const visited = new Set<number>([start.id]);
-        let cur: EnemyEntity = start;
-        const pts: Array<{ x: number; y: number }> = [{ x: cur.x, y: cur.y }];
-        for (let j = 0; j < jumps; j++) {
-          const next = this.findNearestEnemy(cur.x, cur.y, 290, visited);
-          if (!next) break;
-          visited.add(next.id);
-          pts.push({ x: next.x, y: next.y });
-          this.damageEnemy(next, dmg, lCtx, { canCrit: false });
-          cur = next;
-        }
-        if (pts.length >= 2) {
-          this.emit({ type: 'lightning', points: pts, color: 0x5ceeff, life: 0.22 });
-        }
-      },
-      triggerSkyThunder: (count, dmg, ctx) => {
-        if (this.enemies.length === 0) return;
-        const lCtx = childEffectContext(ctx, 'sky_thunder', ['lightning'], 0);
-        const strikes = Math.min(count, this.enemies.length);
-        for (let i = 0; i < strikes; i++) {
-          const target = this.rng.pick(this.enemies);
-          if (!target || target.hp <= 0) continue;
-          this.emit({ type: 'sfx', name: 'lightning' });
-          this.emit({
-            type: 'lightning',
-            points: [
-              { x: target.x + this.rng.range(-28, 28), y: target.y - 260 },
-              { x: target.x + this.rng.range(-16, 16), y: target.y - 120 },
-              { x: target.x, y: target.y },
-            ],
-            color: 0x7df5ff,
-            thick: true,
-            life: 0.26,
-          });
-          this.emit({ type: 'burst', x: target.x, y: target.y, color: 0x5ceeff, count: 10, speed: 150 });
-          this.damageEnemy(target, dmg, lCtx);
-        }
-      },
-      triggerExplosion: (x, y, radius, dmg, color, stun, ctx) => {
-        const expCtx = childEffectContext(ctx, 'explosion', ['explosion'], 0);
-        this.emit({ type: 'sfx', name: 'explosion' });
-        this.emit({ type: 'shake', mag: ctx.chainDepth === 0 ? 7 : 4 });
-        this.emit({ type: 'ring', x, y, radius, color, life: 0.28 });
-        this.emit({ type: 'burst', x, y, color, count: 14, speed: 210 });
-        const targets = this.enemySpatial.queryRadius(x, y, radius, this.queryScratch).slice();
-        for (let i = 0; i < targets.length; i++) {
-          const e = targets[i];
-          if (e.hp <= 0) continue;
-          this.damageEnemy(e, dmg, expCtx, { knockback: 210, fromX: x, fromY: y, stun: stun ? 0.7 : 0 });
-        }
-      },
-      spawnVortex: (x, y, radius, duration, tickDmg, ctx) => {
-        this.zones.push({
-          kind: 'vortex',
-          x,
-          y,
-          radius,
-          life: duration,
-          maxLife: duration,
-          tick: 0,
-          damage: tickDmg,
-          ctx: childEffectContext(ctx, 'vortex', ['vortex'], 0),
-        });
-      },
-      pulseDrainAura: (radius, dmg, healRatio, ctx) => {
-        const p = this.player;
-        const auraCtx = childEffectContext(ctx, 'drain_aura', ['aura'], 0);
-        const targets = this.enemySpatial.queryRadius(p.x, p.y, radius, this.queryScratch).slice();
-        let total = 0;
-        for (let i = 0; i < targets.length; i++) {
-          total += this.damageEnemy(targets[i], dmg, auraCtx, { noLifesteal: true });
-        }
-        if (total > 0) this.healPlayer(total * healRatio, false);
-      },
-      executeLowHpEnemy: (enemyId, thresholdPct) => {
-        const e = this.findEnemyById(enemyId);
-        if (e && !e.isBoss && e.hp / e.maxHp <= thresholdPct) {
-          e.hp = 0;
-          this.emit({ type: 'text', x: e.x, y: e.y - e.radius - 18, text: '斩杀!', color: '#48f5ff', size: 17 });
-          this.onEnemyKilled(e, createEffectContext('execute', ['lightning'], 0, 2));
-        }
-      },
-      setDrainAuraVisual: (radius) => {
-        this.player.drainAuraRadius = Math.max(this.player.drainAuraRadius, radius);
-      },
-    };
+  getRoomEnemyCount(roomId: number): number {
+    let n = 0;
+    for (const e of this.enemies) if (e.hp > 0 && e.roomId === roomId) n++;
+    return n;
   }
 
-  private buildAIHost(): AIHost {
-    const sim = this;
-    return {
-      get simTime() {
-        return sim.simTime;
-      },
-      get rng() {
-        return sim.rng;
-      },
-      get playerX() {
-        return sim.player.x;
-      },
-      get playerY() {
-        return sim.player.y;
-      },
-      get playerRadius() {
-        return sim.player.radius;
-      },
-      getRoomById: (id) => sim.floor.rooms[id],
-      getRoomEnemyCount: (roomId) => sim.enemies.filter((e) => e.roomId === roomId && e.hp > 0).length,
-      spawnEnemyProj: (x, y, angle, speed, damage, radius, color) => {
-        const pr = sim.enemyProjectiles.acquire();
-        if (!pr) return;
-        pr.x = x;
-        pr.y = y;
-        pr.vx = Math.cos(angle) * speed;
-        pr.vy = Math.sin(angle) * speed;
-        pr.damage = damage;
-        pr.radius = radius;
-        pr.color = color;
-        pr.life = 3.2;
-      },
-      spawnEnemyBombZone: (x, y, radius, delaySec, damage) => {
-        sim.zones.push({ kind: 'enemy_bomb', x, y, radius, life: delaySec, maxLife: delaySec, tick: 0, damage });
-      },
-      spawnEnemyBeam: (x1, y1, x2, y2, width, color, damage) => {
-        // Clip beam cleanly at room walls
-        const ang = angleBetween(x1, y1, x2, y2);
-        const maxD = dist(x1, y1, x2, y2);
-        let ex = x1;
-        let ey = y1;
-        for (let d = 16; d <= maxD; d += 16) {
-          const tx = x1 + Math.cos(ang) * d;
-          const ty = y1 + Math.sin(ang) * d;
-          if (sim.floor.grid.isSolidWorld(tx, ty)) break;
-          ex = tx;
-          ey = ty;
-        }
-        sim.emit({ type: 'beam', x1, y1, x2: ex, y2: ey, width, color, life: 0.06 });
-        if (pointToSegDist(sim.player.x, sim.player.y, x1, y1, ex, ey) <= sim.player.radius + width * 0.55) {
-          sim.damagePlayer(damage);
-        }
-      },
-      spawnMinionInRoom: (roomId, defId) => {
-        const r = sim.floor.rooms[roomId];
-        if (r) sim.spawnPortalInRoom(r, defId, false);
-      },
-      killBomber: (e) => {
-        sim.onEnemyKilled(e, createEffectContext('bomber_suicide', ['explosion'], 0, 4));
-      },
-      playSfx: (name) => sim.emit({ type: 'sfx', name }),
-    };
+  spawnEnemyProj(x: number, y: number, angle: number, speed: number, damage: number, radius: number, color: number): void {
+    const ep = this.enemyProjs.acquire();
+    ep.x = x;
+    ep.y = y;
+    ep.vx = Math.cos(angle) * speed;
+    ep.vy = Math.sin(angle) * speed;
+    ep.damage = damage;
+    ep.radius = radius;
+    ep.color = color;
+    ep.life = 3.2;
+  }
+
+  spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number): void {
+    this.zones.push({ kind: 'enemy_bomb', x, y, radius, life: delaySec, maxLife: delaySec, damage });
+  }
+
+  spawnEnemyBeam(x1: number, y1: number, x2: number, y2: number, width: number, color: number, damage: number): void {
+    const grid = this.floor?.grid;
+    let ex = x2;
+    let ey = y2;
+    if (grid) {
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const maxLen = Math.hypot(x2 - x1, y2 - y1);
+      for (let d = 24; d <= maxLen; d += 18) {
+        const nx = x1 + Math.cos(ang) * d;
+        const ny = y1 + Math.sin(ang) * d;
+        if (grid.isSolidAtWorld(nx, ny)) break;
+        ex = nx;
+        ey = ny;
+      }
+    }
+    this.emit({ type: 'beam', x1, y1, x2: ex, y2: ey, width, color, life: 0.06 });
+
+    const dx = ex - x1;
+    const dy = ey - y1;
+    const lenSq = Math.max(1, dx * dx + dy * dy);
+    const t = clamp(((this.player.x - x1) * dx + (this.player.y - y1) * dy) / lenSq, 0, 1);
+    const px = x1 + dx * t;
+    const py = y1 + dy * t;
+    if (dist(px, py, this.player.x, this.player.y) <= width * 0.5 + this.player.radius - 2) {
+      this.damagePlayer(damage);
+    }
+  }
+
+  spawnMinionInRoom(roomId: number, defId: string): void {
+    const room = this.floor?.rooms[roomId];
+    if (!room) return;
+    const sx = this.rng.range(room.x0 + 70, room.x1 - 70);
+    const sy = this.rng.range(room.y0 + 70, room.y1 - 70);
+    this.spawnPortals.push({
+      roomId,
+      defId,
+      x: sx,
+      y: sy,
+      elite: false,
+      timer: 0.6,
+      maxTimer: 0.6,
+      isBoss: false,
+      color: 0x38bdf8,
+    });
+  }
+
+  killBomber(e: EnemyEntity): void {
+    e.hp = 0;
+    this.emit({ type: 'ring', x: e.x, y: e.y, radius: 74, color: 0x34d399, life: 0.25 });
+    this.emit({ type: 'sfx', name: 'explosion' });
+    if (dist(e.x, e.y, this.player.x, this.player.y) < 82) {
+      this.damagePlayer(e.damage * 1.25);
+    }
+  }
+
+  playSfx(name: string): void {
+    this.emit({ type: 'sfx', name });
   }
 }

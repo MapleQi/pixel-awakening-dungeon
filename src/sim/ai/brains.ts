@@ -1,4 +1,4 @@
-import { EnemyBrainId } from '../../content/enemies';
+import { EnemyBrainType } from '../../content/enemies';
 import { SeededRNG } from '../core/rng';
 import { StatusContainer } from '../stats/statusSystem';
 import { DungeonRoom } from '../world/dungeonGen';
@@ -23,7 +23,8 @@ export interface EnemyEntity {
   speed: number;
   damage: number;
   xp: number;
-  brain: EnemyBrainId;
+  credits: number;
+  brain: EnemyBrainType;
   fireRate: number;
   projSpeed: number;
   aiTimer: number;
@@ -86,10 +87,10 @@ export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
     }
 
     case 'archer': {
-      if (distToP > 300) {
+      if (distToP > 290) {
         e.x += Math.cos(angToP) * e.speed * dt;
         e.y += Math.sin(angToP) * e.speed * dt;
-      } else if (distToP < 180) {
+      } else if (distToP < 175) {
         e.x -= Math.cos(angToP) * e.speed * 0.7 * dt;
         e.y -= Math.sin(angToP) * e.speed * 0.7 * dt;
       }
@@ -100,21 +101,21 @@ export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
       }
       if (e.aiTimer <= 0) {
         e.aiState = 'idle';
-        e.aiTimer = e.fireRate + host.rng.range(0, 0.5);
-        host.spawnEnemyProj(e.x, e.y, e.aimAngle, e.projSpeed, e.damage, 7, 0xff6b4a);
+        e.aiTimer = e.fireRate + host.rng.range(0, 0.45);
+        host.spawnEnemyProj(e.x, e.y, e.aimAngle, e.projSpeed, e.damage, 7.5, e.color);
       }
       break;
     }
 
     case 'mage': {
-      const moveDir = distToP > 310 ? angToP : angToP + Math.PI / 2;
+      const moveDir = distToP > 300 ? angToP : angToP + Math.PI / 2;
       e.x += Math.cos(moveDir) * e.speed * dt;
       e.y += Math.sin(moveDir) * e.speed * dt;
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = e.fireRate + host.rng.range(0, 0.5);
+        e.aiTimer = e.fireRate + host.rng.range(0, 0.45);
         for (let k = -1; k <= 1; k++) {
-          host.spawnEnemyProj(e.x, e.y, angToP + k * 0.24, e.projSpeed, e.damage, 7.5, 0xd966ff);
+          host.spawnEnemyProj(e.x, e.y, angToP + k * 0.24, e.projSpeed, e.damage, 7.5, e.color);
         }
       }
       break;
@@ -123,8 +124,8 @@ export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
     case 'charger': {
       if (e.aiState === 'charging') {
         e.aiSubTimer -= dt;
-        e.x += Math.cos(e.aimAngle) * 490 * dt;
-        e.y += Math.sin(e.aimAngle) * 490 * dt;
+        e.x += Math.cos(e.aimAngle) * 470 * dt;
+        e.y += Math.sin(e.aimAngle) * 470 * dt;
         if (e.aiSubTimer <= 0) {
           e.aiState = 'idle';
           e.aiTimer = 2.0;
@@ -133,41 +134,96 @@ export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
         e.aiSubTimer -= dt;
         if (e.aiSubTimer <= 0) {
           e.aiState = 'charging';
-          e.aiSubTimer = 0.52;
+          e.aiSubTimer = 0.5;
         }
       } else {
         e.x += Math.cos(angToP) * e.speed * dt;
         e.y += Math.sin(angToP) * e.speed * dt;
         e.aiTimer -= dt;
-        if (e.aiTimer <= 0 && distToP < 420) {
+        if (e.aiTimer <= 0 && distToP < 400) {
           e.aiState = 'telegraph';
           e.aimAngle = angToP;
-          e.aiSubTimer = 0.6;
+          e.aiSubTimer = 0.62;
         }
       }
       break;
     }
 
-    case 'boss_cannon':
-      stepBossCannon(e, dt, angToP, host);
+    case 'boss_grimoire':
+      stepBossGrimoire(e, dt, angToP, host);
       break;
-
-    case 'boss_necro':
-      stepBossNecro(e, dt, angToP, host);
+    case 'boss_reactor':
+      stepBossReactor(e, dt, angToP, host);
       break;
-
-    case 'boss_dragon':
-      stepBossDragon(e, dt, angToP, host);
+    case 'boss_coach':
+      stepBossCoach(e, dt, angToP, host);
+      break;
+    case 'boss_clock':
+      stepBossClock(e, dt, angToP, host);
       break;
   }
 }
 
-function stepBossCannon(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
+function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
+  const enraged = e.phase >= 2;
+  if (e.aiState === 'laser_windup') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      e.aiState = 'laser_sweep';
+      e.aiSubTimer = enraged ? 1.85 : 1.5;
+      host.playSfx('ult');
+    }
+    return;
+  }
+  if (e.aiState === 'laser_sweep') {
+    e.aiSubTimer -= dt;
+    e.aimAngle += (enraged ? 0.95 : 0.78) * dt;
+    const ex = e.x + Math.cos(e.aimAngle) * 860;
+    const ey = e.y + Math.sin(e.aimAngle) * 860;
+    host.spawnEnemyBeam(e.x, e.y, ex, ey, 22, 0x38bdf8, e.damage * 1.1);
+    if (e.aiSubTimer <= 0) {
+      e.aiState = 'idle';
+      e.aiTimer = 1.65;
+    }
+    return;
+  }
+
+  e.x += Math.cos(angToP) * e.speed * 0.75 * dt;
+  e.y += Math.sin(angToP) * e.speed * 0.75 * dt;
+  e.aiTimer -= dt;
+  if (e.aiTimer <= 0) {
+    const atk = host.rng.int(0, 2);
+    if (atk === 0) {
+      const cnt = enraged ? 7 : 5;
+      for (let i = 0; i < cnt; i++) {
+        const off = (i - (cnt - 1) / 2) * 0.2;
+        host.spawnEnemyProj(e.x, e.y, angToP + off, 330, e.damage, 8.5, 0x38bdf8);
+      }
+      e.aiTimer = enraged ? 1.35 : 1.75;
+    } else if (atk === 1) {
+      e.aiState = 'laser_windup';
+      e.aimAngle = angToP - 0.7;
+      e.aiSubTimer = 0.78;
+    } else {
+      if (host.getRoomEnemyCount(e.roomId) < 7) {
+        host.spawnMinionInRoom(e.roomId, 'origami');
+        host.spawnMinionInRoom(e.roomId, 'origami');
+      }
+      for (let i = 0; i < 10; i++) {
+        host.spawnEnemyProj(e.x, e.y, (i / 10) * Math.PI * 2 + host.simTime, 270, e.damage, 8, 0xfde047);
+      }
+      e.aiTimer = 1.9;
+    }
+  }
+}
+
+function stepBossReactor(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
+  const enraged = e.phase >= 2;
   const room = host.getRoomById(e.roomId);
   if (e.aiState === 'charging') {
     e.aiSubTimer -= dt;
-    e.x += Math.cos(e.aimAngle) * 440 * dt;
-    e.y += Math.sin(e.aimAngle) * 440 * dt;
+    e.x += Math.cos(e.aimAngle) * 430 * dt;
+    e.y += Math.sin(e.aimAngle) * 430 * dt;
     if (e.aiSubTimer <= 0) {
       e.aiState = 'idle';
       e.aiTimer = 1.5;
@@ -178,7 +234,7 @@ function stepBossCannon(e: EnemyEntity, dt: number, angToP: number, host: AIHost
     e.aiSubTimer -= dt;
     if (e.aiSubTimer <= 0) {
       e.aiState = 'charging';
-      e.aiSubTimer = 0.6;
+      e.aiSubTimer = 0.58;
       host.playSfx('explosion');
     }
     return;
@@ -190,18 +246,20 @@ function stepBossCannon(e: EnemyEntity, dt: number, angToP: number, host: AIHost
   if (e.aiTimer <= 0) {
     const atk = host.rng.int(0, 2);
     if (atk === 0) {
-      for (let i = -3; i <= 3; i++) {
-        host.spawnEnemyProj(e.x, e.y, angToP + i * 0.19, 345, e.damage, 9, 0xff9d2e);
+      const count = enraged ? 16 : 12;
+      for (let i = 0; i < count; i++) {
+        host.spawnEnemyProj(e.x, e.y, (i / count) * Math.PI * 2 + host.simTime, 300, e.damage, 9, 0x34d399);
       }
       host.playSfx('explosion');
-      e.aiTimer = 1.65;
+      e.aiTimer = enraged ? 1.35 : 1.7;
     } else if (atk === 1 && room) {
-      for (let i = 0; i < 3; i++) {
-        const mx = clamp(host.playerX + host.rng.range(-180, 180), room.x0 + 60, room.x1 - 60);
-        const my = clamp(host.playerY + host.rng.range(-160, 160), room.y0 + 60, room.y1 - 60);
-        host.spawnEnemyBombZone(mx, my, 76, 1.0 + i * 0.14, e.damage * 1.2);
+      const bombs = enraged ? 5 : 3;
+      for (let i = 0; i < bombs; i++) {
+        const mx = i === 0 ? host.playerX : clamp(host.playerX + host.rng.range(-190, 190), room.x0 + 60, room.x1 - 60);
+        const my = i === 0 ? host.playerY : clamp(host.playerY + host.rng.range(-160, 160), room.y0 + 60, room.y1 - 60);
+        host.spawnEnemyBombZone(mx, my, 78, 1.0 + i * 0.14, e.damage * 1.25);
       }
-      e.aiTimer = 1.95;
+      e.aiTimer = 1.85;
     } else {
       e.aiState = 'telegraph';
       e.aimAngle = angToP;
@@ -210,78 +268,28 @@ function stepBossCannon(e: EnemyEntity, dt: number, angToP: number, host: AIHost
   }
 }
 
-function stepBossNecro(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
-  if (e.aiState === 'laser_windup') {
-    e.aiSubTimer -= dt;
-    if (e.aiSubTimer <= 0) {
-      e.aiState = 'laser_sweep';
-      e.aiSubTimer = 1.9;
-      host.playSfx('ult');
-    }
-    return;
-  }
-  if (e.aiState === 'laser_sweep') {
-    e.aiSubTimer -= dt;
-    e.aimAngle += 0.92 * dt;
-    const ex = e.x + Math.cos(e.aimAngle) * 900;
-    const ey = e.y + Math.sin(e.aimAngle) * 900;
-    host.spawnEnemyBeam(e.x, e.y, ex, ey, 24, 0xb84dff, e.damage);
-    if (e.aiSubTimer <= 0) {
-      e.aiState = 'idle';
-      e.aiTimer = 1.6;
-    }
-    return;
-  }
-
-  e.x += Math.cos(angToP) * e.speed * 0.7 * dt;
-  e.y += Math.sin(angToP) * e.speed * 0.7 * dt;
-  e.aiTimer -= dt;
-  if (e.aiTimer <= 0) {
-    const atk = host.rng.int(0, 2);
-    if (atk === 0) {
-      for (let i = 0; i < 14; i++) {
-        host.spawnEnemyProj(e.x, e.y, (i / 14) * Math.PI * 2 + host.simTime, 285, e.damage, 8.5, 0xc77dff);
-      }
-      e.aiTimer = 1.65;
-    } else if (atk === 1) {
-      e.aiState = 'laser_windup';
-      e.aimAngle = angToP - 0.75;
-      e.aiSubTimer = 0.75;
-    } else {
-      if (host.getRoomEnemyCount(e.roomId) < 9) {
-        for (let i = 0; i < 3; i++) host.spawnMinionInRoom(e.roomId, 'skeleton');
-      }
-      for (let i = -2; i <= 2; i++) {
-        host.spawnEnemyProj(e.x, e.y, angToP + i * 0.2, 340, e.damage, 8.5, 0x48f5ff);
-      }
-      e.aiTimer = 1.95;
-    }
-  }
-}
-
-function stepBossDragon(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
+function stepBossCoach(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
   const enraged = e.phase >= 2;
   const room = host.getRoomById(e.roomId);
-
-  if (e.aiState === 'breath_windup') {
+  if (e.aiState === 'charging') {
     e.aiSubTimer -= dt;
+    e.x += Math.cos(e.aimAngle) * (enraged ? 560 : 480) * dt;
+    e.y += Math.sin(e.aimAngle) * (enraged ? 560 : 480) * dt;
     if (e.aiSubTimer <= 0) {
-      e.aiState = 'breath_sweep';
-      e.aiSubTimer = enraged ? 2.0 : 1.6;
-      host.playSfx('ult');
+      e.aiState = 'idle';
+      for (let i = 0; i < 8; i++) {
+        host.spawnEnemyProj(e.x, e.y, (i / 8) * Math.PI * 2, 330, e.damage, 9, 0xf97316);
+      }
+      e.aiTimer = enraged ? 1.15 : 1.5;
     }
     return;
   }
-  if (e.aiState === 'breath_sweep') {
+  if (e.aiState === 'telegraph') {
     e.aiSubTimer -= dt;
-    e.aimAngle += (enraged ? 1.05 : 0.82) * dt;
-    const angles = enraged ? [e.aimAngle, e.aimAngle + Math.PI * 0.55] : [e.aimAngle];
-    for (const a of angles) {
-      host.spawnEnemyBeam(e.x, e.y, e.x + Math.cos(a) * 980, e.y + Math.sin(a) * 980, 28, 0xff4229, e.damage * 1.15);
-    }
     if (e.aiSubTimer <= 0) {
-      e.aiState = 'idle';
-      e.aiTimer = enraged ? 1.3 : 1.65;
+      e.aiState = 'charging';
+      e.aiSubTimer = 0.52;
+      host.playSfx('explosion');
     }
     return;
   }
@@ -292,25 +300,80 @@ function stepBossDragon(e: EnemyEntity, dt: number, angToP: number, host: AIHost
   if (e.aiTimer <= 0) {
     const atk = host.rng.int(0, 2);
     if (atk === 0) {
-      const count = enraged ? 9 : 7;
-      for (let i = 0; i < count; i++) {
-        const off = (i - (count - 1) / 2) * 0.17;
-        host.spawnEnemyProj(e.x, e.y, angToP + off, enraged ? 390 : 345, e.damage, 10, 0xff5722);
+      e.aiState = 'telegraph';
+      e.aimAngle = angToP;
+      e.aiSubTimer = 0.56;
+    } else if (atk === 1) {
+      const cnt = enraged ? 9 : 7;
+      for (let i = 0; i < cnt; i++) {
+        const off = (i - (cnt - 1) / 2) * 0.16;
+        host.spawnEnemyProj(e.x, e.y, angToP + off, 385, e.damage, 9.5, 0xfacc15);
       }
       host.playSfx('explosion');
-      e.aiTimer = enraged ? 1.3 : 1.7;
+      e.aiTimer = enraged ? 1.25 : 1.65;
+    } else if (room) {
+      for (let i = 0; i < (enraged ? 5 : 3); i++) {
+        const mx = clamp(host.playerX + host.rng.range(-170, 170), room.x0 + 60, room.x1 - 60);
+        const my = clamp(host.playerY + host.rng.range(-150, 150), room.y0 + 60, room.y1 - 60);
+        host.spawnEnemyBombZone(mx, my, 82, 0.95 + i * 0.12, e.damage * 1.2);
+      }
+      e.aiTimer = 1.75;
+    }
+  }
+}
+
+function stepBossClock(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
+  const enraged = e.phase >= 2;
+  const room = host.getRoomById(e.roomId);
+
+  if (e.aiState === 'clock_windup') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      e.aiState = 'clock_sweep';
+      e.aiSubTimer = enraged ? 2.1 : 1.7;
+      host.playSfx('ult');
+    }
+    return;
+  }
+  if (e.aiState === 'clock_sweep') {
+    e.aiSubTimer -= dt;
+    e.aimAngle += (enraged ? 1.05 : 0.82) * dt;
+    const hands = enraged
+      ? [e.aimAngle, e.aimAngle + (Math.PI * 2) / 3, e.aimAngle + (Math.PI * 4) / 3]
+      : [e.aimAngle, e.aimAngle + Math.PI];
+    for (const a of hands) {
+      host.spawnEnemyBeam(e.x, e.y, e.x + Math.cos(a) * 960, e.y + Math.sin(a) * 960, 25, 0xfde047, e.damage * 1.15);
+    }
+    if (e.aiSubTimer <= 0) {
+      e.aiState = 'idle';
+      e.aiTimer = enraged ? 1.25 : 1.6;
+    }
+    return;
+  }
+
+  e.x += Math.cos(angToP) * e.speed * dt;
+  e.y += Math.sin(angToP) * e.speed * dt;
+  e.aiTimer -= dt;
+  if (e.aiTimer <= 0) {
+    const atk = host.rng.int(0, 2);
+    if (atk === 0) {
+      const rays = enraged ? 18 : 14;
+      for (let i = 0; i < rays; i++) {
+        host.spawnEnemyProj(e.x, e.y, (i / rays) * Math.PI * 2 + host.simTime * 1.4, 340, e.damage, 9, 0xfde047);
+      }
+      e.aiTimer = enraged ? 1.3 : 1.65;
     } else if (atk === 1 && room) {
-      const meteors = enraged ? 6 : 4;
-      for (let i = 0; i < meteors; i++) {
+      const cnt = enraged ? 6 : 4;
+      for (let i = 0; i < cnt; i++) {
         const mx = i === 0 ? host.playerX : host.rng.range(room.x0 + 70, room.x1 - 70);
         const my = i === 0 ? host.playerY : host.rng.range(room.y0 + 70, room.y1 - 70);
-        host.spawnEnemyBombZone(mx, my, 82, 1.05 + i * 0.12, e.damage * 1.2);
+        host.spawnEnemyBombZone(mx, my, 84, 1.05 + i * 0.12, e.damage * 1.25);
       }
-      e.aiTimer = enraged ? 1.65 : 2.0;
+      e.aiTimer = 1.75;
     } else {
-      e.aiState = 'breath_windup';
-      e.aimAngle = angToP - 0.82;
-      e.aiSubTimer = 0.72;
+      e.aiState = 'clock_windup';
+      e.aimAngle = angToP - 0.7;
+      e.aiSubTimer = 0.75;
     }
   }
 }

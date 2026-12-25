@@ -1,0 +1,10 @@
+{
+  "name": "星辉异象录",
+  "short_name": "星辉异象录",
+  "description": "原创双幕像素刷宝养成 ARPG：从星辉魔导学院到第99号异象大厦",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d0f18",
+  "theme_color": "#0d0f18"
+}

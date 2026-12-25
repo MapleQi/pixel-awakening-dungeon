@@ -1,79 +1,102 @@
-import './ui/styles.css';
+import React from 'react';
+import { createRoot } from 'react-dom/client';
 import { AudioEngine } from './audio/audioEngine';
 import { InputManager } from './platform/inputManager';
 import { SaveManager } from './platform/saveManager';
-import { AssetRegistry } from './render/assetRegistry';
 import { PixiRenderer } from './render/pixiRenderer';
 import { GameSimulation } from './sim/simulation';
-import { UIController } from './ui/uiController';
-
-const FIXED_DT = 1 / 60;
+import { App } from './ui/App';
+import { GameBridge } from './ui/gameBridge';
+import './ui/styles.css';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-  const sim = new GameSimulation();
-  const assets = new AssetRegistry();
-  await assets.loadAll();
-  const audio = new AudioEngine();
-  const save = new SaveManager();
-  const renderer = new PixiRenderer(canvas, assets);
-  await renderer.init();
+  const uiRootEl = document.getElementById('ui-root') as HTMLElement;
 
-  let ui!: UIController;
+  const save = new SaveManager();
+  const audio = new AudioEngine();
+  const sim = new GameSimulation(save.profile);
+  const renderer = new PixiRenderer();
+  await renderer.init(canvas);
+
+  let bridge!: GameBridge;
   const input = new InputManager(canvas, {
-    onToggleAutoFire: () => ui.toggleAutoFire(),
-    onTogglePause: () => ui.togglePause(),
-    onDraftPick: (idx) => ui.pickDraftCard(idx),
-    onDraftReroll: () => ui.rerollDraft(),
-    onToggleDebug: () => ui.toggleDebug(),
+    onToggleAutoFire: () => {
+      input.autoFire = !input.autoFire;
+      bridge.notify();
+    },
+    onToggleCharacterModal: () => {
+      if (sim.sceneMode === 'title') return;
+      if (bridge.modal === 'character') bridge.closeModal();
+      else bridge.openModal('character');
+    },
+    onEscapePressed: () => {
+      if (bridge.modal !== 'none') bridge.closeModal();
+      else if (sim.sceneMode === 'town') bridge.openModal('save_settings');
+    },
     onUserGesture: () => audio.init(),
-    getState: () => sim.state,
+    onInputModeChange: (isTouch) => bridge.setTouchMode(isTouch),
+    isModalOpen: () => bridge.modal !== 'none' || bridge.settlement !== null || bridge.isPortraitBlocked,
   });
 
-  ui = new UIController(sim, assets, audio, input, save);
+  bridge = new GameBridge(sim, renderer, audio, input, save);
 
-  // Expose cleanly for optional DevTools inspection
-  (window as unknown as { __GAME__?: unknown }).__GAME__ = { sim, renderer, audio, save, ui };
+  // Portrait Orientation Guard (automatically pauses dungeon combat if mobile is held upright!)
+  const checkOrientation = () => {
+    const isNarrowPortrait = window.innerWidth < window.innerHeight && window.innerWidth < 900;
+    bridge.setPortraitBlocked(isNarrowPortrait);
+  };
+  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('orientationchange', checkOrientation);
+  checkOrientation();
 
-  let lastTime = performance.now();
+  // Mount React 19 UI layer cleanly over the PixiJS WebGL canvas
+  createRoot(uiRootEl).render(React.createElement(App, { bridge }));
+
+  // Fixed-timestep 60Hz Simulation + 60/120fps PixiJS Render Loop
+  const FIXED_DT = 1 / 60;
   let accumulator = 0;
-  let fpsSmooth = 60;
+  let lastTime = performance.now();
+  let hitstopTimer = 0;
 
-  function frame(now: number): void {
-    const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  const frame = (now: number) => {
+    const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
-    fpsSmooth += (1 / rawDt - fpsSmooth) * 0.1;
 
-    if (renderer.hitstopSec > 0) {
-      renderer.hitstopSec = Math.max(0, renderer.hitstopSec - rawDt);
-    } else {
-      accumulator += rawDt;
-      let steps = 0;
-      while (accumulator >= FIXED_DT && steps < 4) {
+    const paused =
+      bridge.isPortraitBlocked ||
+      bridge.settlement !== null ||
+      (sim.sceneMode === 'dungeon' && bridge.modal !== 'none');
+
+    if (!paused) {
+      if (hitstopTimer > 0) {
+        hitstopTimer -= rawDt;
+      } else {
+        accumulator += rawDt;
         const aimWorld = renderer.screenToWorld(input.mouseScreenX, input.mouseScreenY);
-        const sampled = input.sample(FIXED_DT, aimWorld.x, aimWorld.y);
-        sim.step(FIXED_DT, sampled);
-        accumulator -= FIXED_DT;
-        steps++;
+        while (accumulator >= FIXED_DT) {
+          const sampled = input.sample(FIXED_DT, aimWorld.x, aimWorld.y);
+          sim.step(FIXED_DT, sampled);
+          accumulator -= FIXED_DT;
+        }
       }
     }
 
-    // Drain headless presentation events into Audio, UI notices, and PixiJS VFX!
+    // Consume presentation events from simulation -> Audio, Renderer, UI Notices
     const events = sim.drainEvents();
     if (events.length > 0) {
       for (const ev of events) {
         if (ev.type === 'sfx') audio.play(ev.name);
         else if (ev.type === 'bgm') audio.setBgmMode(ev.mode);
-        else if (ev.type === 'notice') ui.showNotice(ev.text, ev.kind);
+        else if (ev.type === 'hitstop') hitstopTimer = Math.max(hitstopTimer, ev.sec);
+        else if (ev.type === 'notice') bridge.showNotice(ev.text, ev.kind);
       }
       renderer.consumeEvents(events);
     }
 
-    renderer.render(sim, rawDt, input.mouseScreenX, input.mouseScreenY, input.autoFire);
-    ui.sync(fpsSmooth);
-
+    renderer.render(sim, rawDt);
     requestAnimationFrame(frame);
-  }
+  };
 
   requestAnimationFrame(frame);
 }

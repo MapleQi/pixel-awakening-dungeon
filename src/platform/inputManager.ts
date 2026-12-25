@@ -2,66 +2,119 @@ import { InputState } from '../sim/core/types';
 
 export interface InputCallbacks {
   onToggleAutoFire: () => void;
-  onTogglePause: () => void;
-  onDraftPick: (idx: number) => void;
-  onDraftReroll: () => void;
-  onToggleDebug: () => void;
+  onToggleCharacterModal: () => void;
+  onEscapePressed: () => void;
   onUserGesture: () => void;
-  getState: () => string;
+  onInputModeChange: (isTouch: boolean) => void;
+  isModalOpen: () => boolean;
 }
 
 /**
- * Unified Input Abstraction (Keyboard + Mouse + Gamepad + Input Buffering).
+ * Dual-Mode Adaptive Input Manager:
+ * - Desktop: WASD + Mouse Aim/LMB + Space/RMB Dash + Q Potion + E Interact + F AutoFire + C/B Character Bag
+ * - Mobile Landscape: Seamless Virtual Left Stick + Right Attack (Smart Auto-Aim + Drag Aim) + Dash/Potion/Interact
  */
 export class InputManager {
   private readonly keys = new Set<string>();
   private dashBufferSec = 0;
   private interactBufferSec = 0;
-  mouseScreenX = window.innerWidth / 2;
-  mouseScreenY = window.innerHeight / 2;
+  private potionBufferSec = 0;
+
+  mouseScreenX = typeof window !== 'undefined' ? window.innerWidth / 2 : 640;
+  mouseScreenY = typeof window !== 'undefined' ? window.innerHeight / 2 : 360;
   mouseDown = false;
   autoFire = false;
+  isTouchMode = false;
+
+  // Virtual touch controls state (driven by React VirtualControls component)
+  private vMoveX = 0;
+  private vMoveY = 0;
+  private vFireHeld = false;
+  private vAimDirX = 0;
+  private vAimDirY = 0;
+  private vUseAimDir = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly cb: InputCallbacks) {
+    // Detect coarse pointer on initial boot so mobile immediately displays touch controls
+    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+      this.isTouchMode = true;
+    }
     this.bind();
+  }
+
+  private setTouchMode(flag: boolean): void {
+    if (this.isTouchMode !== flag) {
+      this.isTouchMode = flag;
+      this.cb.onInputModeChange(flag);
+    }
+  }
+
+  // Virtual touch hooks called by Mobile Landscape UI
+  setVirtualMove(x: number, y: number): void {
+    this.setTouchMode(true);
+    this.cb.onUserGesture();
+    this.vMoveX = x;
+    this.vMoveY = y;
+  }
+
+  setVirtualFire(held: boolean, aimDirX = 0, aimDirY = 0, manualDir = false): void {
+    this.setTouchMode(true);
+    this.cb.onUserGesture();
+    this.vFireHeld = held;
+    this.vAimDirX = aimDirX;
+    this.vAimDirY = aimDirY;
+    this.vUseAimDir = manualDir;
+  }
+
+  triggerVirtualDash(): void {
+    this.setTouchMode(true);
+    this.cb.onUserGesture();
+    this.dashBufferSec = 0.16;
+  }
+
+  triggerVirtualPotion(): void {
+    this.setTouchMode(true);
+    this.cb.onUserGesture();
+    this.potionBufferSec = 0.16;
+  }
+
+  triggerVirtualInteract(): void {
+    this.setTouchMode(true);
+    this.cb.onUserGesture();
+    this.interactBufferSec = 0.18;
   }
 
   private bind(): void {
     window.addEventListener('keydown', (e) => {
-      this.keys.add(e.code);
+      // Ignore keyboard shortcuts while typing inside an input/textarea (e.g. Save Import box)
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      this.setTouchMode(false);
       this.cb.onUserGesture();
 
-      if (e.code === 'F3') {
+      if (e.code === 'Escape') {
         e.preventDefault();
-        this.cb.onToggleDebug();
+        this.cb.onEscapePressed();
+        return;
+      }
+      if (e.code === 'KeyC' || e.code === 'KeyB' || e.code === 'Tab') {
+        e.preventDefault();
+        this.cb.onToggleCharacterModal();
         return;
       }
 
-      const st = this.cb.getState();
-      if (st === 'draft') {
-        if (e.code === 'Digit1' || e.key === '1') this.cb.onDraftPick(0);
-        else if (e.code === 'Digit2' || e.key === '2') this.cb.onDraftPick(1);
-        else if (e.code === 'Digit3' || e.key === '3') this.cb.onDraftPick(2);
-        else if (e.code === 'KeyR' || e.key.toLowerCase() === 'r') this.cb.onDraftReroll();
-        return;
-      }
-
-      if (e.code === 'Escape' || e.code === 'Tab') {
-        if (st === 'playing' || st === 'paused') {
-          e.preventDefault();
-          this.cb.onTogglePause();
-        }
-        return;
-      }
-
-      if (st !== 'playing') return;
+      if (this.cb.isModalOpen()) return;
+      this.keys.add(e.code);
 
       if (e.code === 'Space' || e.code === 'ShiftLeft') {
         e.preventDefault();
-        this.dashBufferSec = 0.14;
-      } else if (e.code === 'KeyE' || e.key.toLowerCase() === 'e') {
-        this.interactBufferSec = 0.16;
-      } else if (e.code === 'KeyF' || e.key.toLowerCase() === 'f') {
+        this.dashBufferSec = 0.15;
+      } else if (e.code === 'KeyE') {
+        this.interactBufferSec = 0.18;
+      } else if (e.code === 'KeyQ') {
+        this.potionBufferSec = 0.18;
+      } else if (e.code === 'KeyF') {
         this.cb.onToggleAutoFire();
       }
     });
@@ -73,62 +126,86 @@ export class InputManager {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.mouseDown = false;
+      this.vMoveX = 0;
+      this.vMoveY = 0;
+      this.vFireHeld = false;
     });
 
-    this.canvas.addEventListener('mousemove', (e) => {
-      this.mouseScreenX = e.clientX;
-      this.mouseScreenY = e.clientY;
-    });
-
-    this.canvas.addEventListener('mousedown', (e) => {
+    this.canvas.addEventListener('pointerdown', (e) => {
       this.cb.onUserGesture();
+      if (e.pointerType === 'touch') {
+        this.setTouchMode(true);
+        return;
+      }
+      this.setTouchMode(false);
+      if (this.cb.isModalOpen()) return;
       this.mouseScreenX = e.clientX;
       this.mouseScreenY = e.clientY;
       if (e.button === 0) this.mouseDown = true;
-      else if (e.button === 2 && this.cb.getState() === 'playing') this.dashBufferSec = 0.14;
+      else if (e.button === 2) this.dashBufferSec = 0.15;
     });
 
-    window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.mouseDown = false;
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      this.mouseScreenX = e.clientX;
+      this.mouseScreenY = e.clientY;
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse' && e.button === 0) this.mouseDown = false;
     });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   sample(dt: number, aimWorldX: number, aimWorldY: number): InputState {
-    let moveX = 0;
-    let moveY = 0;
+    if (this.cb.isModalOpen()) {
+      this.mouseDown = false;
+      return {
+        moveX: 0,
+        moveY: 0,
+        aimWorldX,
+        aimWorldY,
+        aimDirX: 0,
+        aimDirY: 0,
+        useAimDir: false,
+        smartAutoAim: this.isTouchMode,
+        fireHeld: false,
+        autoFire: false,
+        dashPressed: false,
+        interactPressed: false,
+        potionPressed: false,
+      };
+    }
+
+    let moveX = this.vMoveX;
+    let moveY = this.vMoveY;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveY -= 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveY += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
 
-    // Optional Gamepad left stick + right trigger/A-button support
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = pads[0];
-    let padFire = false;
-    if (pad) {
-      if (Math.abs(pad.axes[0]) > 0.2) moveX = pad.axes[0];
-      if (Math.abs(pad.axes[1]) > 0.2) moveY = pad.axes[1];
-      if (pad.buttons[0]?.pressed || pad.buttons[5]?.pressed) this.dashBufferSec = 0.12;
-      if (pad.buttons[2]?.pressed) this.interactBufferSec = 0.12;
-      if (pad.buttons[7]?.pressed) padFire = true;
-    }
-
     const dashPressed = this.dashBufferSec > 0;
     const interactPressed = this.interactBufferSec > 0;
+    const potionPressed = this.potionBufferSec > 0;
     this.dashBufferSec = Math.max(0, this.dashBufferSec - dt);
     this.interactBufferSec = Math.max(0, this.interactBufferSec - dt);
+    this.potionBufferSec = Math.max(0, this.potionBufferSec - dt);
 
     return {
       moveX,
       moveY,
       aimWorldX,
       aimWorldY,
-      fireHeld: this.mouseDown || padFire,
+      aimDirX: this.vAimDirX,
+      aimDirY: this.vAimDirY,
+      useAimDir: this.vUseAimDir,
+      smartAutoAim: this.isTouchMode,
+      fireHeld: this.mouseDown || this.vFireHeld,
       autoFire: this.autoFire,
       dashPressed,
       interactPressed,
+      potionPressed,
     };
   }
 }

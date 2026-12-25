@@ -53,6 +53,16 @@ export class TileGrid {
     return this.isSolidTile(tx, ty);
   }
 
+  isSolidAtWorld(wx: number, wy: number): boolean {
+    return this.isSolidWorld(wx, wy);
+  }
+
+  resolveCircleMove(x: number, y: number, dx: number, dy: number, radius: number): { x: number; y: number } {
+    const body = { x: x + dx, y: y + dy, radius };
+    this.resolveCircle(body);
+    return { x: body.x, y: body.y };
+  }
+
   /**
    * Smooth circle-vs-tilemap sliding resolution (zero tunneling, handles corners cleanly).
    */

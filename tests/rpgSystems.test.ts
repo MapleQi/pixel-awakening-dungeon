@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { createFreshRpgProfile, SaveManager } from '../src/platform/saveManager';
+import { SeededRNG } from '../src/sim/core/rng';
+import {
+  craftFromRecipe,
+  enhanceEquipment,
+  mergeThreeGems,
+  socketGemIntoItem,
+  unsocketGemFromItem,
+} from '../src/sim/rpg/blacksmith';
+import { computeCharacterBuild, previewEquipDelta } from '../src/sim/rpg/buildCalculator';
+import { createGemInstance, createItemInstance, createRuneInstance } from '../src/sim/rpg/itemFactory';
+import {
+  allocateAttribute,
+  claimMainQuestReward,
+  equipInventoryItem,
+  grantProfileXp,
+  respecAttributes,
+} from '../src/sim/rpg/progression';
+
+describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
+  it('computes consistent BuildCalculator CP, free attribute allocation, and free respec', () => {
+    const profile = createFreshRpgProfile(101);
+    const base = computeCharacterBuild(profile);
+    expect(base.combatPower).toBeGreaterThan(80);
+    expect(base.weaponArchetype).toBe('pen_blade');
+
+    const lvlRes = grantProfileXp(profile, 500);
+    expect(lvlRes.levelsGained).toBeGreaterThanOrEqual(2);
+    expect(profile.statPoints).toBe(lvlRes.levelsGained * 5);
+
+    allocateAttribute(profile, 'log', 5);
+    allocateAttribute(profile, 'vit', 5);
+    const upgraded = computeCharacterBuild(profile);
+    expect(upgraded.combatPower).toBeGreaterThan(base.combatPower);
+    expect(upgraded.stats.damage).toBeGreaterThan(base.stats.damage);
+    expect(upgraded.stats.maxHp).toBeGreaterThan(base.stats.maxHp);
+
+    expect(respecAttributes(profile)).toBe(true);
+    expect(profile.allocated.log).toBe(0);
+    expect(profile.statPoints).toBe(lvlRes.levelsGained * 5);
+  });
+
+  it('enforces steady pity enhancement (+1..+15 never breaks or downgrades) and crafts recipes cleanly', () => {
+    const rng = new SeededRNG(42);
+    const profile = createFreshRpgProfile(42);
+    profile.credits = 50000;
+    profile.materials.enhance_stone = 500;
+    profile.materials.mat_paper = 20;
+    profile.materials.core_ch1 = 3;
+
+    // Craft targeted rare pen blade
+    const craft = craftFromRecipe(profile, 'rcp_pen_t1_rare', rng);
+    expect(craft.ok).toBe(true);
+    expect(craft.createdItem?.rarity).toBe('rare');
+    expect(craft.createdItem?.socketCount).toBe(1);
+
+    const wpn = craft.createdItem!;
+    // +1 to +5 must be 100% guaranteed
+    for (let i = 1; i <= 5; i++) {
+      const r = enhanceEquipment(profile, wpn.uid, rng);
+      expect(r.ok).toBe(true);
+      expect(r.succeeded).toBe(true);
+      expect(wpn.enhanceLevel).toBe(i);
+    }
+
+    // Push all the way to +15 and assert level NEVER decreases and pity stays in [0, 100]
+    let guard = 0;
+    let prevLevel = wpn.enhanceLevel;
+    while (wpn.enhanceLevel < 15 && guard < 120) {
+      guard++;
+      const r = enhanceEquipment(profile, wpn.uid, rng);
+      expect(r.ok).toBe(true);
+      expect(wpn.enhanceLevel).toBeGreaterThanOrEqual(prevLevel);
+      expect(wpn.enhancePity).toBeGreaterThanOrEqual(0);
+      expect(wpn.enhancePity).toBeLessThanOrEqual(100);
+      prevLevel = wpn.enhanceLevel;
+    }
+    expect(wpn.enhanceLevel).toBe(15);
+  });
+
+  it('supports lossless gem/rune socketing, 3-to-1 gem merge, set bonuses, and quest graduation', () => {
+    const rng = new SeededRNG(77);
+    const profile = createFreshRpgProfile(77);
+    profile.level = 16;
+    profile.credits = 5000;
+
+    // Equip 4 pieces of Chronos set -> must activate 2pc and 4pc (mech_dash_echo)
+    const wpn = createItemInstance('wpn_cube_t4', 'legendary', rng);
+    const head = createItemInstance('head_t4', 'epic', rng);
+    const body = createItemInstance('body_t4', 'epic', rng);
+    const feet = createItemInstance('feet_t4', 'epic', rng);
+    profile.inventory.push(wpn, head, body, feet);
+
+    const preview = previewEquipDelta(profile, wpn);
+    expect(preview.cpDelta).toBeGreaterThan(200);
+
+    for (const it of [wpn, head, body, feet]) {
+      expect(equipInventoryItem(profile, it.uid).ok).toBe(true);
+    }
+
+    // Socket a mechanism rune and unsocket it losslessly
+    const rune = createRuneInstance('mech_chain_lightning');
+    profile.gems.push(rune);
+    expect(socketGemIntoItem(profile, wpn.uid, 0, rune.uid).ok).toBe(true);
+    let build = computeCharacterBuild(profile);
+    expect(build.activeMechanics).toContain('mech_overclock');
+    expect(build.activeMechanics).toContain('mech_dash_echo');
+    expect(build.activeMechanics).toContain('mech_chain_lightning');
+    expect(build.activeSets.some((s) => s.setId === 'set_chronos' && s.count === 4)).toBe(true);
+
+    expect(unsocketGemFromItem(profile, wpn.uid, 0).ok).toBe(true);
+    expect(profile.gems.some((g) => g.uid === rune.uid)).toBe(true);
+
+    // 3-to-1 gem synthesis
+    profile.gems.push(createGemInstance('red', 1), createGemInstance('red', 1), createGemInstance('red', 1));
+    const merged = mergeThreeGems(profile, 'red', 1);
+    expect(merged.ok).toBe(true);
+    expect(merged.createdGem?.tier).toBe(2);
+
+    // Quest progression through Ch.1 clear grants Orange Academy Cat
+    profile.clearedChapters.ch1 = ['normal'];
+    const claim = claimMainQuestReward(profile);
+    expect(claim.ok).toBe(true);
+    expect(profile.unlockedPets).toContain('pet_cat');
+  });
+
+  it('round-trips SaveManager SLAC3 save codes cleanly', () => {
+    const save = new SaveManager();
+    save.profile.credits = 9876;
+    save.profile.level = 12;
+    const code = save.exportCode();
+    expect(code.startsWith('SLAC3:')).toBe(true);
+
+    const save2 = new SaveManager();
+    const res = save2.importFromText(code);
+    expect(res.ok).toBe(true);
+    expect(save2.profile.credits).toBe(9876);
+    expect(save2.profile.level).toBe(12);
+  });
+});

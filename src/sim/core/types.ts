@@ -1,20 +1,31 @@
+export type SceneMode = 'title' | 'town' | 'dungeon';
+
 export type SimState =
   | 'title'
-  | 'playing'
-  | 'draft'
-  | 'shrine'
+  | 'town'
+  | 'dungeon_playing'
   | 'paused'
-  | 'victory'
-  | 'gameover';
+  | 'dungeon_victory'
+  | 'dungeon_defeat'
+  | 'dungeon_extracted';
 
-export type BuildTag = 'rapid' | 'vamp' | 'tank' | 'storm';
-export type CardTier = 'silver' | 'gold' | 'prismatic';
-export type BiomeId = 'crypt_stone' | 'void_tomb' | 'inferno_lair';
+export type BiomeId =
+  | 'library_cellar'
+  | 'alchemy_lab'
+  | 'arcane_gym'
+  | 'star_clocktower';
+
+export type Difficulty = 'normal' | 'elite' | 'nightmare';
+export type WeaponArchetype = 'pen_blade' | 'cube_gun' | 'alch_cannon' | 'star_staff';
+export type EquipSlot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'accessory';
+export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
 export type RoomType = 'start' | 'combat' | 'treasure' | 'shrine' | 'boss';
 export type RoomState = 'unvisited' | 'locked' | 'cleared';
 
 export type DamageTag =
   | 'primary'
+  | 'slash'
   | 'orb'
   | 'lightning'
   | 'laser'
@@ -23,10 +34,11 @@ export type DamageTag =
   | 'aura'
   | 'vortex'
   | 'dot'
+  | 'pet'
   | 'proc';
 
-export type ProjectileShape = 'bullet' | 'rocket' | 'axe' | 'enemy_orb';
-export type PickupKind = 'xp' | 'heart' | 'magnet';
+export type ProjectileShape = 'bullet' | 'rocket' | 'star_orb' | 'slash_wave' | 'enemy_orb';
+export type PickupKind = 'xp' | 'credits' | 'material' | 'equip' | 'gem' | 'heart';
 
 export interface EffectContext {
   chainDepth: number;
@@ -71,34 +83,27 @@ export interface InputState {
   moveY: number;
   aimWorldX: number;
   aimWorldY: number;
+  aimDirX: number;
+  aimDirY: number;
+  useAimDir: boolean;
+  smartAutoAim: boolean;
   fireHeld: boolean;
   autoFire: boolean;
   dashPressed: boolean;
   interactPressed: boolean;
+  potionPressed: boolean;
 }
 
-export type DraftMode = 'starter' | 'levelup' | 'chest' | 'shrine';
-
-export interface ShrineOption {
-  id: string;
-  title: string;
-  desc: string;
-  icon: string;
-  kind: 'heal' | 'sacrifice_prismatic' | 'upgrade_stats';
-}
-
-/**
- * Presentation events emitted by the headless Simulation and consumed by Renderer & Audio.
- */
 export type SimPresentationEvent =
   | { type: 'sfx'; name: string }
-  | { type: 'bgm'; mode: 'idle' | 'battle' | 'boss' }
+  | { type: 'bgm'; mode: 'idle' | 'town' | 'battle' | 'boss' }
   | { type: 'shake'; mag: number }
   | { type: 'hitstop'; sec: number }
   | { type: 'zoom_pulse'; amount: number }
   | { type: 'burst'; x: number; y: number; color: number; count: number; speed: number }
+  | { type: 'slash'; x: number; y: number; angle: number; radius: number; arc: number; color: number; life: number }
   | { type: 'text'; x: number; y: number; text: string; color: string; size: number }
-  | { type: 'notice'; text: string; kind: 'wave' | 'boss' | 'awakening' | 'room' }
+  | { type: 'notice'; text: string; kind: 'wave' | 'boss' | 'loot' | 'room' | 'levelup' }
   | { type: 'beam'; x1: number; y1: number; x2: number; y2: number; width: number; color: number; life: number }
   | { type: 'lightning'; points: Array<{ x: number; y: number }>; color: number; thick?: boolean; life: number }
   | { type: 'ring'; x: number; y: number; radius: number; color: number; life: number }

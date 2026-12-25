@@ -1,0 +1,321 @@
+import React, { useState } from 'react';
+import { GEM_SPECS } from '../../content/crafting/crafting';
+import { getItemTemplate, ITEM_SETS, MECHANIC_RUNES, RARITY_META, SLOT_LABELS } from '../../content/items/items';
+import { EquipSlot } from '../../sim/core/types';
+import { formatItemSummaryStats, previewEquipDelta } from '../../sim/rpg/buildCalculator';
+import { getSalvageValue, statDisplayName } from '../../sim/rpg/itemFactory';
+import { xpRequiredForNextLevel } from '../../sim/rpg/progression';
+import { AttributeKey, ItemInstance } from '../../sim/rpg/types';
+import { GameBridge } from '../gameBridge';
+
+interface Props {
+  bridge: GameBridge;
+}
+
+const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'accessory'];
+const ATTRS: Array<{ key: AttributeKey; name: string; desc: string }> = [
+  { key: 'log', name: '逻辑 LOG', desc: '+攻击 / 暴伤' },
+  { key: 'foc', name: '专注 FOC', desc: '+攻速 / 暴击 / 移速' },
+  { key: 'vit', name: '体力 VIT', desc: '+生命 / 护甲' },
+  { key: 'ins', name: '灵感 INS', desc: '+攻% / 吸血 / 减翻滚CD' },
+];
+
+export const CharacterModal: React.FC<Props> = ({ bridge }) => {
+  const { sim, renderer } = bridge;
+  const p = sim.profile;
+  const b = sim.build;
+  const [selectedUid, setSelectedUid] = useState<string | null>(p.inventory[0]?.uid ?? p.equipped.weapon?.uid ?? null);
+  const [filterSlot, setFilterSlot] = useState<'all' | EquipSlot>('all');
+
+  const equippedList = SLOTS.map((s) => p.equipped[s]).filter((x): x is ItemInstance => Boolean(x));
+  const selectedItem =
+    p.inventory.find((i) => i.uid === selectedUid) ??
+    equippedList.find((i) => i.uid === selectedUid) ??
+    p.inventory[0] ??
+    p.equipped.weapon ??
+    null;
+
+  const isSelectedEquipped = Boolean(selectedItem && p.equipped[selectedItem.slot]?.uid === selectedItem.uid);
+  const delta = selectedItem && !isSelectedEquipped ? previewEquipDelta(p, selectedItem) : null;
+  const filteredBag = filterSlot === 'all' ? p.inventory : p.inventory.filter((i) => i.slot === filterSlot);
+
+  return (
+    <div className="modal-backdrop" onClick={() => bridge.closeModal()}>
+      <div className="modal-box wide-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="mh-title">
+            🎒 角色成长与装备背包
+            <span className="mh-sub">
+              Lv.{p.level} ({p.xp}/{xpRequiredForNextLevel(p.level)} XP) · ⚡ 综合战力 <b>{b.combatPower}</b>
+            </span>
+          </div>
+          <button className="close-btn" onClick={() => bridge.closeModal()}>
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-cols">
+          {/* LEFT COLUMN: 6-Slot Paperdoll + Free Attribute Points + Live Stats */}
+          <div className="modal-pane left-pane">
+            <div className="sec-label">当前穿戴（6 槽位）</div>
+            <div className="paperdoll-grid">
+              {SLOTS.map((slot) => {
+                const it = p.equipped[slot];
+                const tpl = it ? getItemTemplate(it.templateId) : null;
+                const rCol = it ? RARITY_META[it.rarity].color : '#475569';
+                const active = it && selectedItem?.uid === it.uid;
+                return (
+                  <button
+                    key={slot}
+                    className={`equip-slot-btn ${active ? 'selected' : ''}`}
+                    style={{ borderColor: rCol }}
+                    onClick={() => it && setSelectedUid(it.uid)}
+                  >
+                    <span className="slot-tag">{SLOT_LABELS[slot]}</span>
+                    {it && tpl ? (
+                      <>
+                        <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt={it.name} className="item-px-icon" />
+                        <span className="slot-name" style={{ color: rCol }}>
+                          {it.enhanceLevel > 0 ? `+${it.enhanceLevel} ` : ''}
+                          {it.name}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="slot-empty">未穿戴</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="sec-label row-between">
+              <span>
+                自由属性加点（剩余 <b className="gold-txt">{p.statPoints}</b> 点）
+              </span>
+              {sim.sceneMode === 'town' && (
+                <button className="mini-btn" onClick={() => bridge.respecStats()}>
+                  免费洗点
+                </button>
+              )}
+            </div>
+            <div className="attr-list">
+              {ATTRS.map((a) => (
+                <div key={a.key} className="attr-row">
+                  <div className="attr-info">
+                    <b>{a.name}</b>
+                    <small>{a.desc}</small>
+                  </div>
+                  <span className="attr-val">{p.allocated[a.key]}</span>
+                  <div className="attr-btns">
+                    <button
+                      className="mini-btn accent"
+                      disabled={p.statPoints < 1}
+                      onClick={() => bridge.allocateStat(a.key, 1)}
+                    >
+                      +1
+                    </button>
+                    <button
+                      className="mini-btn"
+                      disabled={p.statPoints < 5}
+                      onClick={() => bridge.allocateStat(a.key, 5)}
+                    >
+                      +5
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="sec-label">实战汇总属性（单一可信数据源）</div>
+            <div className="stat-chips">
+              <span>攻击 {Math.round(b.stats.damage)}</span>
+              <span>生命 {Math.round(b.stats.maxHp)}</span>
+              <span>攻速 {b.stats.attackSpeed.toFixed(2)}x</span>
+              <span>暴击 {Math.round(b.stats.critChance * 100)}%</span>
+              <span>暴伤 {Math.round(b.stats.critMult * 100)}%</span>
+              <span>减伤 {Math.round(b.stats.armor * 100)}%</span>
+              <span>吸血 {Math.round(b.stats.lifesteal * 100)}%</span>
+              <span>移速 {Math.round(b.stats.moveSpeed)}</span>
+            </div>
+
+            {(b.activeSets.length > 0 || b.activeMechanics.length > 0) && (
+              <div className="active-synergy-box">
+                {b.activeSets.map((s) => (
+                  <div key={s.setId} className="syn-row">
+                    🧩 {s.name} ({s.count}/4) {s.activeTiers.length > 0 ? `已激活 ${s.activeTiers.join('/')}件套` : ''}
+                  </div>
+                ))}
+                {b.activeMechanics.map((m) => (
+                  <div key={m} className="syn-row mech">
+                    ⚡ 激活机制：{MECHANIC_RUNES[m]?.name}（{MECHANIC_RUNES[m]?.shortTag}）
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN: Bag Grid + Live Stat/CP Comparison Card */}
+          <div className="modal-pane right-pane">
+            <div className="row-between bag-toolbar">
+              <div className="filter-tabs">
+                <button className={`ftab ${filterSlot === 'all' ? 'on' : ''}`} onClick={() => setFilterSlot('all')}>
+                  全部({p.inventory.length})
+                </button>
+                {SLOTS.map((s) => (
+                  <button
+                    key={s}
+                    className={`ftab ${filterSlot === s ? 'on' : ''}`}
+                    onClick={() => setFilterSlot(s)}
+                  >
+                    {SLOT_LABELS[s]}
+                  </button>
+                ))}
+              </div>
+              <button className="mini-btn danger" onClick={() => bridge.salvageTrash('uncommon')}>
+                一键分解白绿
+              </button>
+            </div>
+
+            <div className="bag-grid">
+              {filteredBag.length === 0 ? (
+                <div className="empty-hint">背包暂无该类装备，快去副本刷宝或炼金工坊打造吧！</div>
+              ) : (
+                filteredBag.map((it) => {
+                  const tpl = getItemTemplate(it.templateId);
+                  const rCol = RARITY_META[it.rarity].color;
+                  return (
+                    <button
+                      key={it.uid}
+                      className={`bag-cell ${selectedItem?.uid === it.uid ? 'selected' : ''}`}
+                      style={{ borderColor: rCol }}
+                      onClick={() => setSelectedUid(it.uid)}
+                    >
+                      <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt={it.name} className="item-px-icon" />
+                      {it.enhanceLevel > 0 && <span className="enh-badge">+{it.enhanceLevel}</span>}
+                      {it.locked && <span className="lock-badge">🔒</span>}
+                      {it.socketCount > 0 && (
+                        <span className="sock-dots">
+                          {it.sockets.map((g, idx) => (
+                            <i key={idx} className={`sdot ${g ? 'filled' : ''}`} />
+                          ))}
+                        </span>
+                      )}
+                      <span className="cell-name" style={{ color: rCol }}>
+                        {it.name}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Selected Item Detail + CP Diff Card */}
+            {selectedItem && (
+              <div className="item-detail-card">
+                {(() => {
+                  const tpl = getItemTemplate(selectedItem.templateId);
+                  const rMeta = RARITY_META[selectedItem.rarity];
+                  const statRows = formatItemSummaryStats(selectedItem);
+                  const salv = getSalvageValue(selectedItem);
+                  const setDef = tpl.setId ? ITEM_SETS[tpl.setId] : null;
+                  return (
+                    <>
+                      <div className="idc-head">
+                        <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon lg" />
+                        <div className="idc-title-wrap">
+                          <div className="idc-name" style={{ color: rMeta.color }}>
+                            [{rMeta.name}] {selectedItem.name}
+                            {selectedItem.enhanceLevel > 0 ? ` +${selectedItem.enhanceLevel}` : ''}
+                          </div>
+                          <div className="idc-meta">
+                            {SLOT_LABELS[selectedItem.slot]} · 需求 Lv.{tpl.reqLevel}
+                            {setDef ? ` · 套装：${setDef.name}` : ''}
+                          </div>
+                        </div>
+                        {delta && (
+                          <div className={`cp-diff-pill ${delta.cpDelta >= 0 ? 'up' : 'down'}`}>
+                            战力 {delta.cpDelta >= 0 ? `+${delta.cpDelta}` : delta.cpDelta}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="idc-stats">
+                        {statRows.map((sr, i) => (
+                          <span key={i} className={sr.isBase ? 'base-st' : 'affix-st'}>
+                            {sr.label} {sr.valueText}
+                          </span>
+                        ))}
+                      </div>
+
+                      {selectedItem.legendaryTrait && (
+                        <div className="idc-trait">
+                          🌟 传说特效 · {MECHANIC_RUNES[selectedItem.legendaryTrait].name}：
+                          {MECHANIC_RUNES[selectedItem.legendaryTrait].desc}
+                        </div>
+                      )}
+
+                      {selectedItem.socketCount > 0 && (
+                        <div className="idc-sockets">
+                          孔位：
+                          {selectedItem.sockets.map((g, i) => (
+                            <span key={i} className="sock-chip">
+                              {g
+                                ? g.kind === 'rune' && g.runeId
+                                  ? `⚡${MECHANIC_RUNES[g.runeId].name}`
+                                  : `💎Lv.${g.tier} ${GEM_SPECS[g.gemColor ?? 'red'].name}`
+                                : '○ 空孔'}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {delta && Object.keys(delta.statDiffs).length > 0 && (
+                        <div className="idc-diffs">
+                          换装对比：
+                          {Object.entries(delta.statDiffs).map(([k, v]) => {
+                            if (v === undefined) return null;
+                            const isPct = k === 'attackSpeed' || k === 'critChance' || k === 'critMult' || k === 'armor' || k === 'lifesteal';
+                            const txt = isPct ? `${v > 0 ? '+' : ''}${Math.round(v * 100)}%` : `${v > 0 ? '+' : ''}${Math.round(v)}`;
+                            return (
+                              <span key={k} className={v > 0 ? 'diff-up' : 'diff-dn'}>
+                                {statDisplayName(k)} {txt}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="idc-actions">
+                        {!isSelectedEquipped ? (
+                          <>
+                            <button className="act-btn primary" onClick={() => bridge.equipItem(selectedItem.uid)}>
+                              穿戴装备
+                            </button>
+                            <button className="act-btn" onClick={() => bridge.toggleLockItem(selectedItem.uid)}>
+                              {selectedItem.locked ? '🔓 解锁' : '🔒 锁定'}
+                            </button>
+                            <button
+                              className="act-btn danger"
+                              disabled={Boolean(selectedItem.locked)}
+                              onClick={() => bridge.salvageSingle(selectedItem.uid)}
+                            >
+                              分解 (+{salv.credits}币/{salv.enhanceStones}石)
+                            </button>
+                          </>
+                        ) : (
+                          <button className="act-btn primary" onClick={() => bridge.openModal('forge')}>
+                            🔨 前往工坊强化 / 镶嵌
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

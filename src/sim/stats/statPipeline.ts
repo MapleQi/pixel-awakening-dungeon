@@ -141,4 +141,13 @@ export class StatPipeline {
     if (this.dirty) this.recompute();
     return this.cache.get(stat) ?? 0;
   }
+
+  snapshot(): Record<StatKey, number> {
+    if (this.dirty) this.recompute();
+    const out = {} as Record<StatKey, number>;
+    for (const [k, v] of this.cache.entries()) {
+      out[k] = v;
+    }
+    return out;
+  }
 }
