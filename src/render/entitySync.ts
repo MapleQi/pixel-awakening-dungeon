@@ -216,11 +216,16 @@ export class EntitySync {
     const isMoving = Math.hypot(sim.player.vx, sim.player.vy) > 10 || sim.player.dashTime > 0;
     const heroClip = isMoving && heroSet.clips?.walk ? heroSet.clips.walk : heroSet.frames;
     const frameIdx = Math.floor(sim.player.animTimer) % heroClip.length;
-    this.playerSprite.texture = sim.player.hurtFlash > 0 ? heroSet.flashFrames[frameIdx % heroSet.flashFrames.length] : heroClip[frameIdx];
+    const isActiveDungeonCombat = sim.sceneMode === 'dungeon' && sim.state === 'dungeon_playing';
+    const showHurtFlash = isActiveDungeonCombat && sim.player.hurtFlash > 0;
+    const showInvulnBlink = isActiveDungeonCombat && sim.player.invulnTimer > 0 && sim.player.dashTime <= 0;
+    this.playerSprite.texture = showHurtFlash
+      ? heroSet.flashFrames[frameIdx % heroSet.flashFrames.length]
+      : heroClip[frameIdx];
     this.playerSprite.position.set(sim.player.x, sim.player.y);
     const pScale = heroSet.baseScale;
     this.playerSprite.scale.set(sim.player.facingLeft ? -pScale : pScale, pScale);
-    this.playerSprite.alpha = sim.player.invulnTimer > 0 && Math.floor(sim.simTime * 22) % 2 === 0 ? 0.55 : 1;
+    this.playerSprite.alpha = showInvulnBlink && Math.floor(sim.simTime * 22) % 2 === 0 ? 0.55 : 1;
     this.playerSprite.zIndex = sim.player.y;
     this.groundFxLayer.ellipse(sim.player.x, sim.player.y + 14, 15, 6.5).fill({ color: 0x160e09, alpha: 0.42 });
 

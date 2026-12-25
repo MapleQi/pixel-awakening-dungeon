@@ -13,6 +13,9 @@ export function stepTown(ctx: SimContext, dt: number, input: InputState): void {
   if (!ctx.town) return;
   ctx.simTime += dt;
   const p = ctx.player;
+  p.hurtFlash = 0;
+  p.invulnTimer = 0;
+  p.dashTime = 0;
   const spd = ctx.build.stats.moveSpeed;
   const mag = Math.hypot(input.moveX, input.moveY);
   if (mag > 0.05) {

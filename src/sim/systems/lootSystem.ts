@@ -348,6 +348,9 @@ export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat
     ctx.state = 'dungeon_defeat';
   }
 
+  ctx.player.hurtFlash = 0;
+  ctx.player.invulnTimer = 0;
+  ctx.player.dashTime = 0;
   syncAchievementTitles(ctx.profile);
   ctx.syncBuildFromProfile(true);
   ctx.onProfileMutated?.();
