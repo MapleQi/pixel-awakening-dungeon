@@ -128,6 +128,7 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
   const diff = ctx.currentDifficulty;
   const spire = ctx.spire;
   const lootMult = spire?.lootMult ?? 1.0;
+  const mod = spire?.activeMod;
 
   if (e.isBoss) {
     ctx.profile.stats.bossKills += 1;
@@ -142,7 +143,7 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     }
     ctx.emit({ type: 'shake', mag: 14 });
     ctx.emit({ type: 'hitstop', sec: 0.08 });
-    ctx.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在凝聚凯旋传送门……`, kind: 'boss' });
+    ctx.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在凝聚凯旋黑洞传送门……`, kind: 'boss' });
 
     const bossCreditShower = Math.round(
       (135 + ch.index * 85) * ch.rewardMult[diff] * lootMult * (spire?.bossOverdrive ? 1.35 : 1.0)
@@ -159,7 +160,8 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
       e.x,
       e.y,
       'enhance_stone',
-      Math.round((3 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 0)) * Math.max(1, lootMult * 0.8))
+      Math.round((3 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 0)) * Math.max(1, lootMult * 0.8)) +
+        (mod?.extraStones ?? 0)
     );
 
     const gemCount = (diff === 'nightmare' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
@@ -168,17 +170,24 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     }
     ctx.bossClearTimer = 1.35;
   } else {
-    const isTreasureMob = spire?.eventType === 'treasure_rush';
+    const isTreasureMob = spire?.eventType === 'treasure_rush' || spire?.eventType === 'meteor_vault';
+    const isBlitz = spire?.eventType === 'ambush_blitz';
+    const isDuel = spire?.eventType === 'arcane_duel';
     if (isTreasureMob) {
       spawnCreditOrb(ctx, e.x, e.y, Math.max(6, Math.round(14 * ch.rewardMult[diff] * lootMult)));
     }
     if (e.elite || isTreasureMob || ctx.rng.chance(0.46)) {
       spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, e.elite ? 2 : 1);
     }
-    if (e.elite || ctx.rng.chance(0.18 * lootMult)) {
-      spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', e.elite ? 2 : 1);
+    if (e.elite || isBlitz || ctx.rng.chance(0.18 * lootMult)) {
+      const stoneQty = (e.elite ? 2 : 1) * (isBlitz ? 2 : 1) + (e.elite && mod?.extraStones ? 1 : 0);
+      spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', stoneQty);
     }
-    if (e.elite && ctx.rng.chance(Math.min(0.75, 0.42 * lootMult))) {
+    const gemChance = Math.min(0.95, (e.elite ? 0.42 * lootMult : 0.04) + (mod?.extraGemChance ?? 0));
+    if (isDuel && e.elite) {
+      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
+      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
+    } else if ((e.elite || mod?.extraGemChance) && ctx.rng.chance(gemChance)) {
       spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
     }
     if (ctx.rng.chance(0.09)) {

@@ -101,6 +101,15 @@ export const SpireChoiceModal: React.FC<Props> = ({ bridge }) => {
 
                   <p className="sc-desc">{card.descOverride ?? card.event.desc}</p>
 
+                  {card.mod && (
+                    <div className="sc-mod-pill">
+                      <PxIcon bridge={bridge} name="icon_ui_warn" size="xs" />
+                      <span>
+                        <b>随机词缀【{card.mod.name}】</b>：{card.mod.shortDesc}
+                      </span>
+                    </div>
+                  )}
+
                   {/* Bundled Temporary Run Blessing */}
                   <div className="sc-blessing-well">
                     <div className="sc-bl-head">

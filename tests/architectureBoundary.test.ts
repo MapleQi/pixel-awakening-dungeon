@@ -161,6 +161,25 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
     }
     expect(uiFrames.has('icon_ui_armory')).toBe(true);
 
+    // Verify 3-frame animation completeness for Hero, NPCs, Weapons, and Black Hole Portal
+    const mustHave3Frames = [
+      'student',
+      'npc_mentor',
+      'npc_blacksmith',
+      'npc_merchant',
+      'npc_armorer',
+      'wpn_pen_blade',
+      'wpn_cube_gun',
+      'wpn_alch_cannon',
+      'wpn_star_staff',
+      'portal_blackhole',
+    ];
+    for (const key of mustHave3Frames) {
+      expect(act1Atlas.frames, `Missing 3-frame ${key}_0`).toHaveProperty(`${key}_0`);
+      expect(act1Atlas.frames, `Missing 3-frame ${key}_1`).toHaveProperty(`${key}_1`);
+      expect(act1Atlas.frames, `Missing 3-frame ${key}_2`).toHaveProperty(`${key}_2`);
+    }
+
     // Runes, Gems, Spire Events & Blessings, Pets, Quests
     for (const rune of Object.values(MECHANIC_RUNES)) {
       expect(uiFrames.has(rune.iconKey), `Rune icon missing: ${rune.iconKey}`).toBe(true);

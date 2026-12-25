@@ -118,7 +118,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                     return (
                       <button
                         key={it.uid}
-                        className={`gear-offer-card r-border-${it.rarity} ${isSel ? 'selected' : ''} ${entry.sold ? 'sold' : ''}`}
+                        className={`gear-offer-card r-card-${it.rarity} ${isSel ? 'selected' : ''} ${entry.sold ? 'sold' : ''}`}
                         onClick={() => setSelectedUid(it.uid)}
                       >
                         <div className={`rc-icon-well r-border-${it.rarity}`}>
@@ -126,7 +126,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                         </div>
                         <div className="goc-meta">
                           <div className={`goc-name r-ink-${it.rarity}`}>
-                            [{rMeta.name}] {it.name}
+                            <span className={`rarity-badge r-badge-${it.rarity}`}>{rMeta.name}</span> {it.name}
                           </div>
                           <div className="goc-sub">
                             {SLOT_LABELS[it.slot]} · Lv.{tpl.reqLevel} · {it.socketCount}孔
@@ -162,13 +162,15 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                     const rMeta = RARITY_META[it.rarity];
                     const canAfford = p.credits >= activeFeatured.creditsCost;
                     return (
-                      <div className="item-detail-card">
+                      <div className={`item-detail-card r-card-${it.rarity}`}>
                         <div className="idc-head">
                           <div className={`idc-icon-well r-border-${it.rarity}`}>
                             <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon lg" />
                           </div>
                           <div className="idc-title-wrap">
-                            <div className={`idc-name r-ink-${it.rarity}`}>{it.name}</div>
+                            <div className={`idc-name r-ink-${it.rarity}`}>
+                              <span className={`rarity-badge r-badge-${it.rarity}`}>{rMeta.name}</span> {it.name}
+                            </div>
                             <div className="idc-meta">
                               {rMeta.name} · {SLOT_LABELS[it.slot]} · 需求 Lv.{tpl.reqLevel} · {it.socketCount} 孔位
                             </div>
@@ -284,7 +286,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                     return (
                       <button
                         key={offer.id}
-                        className={`gear-offer-card r-border-${offer.rarity} ${isSel ? 'selected' : ''} ${!unlocked ? 'locked' : ''}`}
+                        className={`gear-offer-card r-card-${offer.rarity} ${isSel ? 'selected' : ''} ${!unlocked ? 'locked' : ''}`}
                         onClick={() => setSelectedOfferId(offer.id)}
                       >
                         <div className={`rc-icon-well r-border-${offer.rarity}`}>
@@ -292,8 +294,8 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                         </div>
                         <div className="goc-meta">
                           <div className={`goc-name r-ink-${offer.rarity}`}>
-                            {!unlocked && <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />} [{rMeta.name}]{' '}
-                            {tpl.name}
+                            {!unlocked && <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />}{' '}
+                            <span className={`rarity-badge r-badge-${offer.rarity}`}>{rMeta.name}</span> {tpl.name}
                           </div>
                           <div className="goc-sub">
                             {SLOT_LABELS[tpl.slot]} · T{tpl.tier} · Lv.{tpl.reqLevel} · {rMeta.sockets}孔
@@ -319,14 +321,15 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                     const unlocked = maxCh >= activeCatalog.unlockChapterCleared;
                     const canAfford = p.credits >= activeCatalog.creditsCost;
                     return (
-                      <div className="item-detail-card">
+                      <div className={`item-detail-card r-card-${activeCatalog.rarity}`}>
                         <div className="idc-head">
                           <div className={`idc-icon-well r-border-${activeCatalog.rarity}`}>
                             <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon lg" />
                           </div>
                           <div className="idc-title-wrap">
                             <div className={`idc-name r-ink-${activeCatalog.rarity}`}>
-                              [{rMeta.name}] {tpl.name}
+                              <span className={`rarity-badge r-badge-${activeCatalog.rarity}`}>{rMeta.name}</span>{' '}
+                              {tpl.name}
                             </div>
                             <div className="idc-meta">
                               {SLOT_LABELS[tpl.slot]} · T{tpl.tier} 阶 · 需求 Lv.{tpl.reqLevel} · 自带 {rMeta.sockets} 孔

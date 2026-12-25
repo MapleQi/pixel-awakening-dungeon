@@ -3247,3 +3247,235 @@ button {
     font-size: 11px;
   }
 }
+
+/* ==================== HIGH-CONTRAST HERALDIC RARITY FRAMES, BADGES & LAYER WARP ==================== */
+.r-ink-common { color: #544535; }
+.r-ink-uncommon { color: #15733b; }
+.r-ink-rare { color: #1254a8; }
+.r-ink-epic { color: #7422a8; }
+.r-ink-legendary { color: #b55400; }
+
+/* Dark recessed slots & icon wells: vivid 3px frames + crisp inner glow rim */
+.r-border-common {
+  border-width: 2.5px !important;
+  border-color: #c7bba6 !important;
+  box-shadow: inset 0 0 0 1px rgba(232, 222, 198, 0.25), inset 0 2px 5px rgba(0, 0, 0, 0.55) !important;
+}
+.r-border-uncommon {
+  border-width: 3px !important;
+  border-color: #22c55e !important;
+  box-shadow: inset 0 0 10px rgba(34, 197, 94, 0.35), inset 0 0 0 1px #86efac !important;
+}
+.r-border-rare {
+  border-width: 3px !important;
+  border-color: #2589f5 !important;
+  box-shadow: inset 0 0 11px rgba(37, 137, 245, 0.42), inset 0 0 0 1px #93c5fd !important;
+}
+.r-border-epic {
+  border-width: 3px !important;
+  border-color: #a855f7 !important;
+  box-shadow: inset 0 0 12px rgba(168, 85, 247, 0.48), inset 0 0 0 1px #e9d5ff !important;
+}
+.r-border-legendary {
+  border-width: 3px !important;
+  border-color: #f59e0b !important;
+  box-shadow:
+    inset 0 0 14px rgba(245, 158, 11, 0.58),
+    inset 0 0 0 1px #fef08a,
+    0 0 8px rgba(245, 158, 11, 0.42) !important;
+}
+
+/* Parchment cards (Gear Shop, Forge lists, Detail cards): thick left rarity ribbon + tinted surface */
+.r-card-common {
+  border: 2px solid #9e8d74 !important;
+  border-left: 6px solid #8a7a64 !important;
+}
+.r-card-uncommon {
+  border: 2px solid #1fa353 !important;
+  border-left: 6px solid #16a34a !important;
+  background: linear-gradient(90deg, rgba(34, 197, 94, 0.14) 0%, var(--parch-light) 38%, var(--parch-mid) 100%) !important;
+}
+.r-card-rare {
+  border: 2px solid #257be6 !important;
+  border-left: 6px solid #1d6fe0 !important;
+  background: linear-gradient(90deg, rgba(37, 137, 245, 0.16) 0%, var(--parch-light) 42%, var(--parch-mid) 100%) !important;
+}
+.r-card-epic {
+  border: 2px solid #9333ea !important;
+  border-left: 6px solid #8b2be2 !important;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.18) 0%, var(--parch-light) 46%, var(--parch-mid) 100%) !important;
+}
+.r-card-legendary {
+  border: 2.5px solid #d97706 !important;
+  border-left: 6px solid #ea8c00 !important;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.24) 0%, #fff4d4 48%, var(--parch-mid) 100%) !important;
+  box-shadow: 0 2px 0 rgba(180, 83, 9, 0.32), inset 0 0 0 1px rgba(253, 224, 71, 0.55) !important;
+}
+.gear-row-btn.selected.r-card-common,
+.gear-row-btn.selected.r-card-uncommon,
+.gear-row-btn.selected.r-card-rare,
+.gear-row-btn.selected.r-card-epic,
+.gear-row-btn.selected.r-card-legendary {
+  background: linear-gradient(180deg, var(--wood-mid), var(--wood-dark)) !important;
+}
+
+/* Explicit Solid Heraldic Rarity Stamp Pill */
+.rarity-badge {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 2px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.45;
+  vertical-align: middle;
+  border: 1px solid rgba(20, 12, 6, 0.72);
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 0 rgba(16, 10, 6, 0.65);
+}
+.r-badge-common { background: #756756; color: #f7f0e2; }
+.r-badge-uncommon { background: #198743; color: #f5fff8; }
+.r-badge-rare { background: #1b66c9; color: #f2f8ff; }
+.r-badge-epic { background: #7e22ce; color: #fcf5ff; }
+.r-badge-legendary {
+  background: linear-gradient(180deg, #f59e0b, #c26800);
+  color: #fffbeb;
+  border-color: #451a03;
+}
+
+/* Random Spire Layer Modifier Tag on Choice Card */
+.sc-mod-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 2px;
+  background: rgba(148, 33, 38, 0.12);
+  border: 1px dashed var(--wax-mid);
+  color: #7c171b;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+/* ==================== BLACK-HOLE ASTROLABE LAYER-WARP TRANSITION CURTAIN ==================== */
+.spire-warp-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(24, 10, 42, 0.72) 0%, rgba(10, 5, 18, 0.94) 68%, #07030c 100%);
+  animation: spireWarpCurtainAnim 0.92s cubic-bezier(0.22, 0.88, 0.32, 1) forwards;
+}
+.spire-warp-curtain.boss-warp {
+  background: radial-gradient(circle at center, rgba(68, 12, 18, 0.78) 0%, rgba(18, 5, 8, 0.95) 68%, #090305 100%);
+}
+.swc-vortex-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid rgba(241, 207, 122, 0.72);
+  box-shadow: 0 0 28px rgba(168, 85, 247, 0.55), inset 0 0 18px rgba(241, 207, 122, 0.35);
+}
+.swc-vortex-ring.outer {
+  width: 340px;
+  height: 340px;
+  border-style: dashed;
+  animation: spireVortexSpin 0.92s ease-out forwards;
+}
+.swc-vortex-ring.inner {
+  width: 220px;
+  height: 220px;
+  border-color: rgba(192, 132, 252, 0.85);
+  animation: spireVortexSpinRev 0.92s ease-out forwards;
+}
+.spire-warp-curtain.boss-warp .swc-vortex-ring.inner {
+  border-color: rgba(230, 57, 70, 0.9);
+}
+.swc-core-glow {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #06030d 35%, rgba(168, 85, 247, 0.45) 70%, transparent 100%);
+  animation: spireCoreExpand 0.92s ease-out forwards;
+}
+.swc-card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 28px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(43, 26, 17, 0.94), rgba(22, 14, 9, 0.96));
+  border: 2px solid var(--brass-hi);
+  box-shadow: 0 6px 0 rgba(10, 5, 3, 0.82), 0 0 36px rgba(168, 85, 247, 0.45);
+  animation: spireCardPop 0.92s ease-out forwards;
+}
+.swc-layer-num {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: var(--brass-hi);
+}
+.swc-title {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--ink-cream);
+  letter-spacing: 2px;
+  text-shadow: 0 2px 0 var(--ink-void);
+}
+.swc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.swc-tag {
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid var(--ink-void);
+}
+.swc-tag.mod {
+  background: var(--wax-mid);
+  color: var(--ink-cream);
+}
+.swc-tag.bless {
+  background: var(--cobalt-ink);
+  color: var(--ink-cream);
+}
+.swc-tag.mult {
+  background: var(--brass-mid);
+  color: var(--ink-void);
+}
+
+@keyframes spireWarpCurtainAnim {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  74% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes spireVortexSpin {
+  0% { transform: scale(0.35) rotate(0deg); opacity: 0.2; }
+  45% { transform: scale(1.05) rotate(75deg); opacity: 1; }
+  100% { transform: scale(1.9) rotate(145deg); opacity: 0; }
+}
+@keyframes spireVortexSpinRev {
+  0% { transform: scale(1.6) rotate(0deg); opacity: 0.2; }
+  45% { transform: scale(0.95) rotate(-85deg); opacity: 1; }
+  100% { transform: scale(0.2) rotate(-170deg); opacity: 0; }
+}
+@keyframes spireCoreExpand {
+  0% { transform: scale(0.3); opacity: 0.9; }
+  50% { transform: scale(1.3); opacity: 0.85; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes spireCardPop {
+  0% { transform: scale(0.84) translateY(8px); opacity: 0; }
+  22% { transform: scale(1) translateY(0); opacity: 1; }
+  78% { transform: scale(1) translateY(0); opacity: 1; }
+  100% { transform: scale(1.06) translateY(-6px); opacity: 0; }
+}

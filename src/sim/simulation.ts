@@ -22,6 +22,7 @@ import {
   RpgSaveProfile,
   RunLootTracker,
   SpireRunState,
+  SpireWarpBanner,
   TownNpcDef,
 } from './rpg/types';
 import { TriggerBus } from './rules/triggerBus';
@@ -146,6 +147,7 @@ export class GameSimulation implements AIHost, SimContext {
   onTownNpcInteract?: (npcId: TownNpcDef['id']) => void;
   onDungeonSettled?: (outcome: 'victory' | 'defeat' | 'extracted', loot: RunLootTracker) => void;
   onSpireChoiceReady?: () => void;
+  onSpireWarp?: (banner: Omit<SpireWarpBanner, 'id'>) => void;
 
   private entityIdSeq = 1;
   private toastIdSeq = 1;
@@ -365,6 +367,15 @@ export class GameSimulation implements AIHost, SimContext {
     };
 
     this.emit({ type: 'bgm', mode: 'battle' });
+    this.emit({ type: 'sfx', name: 'warp' });
+    this.onSpireWarp?.({
+      layer: 1,
+      maxLayers: this.spire.maxLayers,
+      eventName: `${this.currentChapter.name} · ${this.spire.eventName}`,
+      lootMult: this.spire.lootMult,
+      accentColor: this.spire.accentColor,
+      isBoss: false,
+    });
     this.emit({
       type: 'notice',
       text: `第 1/${this.spire.maxLayers} 层 · ${this.spire.eventName}（5 层逐层深潜，直面【${this.currentChapter.bossName}】）`,
@@ -412,11 +423,27 @@ export class GameSimulation implements AIHost, SimContext {
       );
     }
 
-    // 2. Refresh perimeter supply crates & launch next Trial Spire layer immediately!
+    // 2. Refresh perimeter supply crates, recenter hero, & warp into next Trial Spire layer!
     this.replenishArenaCrates();
+    if (this.floor) {
+      this.player.x = this.floor.arenaCenterX;
+      this.player.y = this.floor.arenaCenterY;
+      this.pet.x = this.player.x - 34;
+      this.pet.y = this.player.y + 18;
+    }
     this.state = 'dungeon_playing';
-    this.emit({ type: 'sfx', name: 'forge' });
-    startSpireLayer(this, choice.nextLayer, choice.event, choice.bossOverdrive);
+    this.emit({ type: 'sfx', name: 'warp' });
+    startSpireLayer(this, choice.nextLayer, choice.event, choice.bossOverdrive, choice.mod ?? null);
+    this.onSpireWarp?.({
+      layer: choice.nextLayer,
+      maxLayers: this.spire.maxLayers,
+      eventName: this.spire.eventName,
+      modName: choice.mod?.name,
+      blessingName: choice.blessing.name,
+      lootMult: this.spire.lootMult,
+      accentColor: this.spire.accentColor,
+      isBoss: choice.event.type === 'boss_trial',
+    });
     return true;
   }
 

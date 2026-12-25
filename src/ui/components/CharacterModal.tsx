@@ -75,8 +75,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                 return (
                   <button
                     key={slot}
-                    className={`equip-slot-btn ${it ? `rarity-${it.rarity}` : ''} ${active ? 'selected' : ''}`}
-                    style={{ borderColor: rCol }}
+                    className={`equip-slot-btn ${it ? `rarity-${it.rarity} r-border-${it.rarity}` : ''} ${active ? 'selected' : ''}`}
                     onClick={() => it && setSelectedUid(it.uid)}
                   >
                     <span className="slot-tag">{SLOT_LABELS[slot]}</span>
@@ -200,8 +199,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                   return (
                     <button
                       key={it.uid}
-                      className={`bag-cell rarity-${it.rarity} ${selectedItem?.uid === it.uid ? 'selected' : ''}`}
-                      style={{ borderColor: rCol }}
+                      className={`bag-cell rarity-${it.rarity} r-border-${it.rarity} ${selectedItem?.uid === it.uid ? 'selected' : ''}`}
                       onClick={() => setSelectedUid(it.uid)}
                     >
                       <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt={it.name} className="item-px-icon" />
@@ -229,7 +227,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
 
             {/* Selected Item Detail + CP Diff Ledger Card */}
             {selectedItem && (
-              <div className="item-detail-card">
+              <div className={`item-detail-card r-card-${selectedItem.rarity}`}>
                 {(() => {
                   const tpl = getItemTemplate(selectedItem.templateId);
                   const rMeta = RARITY_META[selectedItem.rarity];
@@ -239,12 +237,13 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                   return (
                     <>
                       <div className="idc-head">
-                        <div className="idc-icon-well" style={{ borderColor: rMeta.color }}>
+                        <div className={`idc-icon-well r-border-${selectedItem.rarity}`}>
                           <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon lg" />
                         </div>
                         <div className="idc-title-wrap">
-                          <div className="idc-name" style={{ color: rMeta.inkColor }}>
-                            [{rMeta.name}] {selectedItem.name}
+                          <div className={`idc-name r-ink-${selectedItem.rarity}`}>
+                            <span className={`rarity-badge r-badge-${selectedItem.rarity}`}>{rMeta.name}</span>{' '}
+                            {selectedItem.name}
                             {selectedItem.enhanceLevel > 0 ? ` +${selectedItem.enhanceLevel}` : ''}
                           </div>
                           <div className="idc-meta">

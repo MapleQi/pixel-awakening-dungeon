@@ -29,7 +29,7 @@ import {
   salvageItem,
   syncAchievementTitles,
 } from '../sim/rpg/progression';
-import { AttributeKey, GemColor, RunLootTracker } from '../sim/rpg/types';
+import { AttributeKey, GemColor, RunLootTracker, SpireWarpBanner } from '../sim/rpg/types';
 import { GameSimulation } from '../sim/simulation';
 
 export type ModalId =
@@ -57,12 +57,14 @@ export class GameBridge {
   isPortraitBlocked = false;
   notice: NoticeBanner | null = null;
   cpDeltaBanner: { id: number; delta: number } | null = null;
+  spireWarp: SpireWarpBanner | null = null;
   settlement: { outcome: 'victory' | 'defeat' | 'extracted'; loot: RunLootTracker } | null = null;
   feedbackToast: { id: number; text: string; ok: boolean } | null = null;
 
   private listeners = new Set<() => void>();
   private noticeTimer: number | null = null;
   private cpTimer: number | null = null;
+  private warpTimer: number | null = null;
   private toastTimer: number | null = null;
   private featuredGearStock: FeaturedGearOffer[] = [];
   private seq = 1;
@@ -97,6 +99,15 @@ export class GameBridge {
     sim.onSpireChoiceReady = () => {
       this.input.clearBuffers();
       this.modal = 'none';
+      this.notify();
+    };
+    sim.onSpireWarp = (info) => {
+      this.spireWarp = { id: this.seq++, ...info };
+      if (this.warpTimer !== null) window.clearTimeout(this.warpTimer);
+      this.warpTimer = window.setTimeout(() => {
+        this.spireWarp = null;
+        this.notify();
+      }, 920);
       this.notify();
     };
   }

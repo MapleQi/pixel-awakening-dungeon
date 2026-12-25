@@ -56,8 +56,8 @@ export class EntitySync {
     this.petSprite.visible = false;
     this.entityLayer.addChild(this.petSprite);
 
-    this.spirePortalSprite = new Sprite(this.assets.get('portal_dungeon').frames[0]);
-    this.spirePortalSprite.anchor.set(0.5, 0.72);
+    this.spirePortalSprite = new Sprite(this.assets.get('portal_blackhole').frames[0]);
+    this.spirePortalSprite.anchor.set(0.5, 0.52);
     this.spirePortalSprite.visible = false;
     this.entityLayer.addChild(this.spirePortalSprite);
 
@@ -375,24 +375,36 @@ export class EntitySync {
       }
     }
 
-    // 1.5 Interactive Spire Ascension / Boss Victory Portal
+    // 1.5 Interactive Event-Horizon Black Hole Spire Portal
     const spPortal = sim.spire?.spirePortal;
     if (spPortal?.active) {
       const isWinPortal = spPortal.kind === 'victory';
-      const pSet = this.assets.get('portal_dungeon');
-      const pf = Math.floor(sim.simTime * 5) % pSet.frames.length;
+      const pSet = this.assets.get('portal_blackhole');
+      const pf = Math.floor(sim.simTime * 7.5) % pSet.frames.length;
       this.spirePortalSprite.visible = true;
       this.spirePortalSprite.texture = pSet.frames[pf];
-      this.spirePortalSprite.tint = isWinPortal ? 0xffdf7a : 0xffffff;
-      this.spirePortalSprite.position.set(spPortal.x, spPortal.y + Math.sin(sim.simTime * 3.5) * 3);
-      this.spirePortalSprite.scale.set(pSet.baseScale * (isWinPortal ? 1.15 : 1.05));
+      this.spirePortalSprite.tint = isWinPortal ? 0xffe49e : 0xffffff;
+      this.spirePortalSprite.position.set(spPortal.x, spPortal.y + Math.sin(sim.simTime * 3.2) * 3);
+      const scalePulse = 1 + Math.sin(sim.simTime * 4.2) * 0.04;
+      this.spirePortalSprite.scale.set(pSet.baseScale * (isWinPortal ? 1.15 : 1.0) * scalePulse);
       this.spirePortalSprite.zIndex = spPortal.y - 6;
 
-      const glowCol = isWinPortal ? 0xf6dc8d : 0x66c7e8;
+      const glowCol = isWinPortal ? 0xf6dc8d : 0xa855f7;
+      const ringCol = isWinPortal ? 0xf59e0b : 0x7c3aed;
       const pPulse = 1 + Math.sin(sim.simTime * 5) * 0.08;
-      this.groundFxLayer.circle(spPortal.x, spPortal.y + 6, 44 * pPulse).fill({ color: glowCol, alpha: 0.16 });
-      this.groundFxLayer.circle(spPortal.x, spPortal.y + 6, 44 * pPulse).stroke({ color: glowCol, width: 2.5, alpha: 0.88 });
-      this.groundFxLayer.circle(spPortal.x, spPortal.y + 6, 32 * pPulse).stroke({ color: 0xfff5d6, width: 1.4, alpha: 0.65 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 52 * pPulse).fill({ color: 0x0b0614, alpha: 0.42 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 54 * pPulse).stroke({ color: ringCol, width: 3, alpha: 0.78 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 40 * pPulse).stroke({ color: glowCol, width: 1.8, alpha: 0.85 });
+
+      // 8 inward-spiraling gravitational accretion particles
+      for (let k = 0; k < 8; k++) {
+        const prog = (sim.simTime * 0.75 + k * 0.125) % 1;
+        const rad = 64 * (1 - prog * 0.72);
+        const ang = sim.simTime * 2.6 + k * ((Math.PI * 2) / 8) + prog * 1.9;
+        this.groundFxLayer
+          .circle(spPortal.x + Math.cos(ang) * rad, spPortal.y + Math.sin(ang) * rad * 0.78, 2.6 * (1 - prog * 0.4))
+          .fill({ color: k % 2 === 0 ? 0xf6dc8d : glowCol, alpha: (1 - prog) * 0.92 });
+      }
     } else {
       this.spirePortalSprite.visible = false;
     }

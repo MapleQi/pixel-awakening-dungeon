@@ -69,6 +69,31 @@ export const App: React.FC<Props> = ({ bridge }) => {
       {/* Dungeon Settlement Overlay */}
       {bridge.settlement && <SettlementOverlay bridge={bridge} />}
 
+      {/* Black-Hole Astrolabe Layer-Warp Transition Curtain */}
+      {bridge.spireWarp && (
+        <div
+          key={bridge.spireWarp.id}
+          className={`spire-warp-curtain ${bridge.spireWarp.isBoss ? 'boss-warp' : ''}`}
+        >
+          <div className="swc-vortex-ring outer" />
+          <div className="swc-vortex-ring inner" />
+          <div className="swc-core-glow" />
+          <div className="swc-card">
+            <div className="swc-layer-num num-font">
+              LAYER {bridge.spireWarp.layer} / {bridge.spireWarp.maxLayers}
+            </div>
+            <div className="swc-title">{bridge.spireWarp.eventName}</div>
+            <div className="swc-meta">
+              {bridge.spireWarp.modName && <span className="swc-tag mod">词缀 · {bridge.spireWarp.modName}</span>}
+              {bridge.spireWarp.blessingName && (
+                <span className="swc-tag bless">祝福 · {bridge.spireWarp.blessingName}</span>
+              )}
+              <span className="swc-tag mult num-font">赏金 ×{bridge.spireWarp.lootMult.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Portrait Orientation Guard (Auto-Pauses Combat!) */}
       {bridge.isPortraitBlocked && (
         <div className="portrait-guard">

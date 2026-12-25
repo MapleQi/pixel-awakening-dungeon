@@ -347,6 +347,12 @@ export class AudioEngine {
         if (!this.canPlay('victory', 300)) return;
         [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('triangle', f, f, 0.28, 0.18, i * 0.09));
         break;
+      case 'warp':
+        if (!this.canPlay('warp', 220)) return;
+        this.tone('sine', 160, 620, 0.42, 0.24);
+        this.tone('triangle', 320, 960, 0.36, 0.16, 0.06);
+        this.noise(0.28, 0.12, 900, 'bandpass', 0.03);
+        break;
     }
   }
 }

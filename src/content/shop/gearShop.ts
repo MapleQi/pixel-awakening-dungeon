@@ -260,24 +260,30 @@ export function rollFeaturedGearStock(profile: RpgSaveProfile, rng: SeededRNG): 
   const rollRarity = (isSpotlight: boolean): ItemRarity => {
     const r = rng.next();
     if (cleared >= 3) {
-      if (r < (isSpotlight ? 0.42 : 0.24)) return 'legendary';
-      if (r < 0.85) return 'epic';
+      // Late-game Act I: Rare & Epic backbone, Legendary stays exciting & rare (10%~14%)
+      if (r < (isSpotlight ? 0.14 : 0.08)) return 'legendary';
+      if (r < (isSpotlight ? 0.58 : 0.44)) return 'epic';
       return 'rare';
     }
     if (cleared === 2) {
-      if (r < (isSpotlight ? 0.28 : 0.14)) return 'legendary';
-      if (r < 0.72) return 'epic';
-      return 'rare';
+      // Ch.3 cleared: Uncommon/Rare mainstay, Epic occasional (14%~20%), Legendary very rare (2%)
+      if (r < (isSpotlight ? 0.03 : 0.015)) return 'legendary';
+      if (r < (isSpotlight ? 0.22 : 0.14)) return 'epic';
+      if (r < 0.72) return 'rare';
+      return 'uncommon';
     }
     if (cleared === 1) {
-      if (r < (isSpotlight ? 0.14 : 0.06)) return 'legendary';
-      if (r < (isSpotlight ? 0.56 : 0.36)) return 'epic';
-      return 'rare';
+      // Ch.2 unlocked: Mostly Uncommon (58%) & Rare (35%), rare Epic sighting (6.5%)
+      if (r < (isSpotlight ? 0.01 : 0.004)) return 'legendary';
+      if (r < (isSpotlight ? 0.09 : 0.05)) return 'epic';
+      if (r < (isSpotlight ? 0.46 : 0.36)) return 'rare';
+      return 'uncommon';
     }
-    // Early game (Ch.0): exciting chance for Rare (1-socket) or Spotlight Epic!
-    if (r < (isSpotlight ? 0.25 : 0.08)) return 'epic';
-    if (r < (isSpotlight ? 0.78 : 0.55)) return 'rare';
-    return 'uncommon';
+    // Ch.1 Fresh Trainee: Mostly Common (36%) & Uncommon (52%), Rare (11%) feels special, Epic 1%!
+    if (r < (isSpotlight ? 0.02 : 0.005)) return 'epic';
+    if (r < (isSpotlight ? 0.18 : 0.1)) return 'rare';
+    if (r < 0.65) return 'uncommon';
+    return 'common';
   };
 
   const stock: FeaturedGearOffer[] = [];

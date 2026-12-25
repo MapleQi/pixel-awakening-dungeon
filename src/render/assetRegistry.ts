@@ -63,6 +63,7 @@ const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
   shrine: { baseScale: 1.22 },
   lamp: { baseScale: 1.08 },
   portal_dungeon: { baseScale: 1.52 },
+  portal_blackhole: { baseScale: 1.48 },
   portal_tower: { baseScale: 1.52 },
   prop_bookshelf: { baseScale: 1.18 },
   prop_forge_hearth: { baseScale: 1.25 },

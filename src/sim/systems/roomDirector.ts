@@ -2,7 +2,7 @@ import { ENEMIES } from '../../content/enemies';
 import { rollSpireChoices, SPIRE_EVENTS, SPIRE_MAX_LAYERS } from '../../content/spire/spireEvents';
 import { AIHost, EnemyEntity, stepEnemyBrain } from '../ai/brains';
 import { createEffectContext, InputState } from '../core/types';
-import { SpireEventDef, SpireRunState } from '../rpg/types';
+import { SpireEventDef, SpireLayerMod, SpireRunState } from '../rpg/types';
 import { StatusContainer } from '../stats/statusSystem';
 import { sampleSpireSpawnPoint } from '../world/dungeonGen';
 import { spawnCreditOrb } from './lootSystem';
@@ -26,6 +26,7 @@ export function createInitialSpireState(): SpireRunState {
     eventType: 'swarm',
     eventName: '先锋热身战',
     eventTag: '第 1 层 · 开局热手',
+    activeMod: null,
     accentColor: ev.accentColor,
     lootMult: 1.0,
     bossOverdrive: false,
@@ -33,7 +34,7 @@ export function createInitialSpireState(): SpireRunState {
     timerTotal: 0,
     wavesSpawned: 0,
     wavesTotal: 2,
-    waveSpawnCd: 0.35,
+    waveSpawnCd: 0.9,
     hazardCd: 0,
     layerCleared: false,
     layerTransitionTimer: -1,
@@ -48,23 +49,27 @@ export function startSpireLayer(
   ctx: SimContext,
   layer: number,
   eventDef: SpireEventDef,
-  bossOverdrive = false
+  bossOverdrive = false,
+  mod: SpireLayerMod | null = null
 ): void {
   const spire = ctx.spire;
   if (!spire || !ctx.floor) return;
 
   spire.currentLayer = layer;
   spire.eventType = eventDef.type;
+  spire.activeMod = mod;
   spire.eventName = bossOverdrive ? `狂暴·${eventDef.name}` : eventDef.name;
-  spire.eventTag = bossOverdrive ? '赤金狂暴首领' : eventDef.tag;
+  spire.eventTag = mod ? `${eventDef.tag} · ${mod.name}` : bossOverdrive ? '赤金狂暴首领' : eventDef.tag;
   spire.accentColor = bossOverdrive ? 0xe63946 : eventDef.accentColor;
   spire.bossOverdrive = bossOverdrive;
   spire.timerTotal = eventDef.timedSec ?? 0;
   spire.timerRemaining = eventDef.timedSec ?? 0;
   spire.wavesSpawned = 0;
   spire.wavesTotal = eventDef.wavesTotal;
-  spire.waveSpawnCd = 0.35;
-  spire.hazardCd = eventDef.type === 'overload_survival' ? 1.5 : 0;
+  // Brief 0.95s staging pause so the Black-Hole Warp Curtain opens cleanly before enemies strike!
+  spire.waveSpawnCd = 0.95;
+  const hasMeteors = Boolean(eventDef.meteorsActive || mod?.meteorsActive);
+  spire.hazardCd = hasMeteors ? 2.1 : 0;
   spire.layerCleared = false;
   spire.layerTransitionTimer = -1;
   spire.spirePortal = null;
@@ -150,50 +155,51 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
   }
 
   const remaining = ctx.enemies.length + ctx.spawnPortals.length;
+  const evDef = SPIRE_EVENTS[spire.eventType];
+  const hasMeteors = Boolean(evDef.meteorsActive || spire.activeMod?.meteorsActive);
 
-  // 2. Timed Events: Treasure Rush (16s) & Overload Survival (18s)
+  // Periodic Meteor / Overload Bombardment hazard (for overload_survival, meteor_vault, or mod_starfall!)
+  if (hasMeteors && !spire.layerCleared && (spire.timerTotal === 0 || spire.timerRemaining > 0.8)) {
+    spire.hazardCd -= dt;
+    if (spire.hazardCd <= 0) {
+      spire.hazardCd = spire.eventType === 'meteor_vault' ? 1.45 : 1.75;
+      const ch = ctx.currentChapter;
+      const diff = ctx.currentDifficulty;
+      const bombDmg = Math.round(24 * ch.enemyDmgMult[diff]);
+      ctx.zones.push({
+        kind: 'enemy_bomb',
+        x: ctx.player.x + ctx.rng.range(-52, 52),
+        y: ctx.player.y + ctx.rng.range(-52, 52),
+        radius: 74,
+        life: 1.25,
+        maxLife: 1.25,
+        damage: bombDmg,
+      });
+      for (let k = 0; k < 2; k++) {
+        const pt = sampleSpireSpawnPoint(floor, ctx.rng, ctx.player.x, ctx.player.y, 90);
+        ctx.zones.push({
+          kind: 'enemy_bomb',
+          x: pt.x,
+          y: pt.y,
+          radius: 76,
+          life: 1.3,
+          maxLife: 1.3,
+          damage: bombDmg,
+        });
+      }
+    }
+  }
+
+  // 2. Timed Events: Treasure Rush (16s), Overload Survival (18s), Meteor Vault (15s)
   if (spire.timerTotal > 0) {
     spire.timerRemaining = Math.max(0, spire.timerRemaining - dt);
 
-    // Continuous pressure waves while timer ticks
     spire.waveSpawnCd -= dt;
-    const desiredActive = spire.eventType === 'treasure_rush' ? 6 : 5;
+    const isTreasureEvent = spire.eventType === 'treasure_rush' || spire.eventType === 'meteor_vault';
+    const desiredActive = isTreasureEvent ? 6 : 5;
     if (spire.waveSpawnCd <= 0 && remaining < desiredActive && spire.timerRemaining > 1.2) {
-      spawnSpireWave(ctx, spire.eventType === 'treasure_rush' ? 4 : 3);
-      spire.waveSpawnCd = spire.eventType === 'treasure_rush' ? 2.1 : 3.2;
-    }
-
-    // Overload Survival arcane bombardment telegraphs
-    if (spire.eventType === 'overload_survival' && spire.timerRemaining > 0.8) {
-      spire.hazardCd -= dt;
-      if (spire.hazardCd <= 0) {
-        spire.hazardCd = 1.65;
-        const ch = ctx.currentChapter;
-        const diff = ctx.currentDifficulty;
-        const bombDmg = Math.round(24 * ch.enemyDmgMult[diff]);
-        // 1 aimed near player's path + 2 random around dome
-        ctx.zones.push({
-          kind: 'enemy_bomb',
-          x: ctx.player.x + ctx.rng.range(-48, 48),
-          y: ctx.player.y + ctx.rng.range(-48, 48),
-          radius: 74,
-          life: 1.25,
-          maxLife: 1.25,
-          damage: bombDmg,
-        });
-        for (let k = 0; k < 2; k++) {
-          const pt = sampleSpireSpawnPoint(floor, ctx.rng, ctx.player.x, ctx.player.y, 90);
-          ctx.zones.push({
-            kind: 'enemy_bomb',
-            x: pt.x,
-            y: pt.y,
-            radius: 76,
-            life: 1.3,
-            maxLife: 1.3,
-            damage: bombDmg,
-          });
-        }
-      }
+      spawnSpireWave(ctx, isTreasureEvent ? 4 : 3);
+      spire.waveSpawnCd = isTreasureEvent ? 2.1 : 3.2;
     }
 
     // Timer expired -> Starlight Purification clears arena & drops bonus Golden Chest!
@@ -206,11 +212,9 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
       for (const e of survivors) {
         if (e.hp <= 0) continue;
         if (spire.eventType === 'overload_survival') {
-          // Purification pulse kills remaining mobs for full XP/credits!
           e.hp = 0;
           ctx.onEnemyKilled(e, createEffectContext('spire_purify', ['primary'], 0));
         } else {
-          // Treasure Rush mobs vanish in a burst of gold dust
           e.hp = 0;
           ctx.emit({ type: 'burst', x: e.x, y: e.y, color: 0xf1cf7a, count: 10, speed: 120 });
         }
@@ -222,7 +226,7 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
         x: floor.arenaCenterX,
         y: floor.arenaCenterY,
         radius: 360,
-        color: spire.eventType === 'treasure_rush' ? 0xf1cf7a : 0x66c7e8,
+        color: isTreasureEvent ? 0xf1cf7a : 0x66c7e8,
         life: 0.5,
       });
       ctx.spawnArenaChest(floor.arenaCenterX, floor.arenaCenterY);
@@ -233,7 +237,6 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
 
   // 3. Wave-based & Boss Events
   if (spire.eventType === 'boss_trial') {
-    // Boss victory is finalized via bossClearTimer inside onEnemyKilled + simulation.step
     return;
   }
 
@@ -249,7 +252,7 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
     if (spire.wavesSpawned < spire.wavesTotal) {
       spawnSpireWave(ctx);
     } else {
-      if (spire.eventType === 'elite_bounty') {
+      if (evDef.bonusChest) {
         ctx.spawnArenaChest(floor.arenaCenterX, floor.arenaCenterY);
       }
       completeCurrentSpireLayer(ctx);
@@ -363,7 +366,13 @@ export function openSpireChoiceBetweenLayers(ctx: SimContext): void {
   // Keep existing rolled choices if the player closed & reopened the portal on the same layer
   if (spire.pendingChoices.length === 0) {
     const activeIds = new Set(spire.activeBlessings.map((b) => b.id));
-    spire.pendingChoices = rollSpireChoices(spire.currentLayer + 1, spire.maxLayers, activeIds, ctx.rng);
+    spire.pendingChoices = rollSpireChoices(
+      spire.currentLayer + 1,
+      spire.maxLayers,
+      activeIds,
+      spire.eventType,
+      ctx.rng
+    );
   }
 
   // Clear transient combat visuals cleanly before opening choice screen
@@ -386,25 +395,35 @@ export function spawnSpireWave(ctx: SimContext, overrideCount?: number): void {
   const ch = ctx.currentChapter;
   const diff = ctx.currentDifficulty;
   const ev = SPIRE_EVENTS[spire.eventType];
+  const extraElites = spire.activeMod?.extraElites ?? 0;
 
   const baseCount =
     overrideCount ??
-    (spire.eventType === 'elite_bounty'
-      ? 3 + (diff === 'nightmare' ? 2 : diff === 'elite' ? 1 : 0)
-      : spire.eventType === 'sanctum_pact'
-        ? 4 + Math.min(2, ch.index)
-        : 5 + Math.min(3, ch.index) + (spire.currentLayer >= 3 ? 1 : 0) + (diff === 'nightmare' ? 2 : diff === 'elite' ? 1 : 0));
+    (spire.eventType === 'arcane_duel'
+      ? 2 + extraElites
+      : spire.eventType === 'elite_bounty'
+        ? 3 + extraElites + (diff === 'nightmare' ? 2 : diff === 'elite' ? 1 : 0)
+        : spire.eventType === 'ambush_blitz'
+          ? 7 + Math.min(3, ch.index) + (diff === 'nightmare' ? 2 : 0)
+          : spire.eventType === 'sanctum_pact'
+            ? 4 + Math.min(2, ch.index)
+            : 5 + Math.min(3, ch.index) + (spire.currentLayer >= 3 ? 1 : 0) + (diff === 'nightmare' ? 2 : diff === 'elite' ? 1 : 0));
 
   for (let i = 0; i < baseCount; i++) {
     const defId = ctx.rng.pick(ch.monsterPool);
     let isElite = false;
-    if (spire.eventType === 'elite_bounty') {
-      isElite = i < Math.max(2, ev.eliteCount);
+    if (spire.eventType === 'arcane_duel') {
+      isElite = true;
+    } else if (spire.eventType === 'elite_bounty') {
+      isElite = i < Math.max(2, ev.eliteCount + extraElites);
     } else if (spire.eventType !== 'treasure_rush' && spire.eventType !== 'sanctum_pact') {
-      isElite = i < ev.eliteCount && (spire.currentLayer >= 2 || diff !== 'normal' || ctx.rng.chance(0.4));
+      isElite =
+        i < ev.eliteCount + extraElites &&
+        (spire.currentLayer >= 2 || extraElites > 0 || diff !== 'normal' || ctx.rng.chance(0.42));
     }
 
     const pt = sampleSpireSpawnPoint(floor, ctx.rng, ctx.player.x, ctx.player.y, 185);
+    const isTreasureEvent = spire.eventType === 'treasure_rush' || spire.eventType === 'meteor_vault';
     ctx.spawnPortals.push({
       roomId: 0,
       defId,
@@ -414,7 +433,7 @@ export function spawnSpireWave(ctx: SimContext, overrideCount?: number): void {
       timer: 0.62,
       maxTimer: 0.62,
       isBoss: false,
-      color: spire.eventType === 'treasure_rush' ? 0xf1cf7a : isElite ? 0xfacc15 : spire.accentColor,
+      color: isTreasureEvent ? 0xf1cf7a : isElite ? 0xfacc15 : spire.accentColor,
     });
   }
 }
@@ -465,13 +484,23 @@ export function materializeEnemy(
   const diff = ctx.currentDifficulty;
   const spire = ctx.spire;
   const ev = spire ? SPIRE_EVENTS[spire.eventType] : SPIRE_EVENTS.swarm;
+  const mod = spire?.activeMod;
   const layerScale = spire ? 1 + (spire.currentLayer - 1) * 0.08 : 1;
   const overdriveMult = def.isBoss && spire?.bossOverdrive ? 1.22 : 1.0;
-  const isTreasureMob = spire?.eventType === 'treasure_rush' && !def.isBoss;
+  const isTreasureMob = (spire?.eventType === 'treasure_rush' || spire?.eventType === 'meteor_vault') && !def.isBoss;
 
-  const hpMult = ch.enemyHpMult[diff] * ev.enemyHpMult * layerScale * overdriveMult * (elite ? 1.85 : 1.0);
-  const dmgMult = ch.enemyDmgMult[diff] * ev.enemyDmgMult * (1 + (layerScale - 1) * 0.5) * overdriveMult * (elite ? 1.25 : 1.0);
+  const hpMult =
+    ch.enemyHpMult[diff] * ev.enemyHpMult * (mod?.enemyHpMult ?? 1.0) * layerScale * overdriveMult * (elite ? 1.85 : 1.0);
+  const dmgMult =
+    ch.enemyDmgMult[diff] *
+    ev.enemyDmgMult *
+    (mod?.enemyDmgMult ?? 1.0) *
+    (1 + (layerScale - 1) * 0.5) *
+    overdriveMult *
+    (elite ? 1.25 : 1.0);
+  const spdMult = (ev.enemySpeedMult ?? 1.0) * (mod?.enemySpeedMult ?? 1.0) * (diff === 'nightmare' ? 1.12 : 1.0);
   const lootMult = spire?.lootMult ?? 1.0;
+  const creditModMult = 1 + (mod?.creditBonusPct ?? 0);
 
   const enemy: EnemyEntity = {
     id: ctx.nextId(),
@@ -485,15 +514,15 @@ export function materializeEnemy(
     y,
     kbX: 0,
     kbY: 0,
-    radius: def.radius * (elite ? 1.15 : 1.0),
-    scale: def.scale * (elite ? 1.15 : 1.0),
+    radius: def.radius * (elite ? (spire?.eventType === 'arcane_duel' ? 1.28 : 1.15) : 1.0),
+    scale: def.scale * (elite ? (spire?.eventType === 'arcane_duel' ? 1.28 : 1.15) : 1.0),
     color: isTreasureMob ? 0xf1cf7a : def.bulletColor ?? ctx.currentBiome.accentGlow,
     hp: Math.round(def.hp * hpMult),
     maxHp: Math.round(def.hp * hpMult),
-    speed: def.speed * (diff === 'nightmare' ? 1.12 : 1.0) * (isTreasureMob ? 1.18 : 1.0),
+    speed: def.speed * spdMult,
     damage: Math.round(def.damage * dmgMult),
     xp: Math.round(def.xp * ch.rewardMult[diff] * lootMult * (elite ? 2.1 : 1.0)),
-    credits: Math.round(def.credits * ch.rewardMult[diff] * lootMult * (isTreasureMob ? 2.4 : elite ? 2.2 : 1.0)),
+    credits: Math.round(def.credits * ch.rewardMult[diff] * lootMult * creditModMult * (isTreasureMob ? 2.4 : elite ? 2.2 : 1.0)),
     brain: def.brain,
     fireRate: def.brain === 'mage' ? 2.2 : 1.9,
     projSpeed: 300 + ch.index * 16,
