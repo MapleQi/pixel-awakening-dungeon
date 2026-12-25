@@ -322,16 +322,93 @@ function paintTownDecorFromDef(ctx: CanvasRenderingContext2D, townDef: TownScene
   }
 }
 
+function paintSpireArenaDecor(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  theme: BiomeThemeDef
+): void {
+  // Subtle recessed dark stone ceremonial ring around central astrolabe
+  ctx.fillStyle = 'rgba(18, 11, 7, 0.42)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 158, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = rgbCss(theme.floorAccent, 0.92);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 146, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Concentric burnished brass & arcane inlaid rings
+  ctx.strokeStyle = '#c89131';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 146, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(241, 207, 122, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 132, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = rgbCss(theme.accentGlow, 0.85, 0.45);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 8 radial compass spokes
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(241, 207, 122, 0.5)' : 'rgba(200, 145, 49, 0.28)';
+    ctx.lineWidth = i % 2 === 0 ? 2.5 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 28, cy + Math.sin(a) * 28);
+    ctx.lineTo(cx + Math.cos(a) * 144, cy + Math.sin(a) * 144);
+    ctx.stroke();
+  }
+
+  // 12 brass perimeter astrolabe studs
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.fillStyle = '#f6dc8d';
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * 139, cy + Math.sin(a) * 139, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Central 8-point Academy Star Emblem
+  ctx.fillStyle = '#c89131';
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    const r = i % 2 === 0 ? 36 : 14;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = rgbCss(theme.accentGlow, 1.0, 0.82);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 /**
  * GPU-safe chunked tilemap baker:
- * Renders Town Halls (from TownSceneDef) and 4 Dungeon Biomes (from BiomeThemeDef)
+ * Renders Town Halls (from TownSceneDef) and 4 Biome Trial Spire Arenas (from BiomeThemeDef)
  * into nearest-neighbor cached chunk textures.
  */
 export function bakeSceneTilemap(
   floorLayer: Container,
   grid: TileGrid,
   theme: BiomeThemeDef,
-  townDef: TownSceneDef | null
+  townDef: TownSceneDef | null,
+  spireCenter: { x: number; y: number } | null = null
 ): Texture[] {
   const textures: Texture[] = [];
   const isTown = townDef !== null;
@@ -400,6 +477,8 @@ export function bakeSceneTilemap(
 
       if (townDef && tx0 === 0 && ty0 === 0) {
         paintTownDecorFromDef(ctx, townDef);
+      } else if (spireCenter && tx0 === 0 && ty0 === 0) {
+        paintSpireArenaDecor(ctx, spireCenter.x, spireCenter.y, theme);
       }
 
       const tex = Texture.from(c);

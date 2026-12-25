@@ -21,6 +21,8 @@ import {
   MechanicId,
   RpgSaveProfile,
   RunLootTracker,
+  SpireRunState,
+  SpireWarpBanner,
   TownNpcDef,
 } from './rpg/types';
 import { TriggerBus } from './rules/triggerBus';
@@ -47,7 +49,16 @@ import {
   stepPickups,
 } from './systems/lootSystem';
 import { stepPet } from './systems/petSystem';
-import { spawnMinionInRoom as sysSpawnMinionInRoom, stepEnemies, stepRoomProgression, stepSpawnPortals } from './systems/roomDirector';
+import {
+  activateSpirePortal,
+  createInitialSpireState,
+  spawnBossVictoryPortal,
+  spawnMinionInRoom as sysSpawnMinionInRoom,
+  startSpireLayer,
+  stepEnemies,
+  stepRoomProgression,
+  stepSpawnPortals,
+} from './systems/roomDirector';
 import {
   ChestEntity,
   clamp,
@@ -101,6 +112,7 @@ export class GameSimulation implements AIHost, SimContext {
   // Worlds
   town: GeneratedTown | null = null;
   floor: GeneratedFloor | null = null;
+  spire: SpireRunState | null = null;
   currentChapter: ChapterDef;
   currentDifficulty: Difficulty = 'normal';
   currentBiome: BiomeThemeDef;
@@ -134,6 +146,8 @@ export class GameSimulation implements AIHost, SimContext {
   onProfileMutated?: () => void;
   onTownNpcInteract?: (npcId: TownNpcDef['id']) => void;
   onDungeonSettled?: (outcome: 'victory' | 'defeat' | 'extracted', loot: RunLootTracker) => void;
+  onSpireChoiceReady?: () => void;
+  onSpireWarp?: (banner: Omit<SpireWarpBanner, 'id'>) => void;
 
   private entityIdSeq = 1;
   private toastIdSeq = 1;
@@ -249,7 +263,8 @@ export class GameSimulation implements AIHost, SimContext {
     const oldMax = Math.max(1, this.build.stats.maxHp);
     const ratio = preserveHpRatio ? clamp(this.player.hp / oldMax, 0.05, 1) : 1;
 
-    this.build = computeCharacterBuild(this.profile);
+    const runBlessings = this.sceneMode === 'dungeon' ? this.spire?.activeBlessings : undefined;
+    this.build = computeCharacterBuild(this.profile, runBlessings);
     this.stats = new StatPipeline({ ...this.build.stats });
     this.activeMechanics = new Set(this.build.activeMechanics);
     this.player.hp = preserveHpRatio
@@ -265,6 +280,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.sceneMode = 'town';
     this.state = 'town';
     this.floor = null;
+    this.spire = null;
     this.runLoot = null;
     this.activeBoss = null;
     this.bossClearTimer = -1;
@@ -306,12 +322,13 @@ export class GameSimulation implements AIHost, SimContext {
     const runSeed = seed ?? ((Date.now() ^ Math.imul(chapterIndex, 0x9e3779b1)) >>> 0);
     this.rng = new SeededRNG(runSeed);
     this.floor = generateDungeonFloor(chapterIndex, runSeed);
+    this.spire = createInitialSpireState();
     this.syncBuildFromProfile(false);
 
     const startRoom = this.floor.rooms[this.floor.startRoomId];
     this.currentRoomId = startRoom.id;
-    this.player.x = startRoom.cx;
-    this.player.y = startRoom.cy;
+    this.player.x = this.floor.arenaCenterX;
+    this.player.y = this.floor.arenaCenterY;
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.shield = 0;
@@ -327,24 +344,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.pet.y = this.player.y + 18;
     this.pet.targetPickupId = null;
 
-    for (const c of this.floor.crateSpawns) {
-      this.crates.push({
-        id: this.nextId(),
-        roomId: c.roomId,
-        x: c.x,
-        y: c.y,
-        hp: 28 * this.currentChapter.enemyHpMult[difficulty],
-        radius: 17,
-        hitFlash: 0,
-      });
-    }
-    for (const r of this.floor.rooms) {
-      if (r.type === 'treasure') {
-        this.chests.push({ id: this.nextId(), roomId: r.id, x: r.cx, y: r.cy, opened: false, bob: 0 });
-      } else if (r.type === 'shrine') {
-        this.shrines.push({ roomId: r.id, x: r.cx, y: r.cy, used: false });
-      }
-    }
+    this.replenishArenaCrates();
 
     this.runLoot = {
       chapterIndex,
@@ -356,6 +356,9 @@ export class GameSimulation implements AIHost, SimContext {
       itemsCollected: [],
       gemsCollected: [],
       kills: 0,
+      layersCleared: 0,
+      maxLayers: this.spire.maxLayers,
+      finalLootMult: 1.0,
       bossDefeated: false,
       extractedCleanly: false,
       lostCredits: 0,
@@ -364,11 +367,100 @@ export class GameSimulation implements AIHost, SimContext {
     };
 
     this.emit({ type: 'bgm', mode: 'battle' });
+    this.emit({ type: 'sfx', name: 'warp' });
+    this.onSpireWarp?.({
+      layer: 1,
+      maxLayers: this.spire.maxLayers,
+      eventName: `${this.currentChapter.name} · ${this.spire.eventName}`,
+      lootMult: this.spire.lootMult,
+      accentColor: this.spire.accentColor,
+      isBoss: false,
+    });
     this.emit({
       type: 'notice',
-      text: `目标：深入清理异象并击败【${this.currentChapter.bossName}】`,
+      text: `第 1/${this.spire.maxLayers} 层 · ${this.spire.eventName}（5 层逐层深潜，直面【${this.currentChapter.bossName}】）`,
       kind: 'wave',
     });
+  }
+
+  spawnArenaChest(x: number, y: number): void {
+    this.chests.push({ id: this.nextId(), roomId: 0, x, y, opened: false, bob: 0 });
+  }
+
+  replenishArenaCrates(): void {
+    if (!this.floor) return;
+    this.crates.length = 0;
+    for (const c of this.floor.crateSpawns) {
+      this.crates.push({
+        id: this.nextId(),
+        roomId: c.roomId,
+        x: c.x,
+        y: c.y,
+        hp: 28 * this.currentChapter.enemyHpMult[this.currentDifficulty],
+        radius: 17,
+        hitFlash: 0,
+      });
+    }
+  }
+
+  selectSpireChoice(choiceId: string): boolean {
+    if (this.state !== 'spire_choice' || !this.spire) return false;
+    const choice = this.spire.pendingChoices.find((c) => c.id === choiceId);
+    if (!choice) return false;
+
+    // 1. Apply temporary Run Blessing & recalculate live build/CP cleanly
+    this.spire.activeBlessings.push(choice.blessing);
+    this.spire.lootMult = Math.round((this.spire.lootMult + choice.riskBonus) * 100) / 100;
+    this.syncBuildFromProfile(true);
+
+    if (choice.blessing.instantHealPct) {
+      this.healPlayer(this.build.stats.maxHp * choice.blessing.instantHealPct, false);
+    }
+    if (choice.blessing.instantShieldPct) {
+      this.player.shield = Math.min(
+        this.build.stats.maxHp * 0.7,
+        this.player.shield + this.build.stats.maxHp * choice.blessing.instantShieldPct
+      );
+    }
+
+    // 2. Refresh perimeter supply crates, recenter hero, & warp into next Trial Spire layer!
+    this.replenishArenaCrates();
+    if (this.floor) {
+      this.player.x = this.floor.arenaCenterX;
+      this.player.y = this.floor.arenaCenterY;
+      this.pet.x = this.player.x - 34;
+      this.pet.y = this.player.y + 18;
+    }
+    this.state = 'dungeon_playing';
+    this.emit({ type: 'sfx', name: 'warp' });
+    startSpireLayer(this, choice.nextLayer, choice.event, choice.bossOverdrive, choice.mod ?? null);
+    this.onSpireWarp?.({
+      layer: choice.nextLayer,
+      maxLayers: this.spire.maxLayers,
+      eventName: this.spire.eventName,
+      modName: choice.mod?.name,
+      blessingName: choice.blessing.name,
+      lootMult: this.spire.lootMult,
+      accentColor: this.spire.accentColor,
+      isBoss: choice.event.type === 'boss_trial',
+    });
+    return true;
+  }
+
+  closeSpireChoice(): void {
+    if (this.state === 'spire_choice') {
+      this.state = 'dungeon_playing';
+      this.setInteractCooldown(0.3);
+    }
+  }
+
+  interactSpirePortal(): boolean {
+    if (this.sceneMode !== 'dungeon' || this.state !== 'dungeon_playing') return false;
+    const portal = this.spire?.spirePortal;
+    if (!portal?.active) return false;
+    if (dist(this.player.x, this.player.y, portal.x, portal.y) > 120) return false;
+    this.setInteractCooldown(0.3);
+    return activateSpirePortal(this);
   }
 
   private clearCombatEntities(): void {
@@ -385,9 +477,9 @@ export class GameSimulation implements AIHost, SimContext {
   }
 
   canSafeExtract(): boolean {
-    if (this.sceneMode !== 'dungeon' || this.state !== 'dungeon_playing' || !this.floor) return false;
-    const room = this.floor.rooms[this.currentRoomId];
-    return Boolean(room && room.state !== 'locked' && this.spawnPortals.length === 0);
+    if (this.sceneMode !== 'dungeon' || !this.spire) return false;
+    if (this.state === 'spire_choice') return true;
+    return this.state === 'dungeon_playing' && this.spire.layerCleared;
   }
 
   extractFromDungeon(): boolean {
@@ -423,7 +515,7 @@ export class GameSimulation implements AIHost, SimContext {
 
     this.stepPlayerDungeon(dt, input);
     stepPet(this, dt, true);
-    stepRoomProgression(this);
+    stepRoomProgression(this, dt, input);
     stepSpawnPortals(this, dt);
     stepEnemies(this, dt, this);
     stepPlayerProjectiles(this, dt);
@@ -440,7 +532,7 @@ export class GameSimulation implements AIHost, SimContext {
         pk.y += Math.sin(ang) * 520 * dt;
       }
       if (this.bossClearTimer <= 0) {
-        this.finalizeDungeonRun('victory');
+        spawnBossVictoryPortal(this);
       }
     }
   }
@@ -531,6 +623,10 @@ export class GameSimulation implements AIHost, SimContext {
 
   getNearbyDungeonInteractLabel(): string | null {
     if (this.sceneMode !== 'dungeon') return null;
+    const portal = this.spire?.spirePortal;
+    if (portal?.active && dist(this.player.x, this.player.y, portal.x, portal.y) < 105) {
+      return portal.kind === 'victory' ? '凯旋传送门 · 通关结算' : '星辉传送门 · 抉择下一层';
+    }
     for (const sh of this.shrines) {
       if (!sh.used && dist(this.player.x, this.player.y, sh.x, sh.y) < 75) {
         return '饮用星泉回复';

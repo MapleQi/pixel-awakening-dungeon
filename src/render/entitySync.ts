@@ -25,7 +25,9 @@ export class EntitySync {
 
   private playerSprite: Sprite;
   private weaponSprite: Sprite;
+  private weaponFlipY = 1;
   private petSprite: Sprite;
+  private spirePortalSprite: Sprite;
   private playerTitleText: Text;
   private npcInteractPrompt: Text;
 
@@ -53,6 +55,11 @@ export class EntitySync {
     this.petSprite.anchor.set(0.5, 0.68);
     this.petSprite.visible = false;
     this.entityLayer.addChild(this.petSprite);
+
+    this.spirePortalSprite = new Sprite(this.assets.get('portal_blackhole').frames[0]);
+    this.spirePortalSprite.anchor.set(0.5, 0.52);
+    this.spirePortalSprite.visible = false;
+    this.entityLayer.addChild(this.spirePortalSprite);
 
     this.playerTitleText = new Text({
       text: '',
@@ -245,14 +252,23 @@ export class EntitySync {
       this.weaponSprite.visible = true;
       this.weaponSprite.texture = wSet.frames[wIdx];
       const ang = sim.player.aimAngle;
-      const distOff = 15 - sim.player.recoil * 0.6;
+      const cosA = Math.cos(ang);
+      if (cosA < -0.18) this.weaponFlipY = -1;
+      else if (cosA > 0.18) this.weaponFlipY = 1;
+
+      const isBlade = sim.build.weaponArchetype === 'pen_blade';
+      const swingDir = sim.player.attackCounter % 2 === 0 ? 1 : -1;
+      const swingProgress = Math.min(1, sim.player.recoil / 7);
+      const swingRot = isBlade ? swingDir * (0.95 - swingProgress * 1.9) * (swingProgress > 0.02 ? 1 : 0) : 0;
+      const distOff = isBlade ? 14 + swingProgress * 4 : 15 - sim.player.recoil * 0.6;
+      const finalAng = ang + swingRot;
+
       this.weaponSprite.position.set(
-        sim.player.x + Math.cos(ang) * distOff,
-        sim.player.y - 2 + Math.sin(ang) * distOff
+        sim.player.x + Math.cos(finalAng) * distOff,
+        sim.player.y - 2 + Math.sin(finalAng) * distOff
       );
-      this.weaponSprite.rotation = ang;
-      const flipY = Math.cos(ang) < 0 ? -1 : 1;
-      this.weaponSprite.scale.set(wSet.baseScale, wSet.baseScale * flipY);
+      this.weaponSprite.rotation = finalAng;
+      this.weaponSprite.scale.set(wSet.baseScale, wSet.baseScale * this.weaponFlipY);
       this.weaponSprite.zIndex = sim.player.y + 2;
     } else {
       this.weaponSprite.visible = false;
@@ -273,6 +289,7 @@ export class EntitySync {
     }
 
     if (sim.sceneMode === 'town') {
+      this.spirePortalSprite.visible = false;
       this.syncTownDynamic(sim);
     } else if (sim.sceneMode === 'dungeon') {
       this.syncDungeonDynamic(sim);
@@ -338,7 +355,61 @@ export class EntitySync {
     if (!sim.floor) return;
     const grid = sim.floor.grid;
 
-    // 1. Gilded Arcane Barrier Seals
+    // 1. Live Rotating Spire Astrolabe Floor Seal (tints dynamically to active layer event!)
+    if (sim.floor.isSpireArena && sim.spire) {
+      const cx = sim.floor.arenaCenterX;
+      const cy = sim.floor.arenaCenterY;
+      const col = sim.spire.accentColor;
+      const rot = sim.simTime * (sim.spire.eventType === 'overload_survival' ? 0.9 : 0.35);
+      const pulse = 0.65 + Math.sin(sim.simTime * 4) * 0.25;
+      this.groundFxLayer.circle(cx, cy, 114).stroke({ color: col, width: 2.2, alpha: 0.28 * pulse });
+      this.groundFxLayer.circle(cx, cy, 150).stroke({ color: col, width: 1.6, alpha: 0.22 * pulse });
+      for (let i = 0; i < 6; i++) {
+        const a = rot + (i / 6) * Math.PI * 2;
+        this.groundFxLayer
+          .circle(cx + Math.cos(a) * 114, cy + Math.sin(a) * 114, 4)
+          .fill({ color: col, alpha: 0.65 * pulse });
+      }
+      if (sim.spire.layerCleared) {
+        this.groundFxLayer.circle(cx, cy, 88).fill({ color: 0xf1cf7a, alpha: 0.12 * pulse });
+      }
+    }
+
+    // 1.5 Interactive Event-Horizon Black Hole Spire Portal
+    const spPortal = sim.spire?.spirePortal;
+    if (spPortal?.active) {
+      const isWinPortal = spPortal.kind === 'victory';
+      const pSet = this.assets.get('portal_blackhole');
+      const pf = Math.floor(sim.simTime * 7.5) % pSet.frames.length;
+      this.spirePortalSprite.visible = true;
+      this.spirePortalSprite.texture = pSet.frames[pf];
+      this.spirePortalSprite.tint = isWinPortal ? 0xffe49e : 0xffffff;
+      this.spirePortalSprite.position.set(spPortal.x, spPortal.y + Math.sin(sim.simTime * 3.2) * 3);
+      const scalePulse = 1 + Math.sin(sim.simTime * 4.2) * 0.04;
+      this.spirePortalSprite.scale.set(pSet.baseScale * (isWinPortal ? 1.15 : 1.0) * scalePulse);
+      this.spirePortalSprite.zIndex = spPortal.y - 6;
+
+      const glowCol = isWinPortal ? 0xf6dc8d : 0xa855f7;
+      const ringCol = isWinPortal ? 0xf59e0b : 0x7c3aed;
+      const pPulse = 1 + Math.sin(sim.simTime * 5) * 0.08;
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 52 * pPulse).fill({ color: 0x0b0614, alpha: 0.42 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 54 * pPulse).stroke({ color: ringCol, width: 3, alpha: 0.78 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 40 * pPulse).stroke({ color: glowCol, width: 1.8, alpha: 0.85 });
+
+      // 8 inward-spiraling gravitational accretion particles
+      for (let k = 0; k < 8; k++) {
+        const prog = (sim.simTime * 0.75 + k * 0.125) % 1;
+        const rad = 64 * (1 - prog * 0.72);
+        const ang = sim.simTime * 2.6 + k * ((Math.PI * 2) / 8) + prog * 1.9;
+        this.groundFxLayer
+          .circle(spPortal.x + Math.cos(ang) * rad, spPortal.y + Math.sin(ang) * rad * 0.78, 2.6 * (1 - prog * 0.4))
+          .fill({ color: k % 2 === 0 ? 0xf6dc8d : glowCol, alpha: (1 - prog) * 0.92 });
+      }
+    } else {
+      this.spirePortalSprite.visible = false;
+    }
+
+    // Legacy gate fallback (no-op on gate-free Spire Arenas)
     for (const r of sim.floor.rooms) {
       if (r.state !== 'locked') continue;
       for (const g of r.gateTiles) {
@@ -488,6 +559,8 @@ export class EntitySync {
         }
       } else if (e.elite) {
         this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 7).stroke({ color: 0xf1cf7a, width: 2.2, alpha: 0.8 });
+      } else if (sim.spire?.eventType === 'treasure_rush') {
+        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 5).stroke({ color: 0xf6dc8d, width: 1.8, alpha: 0.72 });
       }
 
       if (e.aiState === 'telegraph' || e.aiState === 'laser_windup' || e.aiState === 'clock_windup') {

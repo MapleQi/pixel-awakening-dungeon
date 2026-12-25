@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { buyCatalogGear, buyFeaturedGear, rollFeaturedGearStock } from '../src/content/shop/gearShop';
+import { rollSpireChoices } from '../src/content/spire/spireEvents';
 import { createFreshRpgProfile, SaveManager } from '../src/platform/saveManager';
 import { SeededRNG } from '../src/sim/core/rng';
 import {
@@ -137,5 +139,50 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
     expect(res.ok).toBe(true);
     expect(save2.profile.credits).toBe(9876);
     expect(save2.profile.level).toBe(12);
+  });
+
+  it('supports dedicated Gear Merchant featured rolls and catalog purchases', () => {
+    const rng = new SeededRNG(888);
+    const profile = createFreshRpgProfile(888);
+    profile.credits = 2000;
+
+    const stock = rollFeaturedGearStock(profile, rng);
+    expect(stock.length).toBe(6);
+
+    const first = stock[0];
+    const bought = buyFeaturedGear(profile, stock, first.item.uid);
+    expect(bought.ok).toBe(true);
+    expect(first.sold).toBe(true);
+    expect(profile.inventory.some((i) => i.uid === first.item.uid)).toBe(true);
+
+    const catRes = buyCatalogGear(profile, 'gear_wpn_cube_t1_unc', rng);
+    expect(catRes.ok).toBe(true);
+    expect(catRes.item?.templateId).toBe('wpn_cube_t1');
+
+    // Early-game (Ch.0) featured gear rarity curve must keep high rarities genuinely rare
+    let epicOrLeg = 0;
+    let legCount = 0;
+    const totalRolls = 50;
+    for (let i = 0; i < totalRolls; i++) {
+      const s = rollFeaturedGearStock(profile, new SeededRNG(1000 + i * 37));
+      for (const entry of s) {
+        if (entry.item.rarity === 'epic' || entry.item.rarity === 'legendary') epicOrLeg++;
+        if (entry.item.rarity === 'legendary') legCount++;
+      }
+    }
+    expect(legCount).toBe(0);
+    expect(epicOrLeg / (totalRolls * 6)).toBeLessThan(0.06);
+
+    // Spire Layer 2 choices must truly randomize across the expanded 9-event pool & avoid repeating prevEvent
+    const seenTypes = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const cards = rollSpireChoices(2, 5, new Set(), 'swarm', new SeededRNG(2000 + i * 73));
+      expect(cards.length).toBe(3);
+      for (const c of cards) {
+        expect(c.event.type).not.toBe('swarm');
+        seenTypes.add(c.event.type);
+      }
+    }
+    expect(seenTypes.size).toBeGreaterThanOrEqual(7);
   });
 });

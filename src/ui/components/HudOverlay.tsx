@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getMainQuest } from '../../content/quests/quests';
 import { isMainQuestReadyToClaim, xpRequiredForNextLevel } from '../../sim/rpg/progression';
 import { GameBridge } from '../gameBridge';
@@ -8,85 +8,11 @@ interface Props {
   bridge: GameBridge;
 }
 
-const DungeonMinimap: React.FC<{ bridge: GameBridge }> = ({ bridge }) => {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-  const { sim } = bridge;
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas || !sim.floor) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Antique sepia parchment cartography background
-    ctx.fillStyle = '#ebd7ad';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#b49056';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(2, 2, w - 4, h - 4);
-
-    const rooms = sim.floor.rooms;
-    const cellW = 22;
-    const cellH = 16;
-    const padX = (w - 5 * cellW) / 2;
-    const padY = (h - 5 * cellH) / 2;
-
-    ctx.strokeStyle = '#755331';
-    ctx.lineWidth = 2.5;
-    for (const r of rooms) {
-      if (!r.discovered) continue;
-      const rx = padX + r.gx * cellW + cellW / 2;
-      const ry = padY + r.gy * cellH + cellH / 2;
-      for (const nbId of r.neighbors) {
-        const nb = rooms[nbId];
-        if (!nb.discovered || nb.id < r.id) continue;
-        ctx.beginPath();
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(padX + nb.gx * cellW + cellW / 2, padY + nb.gy * cellH + cellH / 2);
-        ctx.stroke();
-      }
-    }
-
-    for (const r of rooms) {
-      if (!r.discovered) continue;
-      const x = padX + r.gx * cellW + 3;
-      const y = padY + r.gy * cellH + 2;
-      const rw = cellW - 6;
-      const rh = cellH - 4;
-
-      let fill = '#bfa171';
-      if (r.type === 'start') fill = '#275b8e';
-      else if (r.type === 'boss') fill = r.state === 'cleared' ? '#6a2b8c' : '#942126';
-      else if (r.type === 'treasure') fill = '#c8963e';
-      else if (r.type === 'shrine') fill = '#236842';
-      else if (r.state === 'cleared') fill = '#9c7c4f';
-      else if (r.state === 'locked') fill = '#8a2327';
-
-      ctx.fillStyle = fill;
-      ctx.fillRect(x, y, rw, rh);
-      const isCur = r.id === sim.currentRoomId;
-      ctx.strokeStyle = isCur ? '#942126' : '#3a2212';
-      ctx.lineWidth = isCur ? 2 : 1;
-      ctx.strokeRect(x, y, rw, rh);
-      if (isCur) {
-        ctx.fillStyle = '#f8ecd3';
-        ctx.fillRect(x + rw / 2 - 2, y + rh / 2 - 2, 4, 4);
-      }
-    }
-  });
-
-  return <canvas ref={ref} width={124} height={90} className="minimap-canvas" />;
-};
-
 export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const [, setHudTick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      // Isolated 12Hz refresh for live HP/shield/CD/minimap/boss bars without re-rendering modals!
+      // Isolated 12Hz refresh for live HP/shield/CD/Spire timer/boss bars without re-rendering modals!
       if (bridge.sim.sceneMode === 'dungeon' || bridge.modal === 'none') {
         setHudTick((t) => t + 1);
       }
@@ -99,6 +25,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const b = sim.build;
   const inTown = sim.sceneMode === 'town';
   const inDungeon = sim.sceneMode === 'dungeon';
+  const spire = sim.spire;
 
   const xpNeed = xpRequiredForNextLevel(p.level);
   const xpPct = Math.min(100, (p.xp / Math.max(1, xpNeed)) * 100);
@@ -151,12 +78,24 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               </span>
               {inDungeon && sim.runLoot && (
                 <span className="pouch-pill">
-                  袋内 +{sim.runLoot.creditsCollected}币 · {sim.runLoot.itemsCollected.length}装
+                  袋内 +{sim.runLoot.creditsCollected}币 · {sim.runLoot.gemsCollected.length}石
                 </span>
               )}
             </div>
           </div>
         </div>
+
+        {/* Active Spire Run Blessings Badges */}
+        {inDungeon && spire && spire.activeBlessings.length > 0 && (
+          <div className="spire-blessing-strip">
+            {spire.activeBlessings.map((bl, idx) => (
+              <span key={`${bl.id}_${idx}`} className="sbl-chip" title={bl.shortDesc}>
+                <PxIcon bridge={bridge} name={bl.iconKey} size="xs" />
+                <span>{bl.name}</span>
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Pinned Parchment Quest Dispatch Note in Town */}
         {inTown && mainQuest && (
@@ -187,14 +126,53 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Top Center: Dungeon Location Banner / Boss Bar / Notice / CP Delta */}
+      {/* Top Center: Astral Trial Spire Progress Plaque / Timed Event Bar / Boss Bar / Notices */}
       <div className="hud-tc">
-        {inDungeon && (
-          <div className="loc-pill">
-            <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
-            <span>
-              {sim.currentChapter.name} [{diffName}]
-            </span>
+        {inDungeon && spire && (
+          <div className="spire-hud-plaque">
+            <div className="shp-top">
+              <span className="shp-loc">
+                <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
+                <span>
+                  {sim.currentChapter.name} [{diffName}]
+                </span>
+              </span>
+              <span className="shp-mult num-font">掉落 ×{spire.lootMult.toFixed(2)}</span>
+            </div>
+            <div className="shp-layers-row">
+              <span className="shp-cur-label">
+                第 <b className="num-font">{spire.currentLayer}/{spire.maxLayers}</b> 层 · {spire.eventName}
+              </span>
+              <div className="shp-pips">
+                {Array.from({ length: spire.maxLayers }, (_, idx) => {
+                  const layerNum = idx + 1;
+                  const hist = spire.layerHistory.find((h) => h.layer === layerNum);
+                  const isDone = Boolean(hist?.cleared);
+                  const isCur = layerNum === spire.currentLayer && !isDone;
+                  const isBossLayer = layerNum === spire.maxLayers;
+                  return (
+                    <span
+                      key={layerNum}
+                      className={`shp-pip ${isDone ? 'done' : isCur ? 'cur' : ''} ${isBossLayer ? 'boss' : ''}`}
+                      title={isBossLayer ? '第 5 层 · 守关首领' : `第 ${layerNum} 层`}
+                    >
+                      {isBossLayer ? 'B' : layerNum}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+            {spire.timerTotal > 0 && !spire.layerCleared && (
+              <div className="spire-timer-track">
+                <div
+                  className={`spire-timer-fill ${spire.eventType === 'treasure_rush' ? 'gold' : 'warn'}`}
+                  style={{ width: `${Math.max(0, Math.min(100, (spire.timerRemaining / spire.timerTotal) * 100))}%` }}
+                />
+                <span className="spire-timer-txt num-font">
+                  {spire.eventType === 'treasure_rush' ? '宝藏狂潮' : '过载倒计时'} {spire.timerRemaining.toFixed(1)}s
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -238,7 +216,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Top Right: Walnut & Brass Quick-Nav Toolbar OR Dungeon Controls + Parchment Minimap */}
+      {/* Top Right: Walnut & Brass Quick-Nav Toolbar OR Spire Controls */}
       <div className="hud-tr">
         {inTown ? (
           <div className="town-quick-bar">
@@ -254,6 +232,10 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_ui_anvil" size="sm" />
               <span>工坊</span>
             </button>
+            <button className="qnav-btn" onClick={() => bridge.openModal('gear_shop')}>
+              <PxIcon bridge={bridge} name="icon_ui_armory" size="sm" />
+              <span>装备行</span>
+            </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('shop')}>
               <PxIcon bridge={bridge} name="icon_ui_shop" size="sm" />
               <span>补给</span>
@@ -264,7 +246,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             </button>
             <button className="qnav-btn primary" onClick={() => bridge.openModal('portal')}>
               <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
-              <span>副本</span>
+              <span>试炼塔</span>
             </button>
             <button className="qnav-icon" onClick={() => bridge.openModal('save_settings')} title="卷宗存档与设置">
               <PxIcon bridge={bridge} name="icon_ui_gear" size="sm" />
@@ -290,10 +272,10 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 className={`qnav-btn ${canExtract ? 'extract-ok' : 'extract-locked'}`}
                 disabled={!canExtract}
                 onClick={() => bridge.safeExtract()}
-                title="清完当前房间后可安全带回 100% 收益"
+                title="每层肃清后可选择见好就收、100%安全带回收益"
               >
                 <PxIcon bridge={bridge} name="icon_ui_door" size="sm" />
-                <span>{canExtract ? '安全撤离' : '激战中'}</span>
+                <span>{canExtract ? '安全撤离' : '试炼激战'}</span>
               </button>
               <button className="qnav-icon" onClick={() => bridge.openModal('character')} title="查看行囊 (C)">
                 <PxIcon bridge={bridge} name="icon_ui_bag" size="sm" />
@@ -312,13 +294,21 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 <PxIcon bridge={bridge} name={audio.muted ? 'icon_ui_mute' : 'icon_ui_music'} size="sm" />
               </button>
             </div>
-            <DungeonMinimap bridge={bridge} />
           </div>
         )}
       </div>
 
+      {/* Interactive Spire Portal Prompt CTA (works via E key OR direct click/tap!) */}
+      {inDungeon && sim.state === 'dungeon_playing' && sim.getNearbyDungeonInteractLabel() && (
+        <button className="portal-interact-cta" onClick={() => bridge.interactSpirePortal()}>
+          <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
+          <kbd>E</kbd>
+          <span>{sim.getNearbyDungeonInteractLabel()}</span>
+        </button>
+      )}
+
       {/* Bottom Action Bar (Desktop only — Mobile uses VirtualControls) */}
-      {!bridge.showTouchControls() && inDungeon && (
+      {!bridge.showTouchControls() && inDungeon && sim.state === 'dungeon_playing' && (
         <div className="hud-bottom-pc">
           <button
             className={`pc-slot ${input.autoFire ? 'active' : ''}`}

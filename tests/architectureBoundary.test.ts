@@ -7,6 +7,8 @@ import { ITEM_SETS, ITEM_TEMPLATES, MECHANIC_RUNES } from '../src/content/items/
 import { PETS } from '../src/content/pets';
 import { MAIN_QUESTS } from '../src/content/quests/quests';
 import { getAllMaterials, getRegisteredActs } from '../src/content/registry/actRegistry';
+import { GEAR_CATALOG } from '../src/content/shop/gearShop';
+import { SPIRE_BLESSINGS, SPIRE_EVENTS } from '../src/content/spire/spireEvents';
 import { TITLES } from '../src/content/titles';
 import { WEAPON_ATTACK_DEFS } from '../src/content/weapons/attackDefs';
 
@@ -152,12 +154,44 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
       }
     }
 
-    // Runes, Gems, Pets, Quests
+    // Dedicated Gear Merchant Catalog
+    expect(GEAR_CATALOG.length).toBeGreaterThanOrEqual(20);
+    for (const offer of GEAR_CATALOG) {
+      expect(itemById.has(offer.templateId), `Gear catalog template missing: ${offer.templateId}`).toBe(true);
+    }
+    expect(uiFrames.has('icon_ui_armory')).toBe(true);
+
+    // Verify 3-frame animation completeness for Hero, NPCs, Weapons, and Black Hole Portal
+    const mustHave3Frames = [
+      'student',
+      'npc_mentor',
+      'npc_blacksmith',
+      'npc_merchant',
+      'npc_armorer',
+      'wpn_pen_blade',
+      'wpn_cube_gun',
+      'wpn_alch_cannon',
+      'wpn_star_staff',
+      'portal_blackhole',
+    ];
+    for (const key of mustHave3Frames) {
+      expect(act1Atlas.frames, `Missing 3-frame ${key}_0`).toHaveProperty(`${key}_0`);
+      expect(act1Atlas.frames, `Missing 3-frame ${key}_1`).toHaveProperty(`${key}_1`);
+      expect(act1Atlas.frames, `Missing 3-frame ${key}_2`).toHaveProperty(`${key}_2`);
+    }
+
+    // Runes, Gems, Spire Events & Blessings, Pets, Quests
     for (const rune of Object.values(MECHANIC_RUNES)) {
       expect(uiFrames.has(rune.iconKey), `Rune icon missing: ${rune.iconKey}`).toBe(true);
     }
     for (const gem of Object.values(GEM_SPECS)) {
       expect(uiFrames.has(gem.iconKey), `Gem icon missing: ${gem.iconKey}`).toBe(true);
+    }
+    for (const ev of Object.values(SPIRE_EVENTS)) {
+      expect(uiFrames.has(ev.iconKey), `Spire event icon missing: ${ev.iconKey}`).toBe(true);
+    }
+    for (const bl of SPIRE_BLESSINGS) {
+      expect(uiFrames.has(bl.iconKey), `Spire blessing icon missing: ${bl.iconKey}`).toBe(true);
     }
     for (const pet of PETS) {
       expect(act1Sprites.has(pet.spriteKey), `Pet sprite missing: ${pet.spriteKey}`).toBe(true);

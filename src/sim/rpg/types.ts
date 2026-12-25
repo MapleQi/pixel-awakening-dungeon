@@ -372,6 +372,119 @@ export interface BuildSummary {
   pickupRadiusBonus: number;
 }
 
+export type SpireEventType =
+  | 'swarm'
+  | 'elite_bounty'
+  | 'treasure_rush'
+  | 'overload_survival'
+  | 'sanctum_pact'
+  | 'ambush_blitz'
+  | 'cursed_greed'
+  | 'arcane_duel'
+  | 'meteor_vault'
+  | 'boss_trial';
+
+export interface SpireLayerMod {
+  id: string;
+  name: string;
+  shortDesc: string;
+  riskBonus: number;
+  enemyHpMult?: number;
+  enemyDmgMult?: number;
+  enemySpeedMult?: number;
+  creditBonusPct?: number;
+  extraElites?: number;
+  extraStones?: number;
+  extraGemChance?: number;
+  meteorsActive?: boolean;
+}
+
+export interface SpireEventDef {
+  type: SpireEventType;
+  name: string;
+  tag: string;
+  riskLevel: 'steady' | 'high' | 'golden' | 'tactical' | 'boss';
+  accentColor: number;
+  iconKey: string;
+  desc: string;
+  riskBonus: number;
+  timedSec?: number;
+  wavesTotal: number;
+  enemyHpMult: number;
+  enemyDmgMult: number;
+  enemySpeedMult?: number;
+  eliteCount: number;
+  bonusEquipChance: number;
+  meteorsActive?: boolean;
+  bonusChest?: boolean;
+}
+
+export interface SpireBlessingDef {
+  id: string;
+  name: string;
+  iconKey: string;
+  shortDesc: string;
+  modifiers: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
+  instantHealPct?: number;
+  instantShieldPct?: number;
+  extraRiskBonus?: number;
+}
+
+export interface SpireChoiceCard {
+  id: string;
+  nextLayer: number;
+  event: SpireEventDef;
+  mod?: SpireLayerMod;
+  blessing: SpireBlessingDef;
+  titleOverride?: string;
+  descOverride?: string;
+  riskBonus: number;
+  bossOverdrive: boolean;
+}
+
+export interface SpirePortalEntity {
+  x: number;
+  y: number;
+  kind: 'ascend' | 'victory';
+  active: boolean;
+}
+
+export interface SpireWarpBanner {
+  id: number;
+  layer: number;
+  maxLayers: number;
+  eventName: string;
+  modName?: string;
+  blessingName?: string;
+  lootMult: number;
+  accentColor: number;
+  isBoss: boolean;
+}
+
+export interface SpireRunState {
+  currentLayer: number;
+  maxLayers: number;
+  eventType: SpireEventType;
+  eventName: string;
+  eventTag: string;
+  activeMod: SpireLayerMod | null;
+  accentColor: number;
+  lootMult: number;
+  bossOverdrive: boolean;
+  timerRemaining: number;
+  timerTotal: number;
+  wavesSpawned: number;
+  wavesTotal: number;
+  waveSpawnCd: number;
+  hazardCd: number;
+  layerCleared: boolean;
+  layerTransitionTimer: number;
+  spirePortal: SpirePortalEntity | null;
+  layerHistory: Array<{ layer: number; eventType: SpireEventType; cleared: boolean }>;
+  activeBlessings: SpireBlessingDef[];
+  pendingChoices: SpireChoiceCard[];
+}
+
 export interface RunLootTracker {
   chapterIndex: number;
   difficulty: Difficulty;
@@ -382,6 +495,9 @@ export interface RunLootTracker {
   itemsCollected: ItemInstance[];
   gemsCollected: GemInstance[];
   kills: number;
+  layersCleared: number;
+  maxLayers: number;
+  finalLootMult: number;
   bossDefeated: boolean;
   extractedCleanly: boolean;
   lostCredits: number;
@@ -390,7 +506,7 @@ export interface RunLootTracker {
 }
 
 export interface TownNpcDef {
-  id: 'mentor' | 'blacksmith' | 'merchant' | 'portal_dungeon' | 'portal_tower';
+  id: 'mentor' | 'blacksmith' | 'merchant' | 'armorer' | 'portal_dungeon' | 'portal_tower';
   name: string;
   roleTag: string;
   spriteKey: string;

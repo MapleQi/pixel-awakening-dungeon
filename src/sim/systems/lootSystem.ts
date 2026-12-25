@@ -1,9 +1,10 @@
 import { GEM_SPECS } from '../../content/crafting/crafting';
 import { MECHANIC_RUNES, RARITY_META } from '../../content/items/items';
 import { getMaterialDef } from '../../content/registry/actRegistry';
+import { SPIRE_EVENTS } from '../../content/spire/spireEvents';
 import { EnemyEntity } from '../ai/brains';
 import { EffectContext, InputState, PickupKind } from '../core/types';
-import { rollDungeonEquipDrop, rollDungeonGemOrRune } from '../rpg/itemFactory';
+import { rollDungeonGemOrRune } from '../rpg/itemFactory';
 import { grantProfileXp, syncAchievementTitles } from '../rpg/progression';
 import { GemInstance, ItemInstance } from '../rpg/types';
 import { CrateEntity, dist, PickupEntity, SimContext } from './simContext';
@@ -119,45 +120,78 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
   ctx.emit({ type: 'sfx', name: e.isBoss ? 'boss_die' : 'kill' });
 
   spawnPickup(ctx, 'xp', e.x, e.y, e.xp);
-  const bonusCred = Math.max(1, Math.round(e.credits * (1 + ctx.build.creditBonusPct)));
+  // Dungeons no longer drop gear — boost credit showers (+45%) so players shop at Armorer Baron!
+  const bonusCred = Math.max(2, Math.round(e.credits * 1.45 * (1 + ctx.build.creditBonusPct)));
   spawnCreditOrb(ctx, e.x, e.y, bonusCred);
 
   const ch = ctx.currentChapter;
   const diff = ctx.currentDifficulty;
+  const spire = ctx.spire;
+  const lootMult = spire?.lootMult ?? 1.0;
+  const mod = spire?.activeMod;
 
   if (e.isBoss) {
     ctx.profile.stats.bossKills += 1;
+    if (spire) {
+      spire.layerCleared = true;
+      const hist = spire.layerHistory.find((h) => h.layer === spire.currentLayer);
+      if (hist) hist.cleared = true;
+    }
+    if (ctx.runLoot) {
+      ctx.runLoot.layersCleared = spire?.maxLayers ?? 5;
+      ctx.runLoot.finalLootMult = lootMult;
+    }
     ctx.emit({ type: 'shake', mag: 14 });
     ctx.emit({ type: 'hitstop', sec: 0.08 });
-    ctx.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在吸取首领战利品……`, kind: 'boss' });
+    ctx.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在凝聚凯旋黑洞传送门……`, kind: 'boss' });
 
-    const coreQty = diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 1;
-    spawnMaterialPickup(ctx, e.x, e.y, ch.bossCoreMaterialId, coreQty);
-    spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, 3 + ch.index);
-    spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', 2 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 1 : 0));
-
-    const dropCount = diff === 'nightmare' ? 3 : 2;
-    for (let d = 0; d < dropCount; d++) {
-      spawnEquipPickup(ctx, e.x, e.y, rollDungeonEquipDrop(ch.index, diff, 'boss', ctx.rng));
+    const bossCreditShower = Math.round(
+      (135 + ch.index * 85) * ch.rewardMult[diff] * lootMult * (spire?.bossOverdrive ? 1.35 : 1.0)
+    );
+    for (let c = 0; c < 4; c++) {
+      spawnCreditOrb(ctx, e.x, e.y, Math.round(bossCreditShower / 4));
     }
-    spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, true, ctx.rng));
-    ctx.bossClearTimer = 2.0;
+
+    const coreQty = (diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
+    spawnMaterialPickup(ctx, e.x, e.y, ch.bossCoreMaterialId, coreQty);
+    spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, Math.round((4 + ch.index) * Math.max(1, lootMult * 0.8)));
+    spawnMaterialPickup(
+      ctx,
+      e.x,
+      e.y,
+      'enhance_stone',
+      Math.round((3 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 0)) * Math.max(1, lootMult * 0.8)) +
+        (mod?.extraStones ?? 0)
+    );
+
+    const gemCount = (diff === 'nightmare' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
+    for (let g = 0; g < gemCount; g++) {
+      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, true, ctx.rng));
+    }
+    ctx.bossClearTimer = 1.35;
   } else {
-    if (e.elite || ctx.rng.chance(0.42)) {
+    const isTreasureMob = spire?.eventType === 'treasure_rush' || spire?.eventType === 'meteor_vault';
+    const isBlitz = spire?.eventType === 'ambush_blitz';
+    const isDuel = spire?.eventType === 'arcane_duel';
+    if (isTreasureMob) {
+      spawnCreditOrb(ctx, e.x, e.y, Math.max(6, Math.round(14 * ch.rewardMult[diff] * lootMult)));
+    }
+    if (e.elite || isTreasureMob || ctx.rng.chance(0.46)) {
       spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, e.elite ? 2 : 1);
     }
-    if (e.elite || ctx.rng.chance(0.14)) {
-      spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', 1);
+    if (e.elite || isBlitz || ctx.rng.chance(0.18 * lootMult)) {
+      const stoneQty = (e.elite ? 2 : 1) * (isBlitz ? 2 : 1) + (e.elite && mod?.extraStones ? 1 : 0);
+      spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', stoneQty);
     }
-    const equipChance = e.elite ? 0.65 : 0.16;
-    if (ctx.rng.chance(equipChance)) {
-      spawnEquipPickup(ctx, e.x, e.y, rollDungeonEquipDrop(ch.index, diff, e.elite ? 'elite' : 'normal', ctx.rng));
-    }
-    if (e.elite && ctx.rng.chance(0.35)) {
+    const gemChance = Math.min(0.95, (e.elite ? 0.42 * lootMult : 0.04) + (mod?.extraGemChance ?? 0));
+    if (isDuel && e.elite) {
+      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
+      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
+    } else if ((e.elite || mod?.extraGemChance) && ctx.rng.chance(gemChance)) {
       spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
     }
-    if (ctx.rng.chance(0.08)) {
-      spawnPickup(ctx, 'heart', e.x, e.y, Math.round(ctx.build.stats.maxHp * 0.16));
+    if (ctx.rng.chance(0.09)) {
+      spawnPickup(ctx, 'heart', e.x, e.y, Math.round(ctx.build.stats.maxHp * 0.18));
     }
   }
 
@@ -283,13 +317,15 @@ export function stepCratesAndProps(ctx: SimContext, dt: number, input: InputStat
     ch.bob += dt * 3;
     if (!ch.opened && dist(ctx.player.x, ctx.player.y, ch.x, ch.y) < 58) {
       ch.opened = true;
+      const mult = ctx.spire?.lootMult ?? 1.0;
       ctx.emit({ type: 'sfx', name: 'loot_rare' });
       ctx.emit({ type: 'burst', x: ch.x, y: ch.y, color: 0xfacc15, count: 22, speed: 170 });
-      spawnCreditOrb(ctx, ch.x, ch.y, Math.round(35 * ctx.currentChapter.rewardMult[ctx.currentDifficulty]));
-      spawnMaterialPickup(ctx, ch.x, ch.y, ctx.currentChapter.commonMaterialId, 2);
-      spawnMaterialPickup(ctx, ch.x, ch.y, 'enhance_stone', 1);
-      spawnEquipPickup(ctx, ch.x, ch.y, rollDungeonEquipDrop(ctx.currentChapter.index, ctx.currentDifficulty, 'chest', ctx.rng));
-      if (ctx.rng.chance(0.55)) {
+      const chestCredits = Math.round(75 * ctx.currentChapter.rewardMult[ctx.currentDifficulty] * mult);
+      spawnCreditOrb(ctx, ch.x, ch.y, Math.round(chestCredits * 0.5));
+      spawnCreditOrb(ctx, ch.x, ch.y, Math.round(chestCredits * 0.5));
+      spawnMaterialPickup(ctx, ch.x, ch.y, ctx.currentChapter.commonMaterialId, 3);
+      spawnMaterialPickup(ctx, ch.x, ch.y, 'enhance_stone', 2);
+      if (ctx.rng.chance(0.72)) {
         spawnGemPickup(ctx, ch.x, ch.y, rollDungeonGemOrRune(ctx.currentChapter.index, ctx.currentDifficulty, false, ctx.rng));
       }
     }
@@ -310,6 +346,10 @@ export function stepCratesAndProps(ctx: SimContext, dt: number, input: InputStat
 export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat' | 'extracted'): void {
   if (!ctx.runLoot) return;
   const loot = ctx.runLoot;
+  if (ctx.spire) {
+    loot.finalLootMult = ctx.spire.lootMult;
+    loot.maxLayers = ctx.spire.maxLayers;
+  }
 
   if (outcome === 'victory' || outcome === 'extracted') {
     loot.extractedCleanly = true;

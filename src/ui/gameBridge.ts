@@ -1,4 +1,11 @@
 import { AudioEngine } from '../audio/audioEngine';
+import {
+  buyCatalogGear,
+  buyFeaturedGear,
+  FeaturedGearOffer,
+  getGearRefreshCost,
+  rollFeaturedGearStock,
+} from '../content/shop/gearShop';
 import { InputManager } from '../platform/inputManager';
 import { SaveManager } from '../platform/saveManager';
 import { PixiRenderer } from '../render/pixiRenderer';
@@ -22,7 +29,7 @@ import {
   salvageItem,
   syncAchievementTitles,
 } from '../sim/rpg/progression';
-import { AttributeKey, GemColor, RunLootTracker } from '../sim/rpg/types';
+import { AttributeKey, GemColor, RunLootTracker, SpireWarpBanner } from '../sim/rpg/types';
 import { GameSimulation } from '../sim/simulation';
 
 export type ModalId =
@@ -30,6 +37,7 @@ export type ModalId =
   | 'character'
   | 'forge'
   | 'shop'
+  | 'gear_shop'
   | 'quest'
   | 'portal'
   | 'tower_preview'
@@ -49,13 +57,16 @@ export class GameBridge {
   isPortraitBlocked = false;
   notice: NoticeBanner | null = null;
   cpDeltaBanner: { id: number; delta: number } | null = null;
+  spireWarp: SpireWarpBanner | null = null;
   settlement: { outcome: 'victory' | 'defeat' | 'extracted'; loot: RunLootTracker } | null = null;
   feedbackToast: { id: number; text: string; ok: boolean } | null = null;
 
   private listeners = new Set<() => void>();
   private noticeTimer: number | null = null;
   private cpTimer: number | null = null;
+  private warpTimer: number | null = null;
   private toastTimer: number | null = null;
+  private featuredGearStock: FeaturedGearOffer[] = [];
   private seq = 1;
   version = 0;
 
@@ -76,12 +87,27 @@ export class GameBridge {
       if (npcId === 'mentor') this.openModal('quest');
       else if (npcId === 'blacksmith') this.openModal('forge');
       else if (npcId === 'merchant') this.openModal('shop');
+      else if (npcId === 'armorer') this.openModal('gear_shop');
       else if (npcId === 'portal_dungeon') this.openModal('portal');
       else if (npcId === 'portal_tower') this.openModal('tower_preview');
     };
     sim.onDungeonSettled = (outcome, loot) => {
       this.settlement = { outcome, loot: { ...loot } };
       this.modal = 'none';
+      this.notify();
+    };
+    sim.onSpireChoiceReady = () => {
+      this.input.clearBuffers();
+      this.modal = 'none';
+      this.notify();
+    };
+    sim.onSpireWarp = (info) => {
+      this.spireWarp = { id: this.seq++, ...info };
+      if (this.warpTimer !== null) window.clearTimeout(this.warpTimer);
+      this.warpTimer = window.setTimeout(() => {
+        this.spireWarp = null;
+        this.notify();
+      }, 920);
       this.notify();
     };
   }
@@ -176,9 +202,13 @@ export class GameBridge {
   // ==================== ACTIONS ====================
   enterAcademyTown(): void {
     this.audio.init();
+    const returningFromDungeon = this.sim.sceneMode === 'dungeon';
     this.settlement = null;
     this.modal = 'none';
     this.sim.enterTown();
+    if (returningFromDungeon || this.featuredGearStock.length === 0) {
+      this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
+    }
     this.save.save();
     this.notify();
   }
@@ -195,8 +225,99 @@ export class GameBridge {
     if (this.sim.extractFromDungeon()) {
       this.notify();
     } else {
-      this.showToast('当前房间结界未解除，肃清怪物后即可安全撤离！', false);
+      this.showToast('当前层试炼激战中，肃清本层后即可安全撤离！', false);
     }
+  }
+
+  chooseSpireLayer(choiceId: string): void {
+    const beforeCp = this.sim.build.combatPower;
+    if (this.sim.selectSpireChoice(choiceId)) {
+      this.input.clearBuffers();
+      const afterCp = this.sim.build.combatPower;
+      if (afterCp !== beforeCp) {
+        this.cpDeltaBanner = { id: this.seq++, delta: afterCp - beforeCp };
+        if (this.cpTimer !== null) window.clearTimeout(this.cpTimer);
+        this.cpTimer = window.setTimeout(() => {
+          this.cpDeltaBanner = null;
+          this.notify();
+        }, 2200);
+      }
+      this.notify();
+    }
+  }
+
+  closeSpireChoice(): void {
+    this.input.clearBuffers();
+    this.sim.closeSpireChoice();
+    this.notify();
+  }
+
+  interactSpirePortal(): void {
+    this.input.clearBuffers();
+    if (this.sim.interactSpirePortal()) {
+      this.notify();
+    }
+  }
+
+  getFeaturedGearStock(): FeaturedGearOffer[] {
+    if (this.featuredGearStock.length === 0) {
+      this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
+    }
+    return this.featuredGearStock;
+  }
+
+  refreshFeaturedGear(): void {
+    const cost = getGearRefreshCost(this.sim.profile);
+    if (this.sim.profile.credits < cost) {
+      this.showToast(`学分币不足（刷新货架需要 ${cost} 币）`, false);
+      return;
+    }
+    this.sim.profile.credits -= cost;
+    this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
+    this.audio.play('forge');
+    this.save.save();
+    this.showToast(`已消耗 ${cost} 学分币，巴伦换上了 6 件全新奇珍！`, true);
+    this.notify();
+  }
+
+  buyFeaturedGearItem(itemUid: string, autoEquip: boolean): void {
+    let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = buyFeaturedGear(this.sim.profile, this.getFeaturedGearStock(), itemUid);
+      if (res.ok) {
+        this.audio.play('loot_rare');
+        if (autoEquip && res.item) {
+          const eq = equipInventoryItem(this.sim.profile, res.item.uid);
+          if (eq.ok) res.message = `${res.message} 并已穿戴！`;
+        }
+      }
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  buyCatalogGearItem(offerId: string, autoEquip: boolean): void {
+    let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = buyCatalogGear(this.sim.profile, offerId, this.sim.rng);
+      if (res.ok) {
+        this.audio.play('forge');
+        if (autoEquip && res.item) {
+          const eq = equipInventoryItem(this.sim.profile, res.item.uid);
+          if (eq.ok) res.message = `${res.message} 并已穿戴！`;
+        }
+      }
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  setBgmVolume(v: number): void {
+    this.audio.setBgmVolume(v);
+    this.notify();
+  }
+
+  setSfxVolume(v: number): void {
+    this.audio.setSfxVolume(v);
+    this.notify();
   }
 
   allocateStat(attr: AttributeKey, pts = 1): void {

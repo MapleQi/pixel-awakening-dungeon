@@ -162,7 +162,7 @@ export const ACT1_CHAPTERS: ChapterDef[] = [
     commonMaterialId: 'mat_paper',
     bossCoreMaterialId: 'core_ch1',
     setId: 'set_librarian',
-    dropSummary: '书页残片 / 古籍核心 / T1装备 / 书库学者套 / 1级宝石',
+    dropSummary: '大量学分币 / 书页残片 / 古籍核心 / 强化石 / 1级宝石',
   },
   {
     index: 2,
@@ -184,7 +184,7 @@ export const ACT1_CHAPTERS: ChapterDef[] = [
     commonMaterialId: 'mat_crystal',
     bossCoreMaterialId: 'core_ch2',
     setId: 'set_alchemist',
-    dropSummary: '炼金结晶 / 反应炉芯 / T2紫装 / 炼金过载套 / 机制符文石',
+    dropSummary: '高额学分币 / 炼金结晶 / 反应炉芯 / 强化石 / 机制符文石',
   },
   {
     index: 3,
@@ -206,7 +206,7 @@ export const ACT1_CHAPTERS: ChapterDef[] = [
     commonMaterialId: 'mat_iron',
     bossCoreMaterialId: 'core_ch3',
     setId: 'set_alchemist',
-    dropSummary: '星铸精铁 / 体测徽核 / T3史诗 / 高阶符文石 / 宠物蛋线索',
+    dropSummary: '丰厚学分币 / 星铸精铁 / 体测徽核 / 强化石 / 高阶符文石',
   },
   {
     index: 4,
@@ -228,7 +228,7 @@ export const ACT1_CHAPTERS: ChapterDef[] = [
     commonMaterialId: 'mat_stardust',
     bossCoreMaterialId: 'core_ch4',
     setId: 'set_chronos',
-    dropSummary: '高纯星砂 / 钟摆圣核 / T4传说神装 / 钟楼时律套 / 毕业凭证',
+    dropSummary: '海量学分币 / 高纯星砂 / 钟摆圣核 / 毕业符文石 / 毕业凭证',
   },
 ];
 

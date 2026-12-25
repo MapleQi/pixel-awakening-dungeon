@@ -1,38 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { generateDungeonFloor } from '../src/sim/world/dungeonGen';
-import { TileType } from '../src/sim/world/tileGrid';
+import { SeededRNG } from '../src/sim/core/rng';
+import { generateDungeonFloor, sampleSpireSpawnPoint } from '../src/sim/world/dungeonGen';
+import { TILE_SIZE, TileType } from '../src/sim/world/tileGrid';
 
-describe('Academy Multi-Room Dungeon Generator', () => {
-  it('generates 100% reachable rooms across 160 seeds and all 4 Academy chapters', () => {
+describe('Astral Trial Spire Octagonal Arena Generator', () => {
+  it('generates valid seamless octagonal Trial Spire domes and safe spawn points across 160 seeds & all 4 chapters', () => {
     for (let ch = 1; ch <= 4; ch++) {
       for (let seed = 1; seed <= 40; seed++) {
         const floor = generateDungeonFloor(ch, seed * 7919 + ch * 31);
-        expect(floor.rooms.length).toBeGreaterThanOrEqual(5);
-        expect(floor.bossRoomId).not.toBe(floor.startRoomId);
+        expect(floor.isSpireArena).toBe(true);
+        expect(floor.rooms.length).toBe(1);
 
-        // BFS from start room
-        const visited = new Set<number>([floor.startRoomId]);
-        const q = [floor.startRoomId];
-        while (q.length > 0) {
-          const cur = q.shift()!;
-          for (const nb of floor.rooms[cur].neighbors) {
-            if (!visited.has(nb)) {
-              visited.add(nb);
-              q.push(nb);
-            }
-          }
+        // Center astrolabe spawn must be walkable floor
+        const cxTile = Math.floor(floor.arenaCenterX / TILE_SIZE);
+        const cyTile = Math.floor(floor.arenaCenterY / TILE_SIZE);
+        expect(floor.grid.get(cxTile, cyTile)).toBe(TileType.FLOOR);
+
+        // Octagonal corner bevel must NOT be floor
+        expect(floor.grid.get(floor.rooms[0].tx0, floor.rooms[0].ty0)).not.toBe(TileType.FLOOR);
+
+        // Sampled enemy spawn points must always land on walkable floor
+        const rng = new SeededRNG(seed);
+        for (let k = 0; k < 5; k++) {
+          const pt = sampleSpireSpawnPoint(floor, rng, floor.arenaCenterX, floor.arenaCenterY, 160);
+          const tx = Math.floor(pt.x / TILE_SIZE);
+          const ty = Math.floor(pt.y / TILE_SIZE);
+          expect(floor.grid.get(tx, ty)).toBe(TileType.FLOOR);
         }
-        expect(visited.size).toBe(floor.rooms.length);
-
-        // Verify start & boss centers are walkable floor tiles
-        const start = floor.rooms[floor.startRoomId];
-        const boss = floor.rooms[floor.bossRoomId];
-        expect(floor.grid.get(Math.floor((start.tx0 + start.tx1) / 2), Math.floor((start.ty0 + start.ty1) / 2))).toBe(
-          TileType.FLOOR
-        );
-        expect(floor.grid.get(Math.floor((boss.tx0 + boss.tx1) / 2), Math.floor((boss.ty0 + boss.ty1) / 2))).toBe(
-          TileType.FLOOR
-        );
       }
     }
   });

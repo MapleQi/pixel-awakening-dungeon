@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { GameBridge } from './gameBridge';
 import { CharacterModal } from './components/CharacterModal';
 import { ForgeModal } from './components/ForgeModal';
+import { GearShopModal } from './components/GearShopModal';
 import { HudOverlay } from './components/HudOverlay';
 import { PxIcon } from './components/PxIcon';
+import { SpireChoiceModal } from './components/SpireChoiceModal';
 import { TitleScreen } from './components/TitleScreen';
 import {
   PetsTitlesModal,
@@ -43,15 +45,20 @@ export const App: React.FC<Props> = ({ bridge }) => {
       {/* Active Game HUD (manages its own isolated 12Hz HP/minimap refresh) */}
       {sim.sceneMode !== 'title' && <HudOverlay bridge={bridge} />}
 
-      {/* Mobile Landscape Virtual Controls (hidden whenever a modal or settlement is open) */}
+      {/* Mobile Landscape Virtual Controls (hidden whenever a modal, spire choice, or settlement is open) */}
       {sim.sceneMode !== 'title' &&
         bridge.showTouchControls() &&
         bridge.modal === 'none' &&
+        sim.state !== 'spire_choice' &&
         !bridge.settlement && <VirtualControls bridge={bridge} />}
+
+      {/* Between-Layers Astral Spire Risk-Reward Choice Modal */}
+      {sim.state === 'spire_choice' && !bridge.settlement && <SpireChoiceModal bridge={bridge} />}
 
       {/* Open Grimoire RPG Modals (re-render ONLY on explicit UI/profile mutations) */}
       {bridge.modal === 'character' && <CharacterModal bridge={bridge} />}
       {bridge.modal === 'forge' && <ForgeModal bridge={bridge} />}
+      {bridge.modal === 'gear_shop' && <GearShopModal bridge={bridge} />}
       {bridge.modal === 'shop' && <ShopModal bridge={bridge} />}
       {bridge.modal === 'quest' && <QuestModal bridge={bridge} />}
       {bridge.modal === 'portal' && <PortalModal bridge={bridge} />}
@@ -61,6 +68,31 @@ export const App: React.FC<Props> = ({ bridge }) => {
 
       {/* Dungeon Settlement Overlay */}
       {bridge.settlement && <SettlementOverlay bridge={bridge} />}
+
+      {/* Black-Hole Astrolabe Layer-Warp Transition Curtain */}
+      {bridge.spireWarp && (
+        <div
+          key={bridge.spireWarp.id}
+          className={`spire-warp-curtain ${bridge.spireWarp.isBoss ? 'boss-warp' : ''}`}
+        >
+          <div className="swc-vortex-ring outer" />
+          <div className="swc-vortex-ring inner" />
+          <div className="swc-core-glow" />
+          <div className="swc-card">
+            <div className="swc-layer-num num-font">
+              LAYER {bridge.spireWarp.layer} / {bridge.spireWarp.maxLayers}
+            </div>
+            <div className="swc-title">{bridge.spireWarp.eventName}</div>
+            <div className="swc-meta">
+              {bridge.spireWarp.modName && <span className="swc-tag mod">词缀 · {bridge.spireWarp.modName}</span>}
+              {bridge.spireWarp.blessingName && (
+                <span className="swc-tag bless">祝福 · {bridge.spireWarp.blessingName}</span>
+              )}
+              <span className="swc-tag mult num-font">赏金 ×{bridge.spireWarp.lootMult.toFixed(2)}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Portrait Orientation Guard (Auto-Pauses Combat!) */}
       {bridge.isPortraitBlocked && (

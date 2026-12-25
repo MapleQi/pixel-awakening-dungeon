@@ -89,15 +89,15 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                   return (
                     <button
                       key={item.uid}
-                      className={`gear-row-btn ${isSel ? 'selected' : ''}`}
-                      style={{ borderLeftColor: rMeta.color }}
+                      className={`gear-row-btn r-card-${item.rarity} ${isSel ? 'selected' : ''}`}
                       onClick={() => setTargetUid(item.uid)}
                     >
-                      <div className="rc-icon-well" style={{ borderColor: rMeta.color }}>
+                      <div className={`rc-icon-well r-border-${item.rarity}`}>
                         <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon sm" />
                       </div>
                       <div className="gr-info">
                         <span style={{ color: isSel ? rMeta.color : rMeta.inkColor }}>
+                          <span className={`rarity-badge r-badge-${item.rarity}`}>{rMeta.name}</span>{' '}
                           {equipped ? '[穿戴中] ' : ''}
                           {item.name}
                         </span>
@@ -219,14 +219,14 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                 const check = canCraftRecipe(p, rcp.id);
                 const locked = maxCleared < rcp.unlockChapterCleared;
                 return (
-                  <div key={rcp.id} className={`recipe-card ${locked ? 'locked' : ''}`}>
+                  <div key={rcp.id} className={`recipe-card r-card-${rcp.targetRarity} ${locked ? 'locked' : ''}`}>
                     <div className="rc-top">
-                      <div className="rc-icon-well" style={{ borderColor: rMeta.color }}>
+                      <div className={`rc-icon-well r-border-${rcp.targetRarity}`}>
                         <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon" />
                       </div>
                       <div>
-                        <div className="rc-name" style={{ color: rMeta.inkColor }}>
-                          [{rMeta.name}] {tpl.name}
+                        <div className={`rc-name r-ink-${rcp.targetRarity}`}>
+                          <span className={`rarity-badge r-badge-${rcp.targetRarity}`}>{rMeta.name}</span> {tpl.name}
                         </div>
                         <div className="rc-desc">{rcp.desc}</div>
                       </div>
@@ -291,18 +291,18 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                       return (
                         <button
                           key={item.uid}
-                          className={`gear-row-btn ${isSel ? 'selected' : ''}`}
-                          style={{ borderLeftColor: rMeta.color }}
+                          className={`gear-row-btn r-card-${item.rarity} ${isSel ? 'selected' : ''}`}
                           onClick={() => {
                             setTargetUid(item.uid);
                             setSelectedSocketIdx(0);
                           }}
                         >
-                          <div className="rc-icon-well" style={{ borderColor: rMeta.color }}>
+                          <div className={`rc-icon-well r-border-${item.rarity}`}>
                             <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon sm" />
                           </div>
                           <div className="gr-info">
                             <span style={{ color: isSel ? rMeta.color : rMeta.inkColor }}>
+                              <span className={`rarity-badge r-badge-${item.rarity}`}>{rMeta.name}</span>{' '}
                               {equipped ? '[穿戴] ' : ''}
                               {item.name}
                             </span>

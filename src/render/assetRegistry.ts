@@ -37,6 +37,7 @@ const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
   npc_mentor: { baseScale: 1.24 },
   npc_blacksmith: { baseScale: 1.24 },
   npc_merchant: { baseScale: 1.24 },
+  npc_armorer: { baseScale: 1.24 },
   pet_cat: { baseScale: 1.1 },
   pet_owl: { baseScale: 1.1 },
   pet_plane: { baseScale: 1.1 },
@@ -62,10 +63,12 @@ const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
   shrine: { baseScale: 1.22 },
   lamp: { baseScale: 1.08 },
   portal_dungeon: { baseScale: 1.52 },
+  portal_blackhole: { baseScale: 1.48 },
   portal_tower: { baseScale: 1.52 },
   prop_bookshelf: { baseScale: 1.18 },
   prop_forge_hearth: { baseScale: 1.25 },
   prop_stall: { baseScale: 1.25 },
+  prop_weapon_rack: { baseScale: 1.22 },
   prop_banner: { baseScale: 1.15 },
 };
 

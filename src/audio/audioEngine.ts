@@ -1,5 +1,10 @@
 export type BgmMode = 'idle' | 'town' | 'battle' | 'boss';
 
+const AUDIO_PREFS_KEY = 'starlight_audio_prefs_v1';
+const MASTER_BASE_GAIN = 0.88;
+const BGM_MAX_GAIN = 0.68;
+const SFX_MAX_GAIN = 1.45;
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -11,7 +16,56 @@ export class AudioEngine {
 
   muted = false;
   bgmEnabled = true;
+  bgmVolume = 0.78;
+  sfxVolume = 0.88;
   bgmMode: BgmMode = 'idle';
+
+  constructor() {
+    this.loadPrefs();
+  }
+
+  private loadPrefs(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(AUDIO_PREFS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<{
+        bgmVolume: number;
+        sfxVolume: number;
+        bgmEnabled: boolean;
+        muted: boolean;
+      }>;
+      if (typeof parsed.bgmVolume === 'number') this.bgmVolume = Math.max(0, Math.min(1, parsed.bgmVolume));
+      if (typeof parsed.sfxVolume === 'number') this.sfxVolume = Math.max(0, Math.min(1, parsed.sfxVolume));
+      if (typeof parsed.bgmEnabled === 'boolean') this.bgmEnabled = parsed.bgmEnabled;
+      if (typeof parsed.muted === 'boolean') this.muted = parsed.muted;
+    } catch {
+      // Ignore corrupt prefs
+    }
+  }
+
+  private savePrefs(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(
+        AUDIO_PREFS_KEY,
+        JSON.stringify({
+          bgmVolume: this.bgmVolume,
+          sfxVolume: this.sfxVolume,
+          bgmEnabled: this.bgmEnabled,
+          muted: this.muted,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private applyGains(): void {
+    if (this.master) this.master.gain.value = this.muted ? 0 : MASTER_BASE_GAIN;
+    if (this.sfxGain) this.sfxGain.gain.value = this.sfxVolume * SFX_MAX_GAIN;
+    if (this.bgmGain) this.bgmGain.gain.value = this.bgmEnabled ? this.bgmVolume * BGM_MAX_GAIN : 0;
+  }
 
   init(): void {
     if (this.ctx) {
@@ -24,16 +78,14 @@ export class AudioEngine {
     if (!AudioCtx) return;
     this.ctx = new AudioCtx();
     const comp = this.ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.knee.value = 16;
-    comp.ratio.value = 10;
+    comp.threshold.value = -10;
+    comp.knee.value = 14;
+    comp.ratio.value = 8;
 
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.34;
     this.sfxGain = this.ctx.createGain();
-    this.sfxGain.gain.value = 1.0;
     this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.value = this.bgmEnabled ? 0.2 : 0;
+    this.applyGains();
 
     this.sfxGain.connect(this.master);
     this.bgmGain.connect(this.master);
@@ -42,15 +94,36 @@ export class AudioEngine {
     this.startBgmScheduler();
   }
 
+  setBgmVolume(v: number): void {
+    this.bgmVolume = Math.max(0, Math.min(1, v));
+    if (this.bgmVolume > 0) {
+      this.bgmEnabled = true;
+      this.muted = false;
+    }
+    this.init();
+    this.applyGains();
+    this.savePrefs();
+  }
+
+  setSfxVolume(v: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, v));
+    if (this.sfxVolume > 0) this.muted = false;
+    this.init();
+    this.applyGains();
+    this.savePrefs();
+  }
+
   toggleMute(): boolean {
     this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.34;
+    this.applyGains();
+    this.savePrefs();
     return this.muted;
   }
 
   toggleBgm(): boolean {
     this.bgmEnabled = !this.bgmEnabled;
-    if (this.bgmGain) this.bgmGain.gain.value = this.bgmEnabled ? 0.2 : 0;
+    this.applyGains();
+    this.savePrefs();
     return this.bgmEnabled;
   }
 
@@ -273,6 +346,12 @@ export class AudioEngine {
       case 'victory':
         if (!this.canPlay('victory', 300)) return;
         [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('triangle', f, f, 0.28, 0.18, i * 0.09));
+        break;
+      case 'warp':
+        if (!this.canPlay('warp', 220)) return;
+        this.tone('sine', 160, 620, 0.42, 0.24);
+        this.tone('triangle', 320, 960, 0.36, 0.16, 0.06);
+        this.noise(0.28, 0.12, 900, 'bandpass', 0.03);
         break;
     }
   }
