@@ -372,6 +372,75 @@ export interface BuildSummary {
   pickupRadiusBonus: number;
 }
 
+export type SpireEventType =
+  | 'swarm'
+  | 'elite_bounty'
+  | 'treasure_rush'
+  | 'overload_survival'
+  | 'sanctum_pact'
+  | 'boss_trial';
+
+export interface SpireEventDef {
+  type: SpireEventType;
+  name: string;
+  tag: string;
+  riskLevel: 'steady' | 'high' | 'golden' | 'tactical' | 'boss';
+  accentColor: number;
+  iconKey: string;
+  desc: string;
+  riskBonus: number;
+  timedSec?: number;
+  wavesTotal: number;
+  enemyHpMult: number;
+  enemyDmgMult: number;
+  eliteCount: number;
+  bonusEquipChance: number;
+}
+
+export interface SpireBlessingDef {
+  id: string;
+  name: string;
+  iconKey: string;
+  shortDesc: string;
+  modifiers: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
+  instantHealPct?: number;
+  instantShieldPct?: number;
+  extraRiskBonus?: number;
+}
+
+export interface SpireChoiceCard {
+  id: string;
+  nextLayer: number;
+  event: SpireEventDef;
+  blessing: SpireBlessingDef;
+  titleOverride?: string;
+  descOverride?: string;
+  riskBonus: number;
+  bossOverdrive: boolean;
+}
+
+export interface SpireRunState {
+  currentLayer: number;
+  maxLayers: number;
+  eventType: SpireEventType;
+  eventName: string;
+  eventTag: string;
+  accentColor: number;
+  lootMult: number;
+  bossOverdrive: boolean;
+  timerRemaining: number;
+  timerTotal: number;
+  wavesSpawned: number;
+  wavesTotal: number;
+  waveSpawnCd: number;
+  hazardCd: number;
+  layerCleared: boolean;
+  layerTransitionTimer: number;
+  layerHistory: Array<{ layer: number; eventType: SpireEventType; cleared: boolean }>;
+  activeBlessings: SpireBlessingDef[];
+  pendingChoices: SpireChoiceCard[];
+}
+
 export interface RunLootTracker {
   chapterIndex: number;
   difficulty: Difficulty;
@@ -382,6 +451,9 @@ export interface RunLootTracker {
   itemsCollected: ItemInstance[];
   gemsCollected: GemInstance[];
   kills: number;
+  layersCleared: number;
+  maxLayers: number;
+  finalLootMult: number;
   bossDefeated: boolean;
   extractedCleanly: boolean;
   lostCredits: number;

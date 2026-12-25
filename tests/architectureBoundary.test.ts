@@ -7,6 +7,7 @@ import { ITEM_SETS, ITEM_TEMPLATES, MECHANIC_RUNES } from '../src/content/items/
 import { PETS } from '../src/content/pets';
 import { MAIN_QUESTS } from '../src/content/quests/quests';
 import { getAllMaterials, getRegisteredActs } from '../src/content/registry/actRegistry';
+import { SPIRE_BLESSINGS, SPIRE_EVENTS } from '../src/content/spire/spireEvents';
 import { TITLES } from '../src/content/titles';
 import { WEAPON_ATTACK_DEFS } from '../src/content/weapons/attackDefs';
 
@@ -152,12 +153,18 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
       }
     }
 
-    // Runes, Gems, Pets, Quests
+    // Runes, Gems, Spire Events & Blessings, Pets, Quests
     for (const rune of Object.values(MECHANIC_RUNES)) {
       expect(uiFrames.has(rune.iconKey), `Rune icon missing: ${rune.iconKey}`).toBe(true);
     }
     for (const gem of Object.values(GEM_SPECS)) {
       expect(uiFrames.has(gem.iconKey), `Gem icon missing: ${gem.iconKey}`).toBe(true);
+    }
+    for (const ev of Object.values(SPIRE_EVENTS)) {
+      expect(uiFrames.has(ev.iconKey), `Spire event icon missing: ${ev.iconKey}`).toBe(true);
+    }
+    for (const bl of SPIRE_BLESSINGS) {
+      expect(uiFrames.has(bl.iconKey), `Spire blessing icon missing: ${bl.iconKey}`).toBe(true);
     }
     for (const pet of PETS) {
       expect(act1Sprites.has(pet.spriteKey), `Pet sprite missing: ${pet.spriteKey}`).toBe(true);

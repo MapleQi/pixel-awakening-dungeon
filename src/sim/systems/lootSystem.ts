@@ -1,6 +1,7 @@
 import { GEM_SPECS } from '../../content/crafting/crafting';
 import { MECHANIC_RUNES, RARITY_META } from '../../content/items/items';
 import { getMaterialDef } from '../../content/registry/actRegistry';
+import { SPIRE_EVENTS } from '../../content/spire/spireEvents';
 import { EnemyEntity } from '../ai/brains';
 import { EffectContext, InputState, PickupKind } from '../core/types';
 import { rollDungeonEquipDrop, rollDungeonGemOrRune } from '../rpg/itemFactory';
@@ -124,40 +125,60 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
 
   const ch = ctx.currentChapter;
   const diff = ctx.currentDifficulty;
+  const spire = ctx.spire;
+  const lootMult = spire?.lootMult ?? 1.0;
+  const evBonusEquip = spire ? SPIRE_EVENTS[spire.eventType].bonusEquipChance : 0;
 
   if (e.isBoss) {
     ctx.profile.stats.bossKills += 1;
+    if (spire) {
+      spire.layerCleared = true;
+      const hist = spire.layerHistory.find((h) => h.layer === spire.currentLayer);
+      if (hist) hist.cleared = true;
+    }
+    if (ctx.runLoot) {
+      ctx.runLoot.layersCleared = spire?.maxLayers ?? 5;
+      ctx.runLoot.finalLootMult = lootMult;
+    }
     ctx.emit({ type: 'shake', mag: 14 });
     ctx.emit({ type: 'hitstop', sec: 0.08 });
     ctx.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在吸取首领战利品……`, kind: 'boss' });
 
-    const coreQty = diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 1;
+    const coreQty = (diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
     spawnMaterialPickup(ctx, e.x, e.y, ch.bossCoreMaterialId, coreQty);
-    spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, 3 + ch.index);
-    spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', 2 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 1 : 0));
+    spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, Math.round((3 + ch.index) * Math.max(1, lootMult * 0.75)));
+    spawnMaterialPickup(
+      ctx,
+      e.x,
+      e.y,
+      'enhance_stone',
+      Math.round((2 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 1 : 0)) * Math.max(1, lootMult * 0.75))
+    );
 
-    const dropCount = diff === 'nightmare' ? 3 : 2;
+    const dropCount = (diff === 'nightmare' ? 3 : 2) + (spire?.bossOverdrive ? 1 : 0);
     for (let d = 0; d < dropCount; d++) {
       spawnEquipPickup(ctx, e.x, e.y, rollDungeonEquipDrop(ch.index, diff, 'boss', ctx.rng));
     }
     spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, true, ctx.rng));
     ctx.bossClearTimer = 2.0;
   } else {
-    if (e.elite || ctx.rng.chance(0.42)) {
+    const isTreasureMob = spire?.eventType === 'treasure_rush';
+    if (e.elite || isTreasureMob || ctx.rng.chance(0.42)) {
       spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, e.elite ? 2 : 1);
     }
-    if (e.elite || ctx.rng.chance(0.14)) {
+    if (e.elite || ctx.rng.chance(0.14 * lootMult)) {
       spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', 1);
     }
-    const equipChance = e.elite ? 0.65 : 0.16;
+    const equipChance = Math.min(0.88, (e.elite ? 0.65 : 0.14) + evBonusEquip * (e.elite ? 0.5 : 0.25));
     if (ctx.rng.chance(equipChance)) {
-      spawnEquipPickup(ctx, e.x, e.y, rollDungeonEquipDrop(ch.index, diff, e.elite ? 'elite' : 'normal', ctx.rng));
+      const source = e.elite || lootMult >= 1.75 ? 'elite' : 'normal';
+      spawnEquipPickup(ctx, e.x, e.y, rollDungeonEquipDrop(ch.index, diff, source, ctx.rng));
     }
-    if (e.elite && ctx.rng.chance(0.35)) {
+    if (e.elite && ctx.rng.chance(Math.min(0.65, 0.35 * lootMult))) {
       spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
     }
-    if (ctx.rng.chance(0.08)) {
-      spawnPickup(ctx, 'heart', e.x, e.y, Math.round(ctx.build.stats.maxHp * 0.16));
+    if (ctx.rng.chance(0.09)) {
+      spawnPickup(ctx, 'heart', e.x, e.y, Math.round(ctx.build.stats.maxHp * 0.18));
     }
   }
 
@@ -310,6 +331,10 @@ export function stepCratesAndProps(ctx: SimContext, dt: number, input: InputStat
 export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat' | 'extracted'): void {
   if (!ctx.runLoot) return;
   const loot = ctx.runLoot;
+  if (ctx.spire) {
+    loot.finalLootMult = ctx.spire.lootMult;
+    loot.maxLayers = ctx.spire.maxLayers;
+  }
 
   if (outcome === 'victory' || outcome === 'extracted') {
     loot.extractedCleanly = true;

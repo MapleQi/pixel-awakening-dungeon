@@ -5,7 +5,7 @@ import { getPetDef } from '../../content/pets';
 import { getTitleDef } from '../../content/titles';
 import { EquipSlot, WeaponArchetype } from '../core/types';
 import { StatKey, StatPipeline } from '../stats/statPipeline';
-import { BuildSummary, ItemInstance, MechanicId, RpgSaveProfile } from './types';
+import { BuildSummary, ItemInstance, MechanicId, RpgSaveProfile, SpireBlessingDef } from './types';
 
 export function getEnhanceMultiplier(enhanceLevel: number): number {
   // Smooth +9% per enhance level (steady, readable, rewarding at +5/+10/+15)
@@ -17,7 +17,10 @@ export function getEnhanceMultiplier(enhanceLevel: number): number {
  * active sets, active mechanism runes/traits, pet aura, and title bonuses
  * directly from an RpgSaveProfile. Used identically in Town UI and Dungeon Combat!
  */
-export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
+export function computeCharacterBuild(
+  profile: RpgSaveProfile,
+  runBlessings?: readonly SpireBlessingDef[]
+): BuildSummary {
   const pipe = new StatPipeline({ ...BASE_HERO.baseStats });
 
   // 1. Level scaling (modest, steady RPG progression)
@@ -179,6 +182,21 @@ export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
     });
   }
   const activeTitle = getTitleDef(profile.activeTitleId);
+
+  // 6.5. Temporary Spire Run Blessings (active only during current Trial Spire run)
+  if (runBlessings && runBlessings.length > 0) {
+    runBlessings.forEach((bl, bIdx) => {
+      bl.modifiers.forEach((m, mIdx) => {
+        pipe.addModifier({
+          id: `spire_bl_${bl.id}_${bIdx}_${mIdx}`,
+          sourceId: `spire_${bl.id}`,
+          stat: m.stat,
+          kind: m.kind,
+          value: m.value,
+        });
+      });
+    });
+  }
 
   // 7. Static stat effects of active Mechanics (e.g. Overclock uncaps attackSpeed, Titan Thorns converts maxHp -> damage)
   const activeMechanics = Array.from(mechanicsSet);

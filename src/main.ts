@@ -36,7 +36,11 @@ async function bootstrap(): Promise<void> {
     },
     onUserGesture: () => audio.init(),
     onInputModeChange: (isTouch) => bridge.setTouchMode(isTouch),
-    isModalOpen: () => bridge.modal !== 'none' || bridge.settlement !== null || bridge.isPortraitBlocked,
+    isModalOpen: () =>
+      bridge.modal !== 'none' ||
+      bridge.settlement !== null ||
+      bridge.isPortraitBlocked ||
+      sim.state === 'spire_choice',
   });
 
   bridge = new GameBridge(sim, renderer, audio, input, save);
@@ -66,6 +70,7 @@ async function bootstrap(): Promise<void> {
     const paused =
       bridge.isPortraitBlocked ||
       bridge.settlement !== null ||
+      sim.state === 'spire_choice' ||
       (sim.sceneMode === 'dungeon' && bridge.modal !== 'none');
 
     if (!paused) {

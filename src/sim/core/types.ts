@@ -4,6 +4,7 @@ export type SimState =
   | 'title'
   | 'town'
   | 'dungeon_playing'
+  | 'spire_choice'
   | 'paused'
   | 'dungeon_victory'
   | 'dungeon_defeat'

@@ -84,6 +84,11 @@ export class GameBridge {
       this.modal = 'none';
       this.notify();
     };
+    sim.onSpireChoiceReady = () => {
+      this.input.clearBuffers();
+      this.modal = 'none';
+      this.notify();
+    };
   }
 
   subscribe(fn: () => void): () => void {
@@ -195,7 +200,24 @@ export class GameBridge {
     if (this.sim.extractFromDungeon()) {
       this.notify();
     } else {
-      this.showToast('当前房间结界未解除，肃清怪物后即可安全撤离！', false);
+      this.showToast('当前层试炼激战中，肃清本层后即可安全撤离！', false);
+    }
+  }
+
+  chooseSpireLayer(choiceId: string): void {
+    const beforeCp = this.sim.build.combatPower;
+    if (this.sim.selectSpireChoice(choiceId)) {
+      this.input.clearBuffers();
+      const afterCp = this.sim.build.combatPower;
+      if (afterCp !== beforeCp) {
+        this.cpDeltaBanner = { id: this.seq++, delta: afterCp - beforeCp };
+        if (this.cpTimer !== null) window.clearTimeout(this.cpTimer);
+        this.cpTimer = window.setTimeout(() => {
+          this.cpDeltaBanner = null;
+          this.notify();
+        }, 2200);
+      }
+      this.notify();
     }
   }
 

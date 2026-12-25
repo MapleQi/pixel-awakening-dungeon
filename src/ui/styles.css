@@ -2681,3 +2681,400 @@ button {
     font-size: 11px;
   }
 }
+
+/* ==================== ASTRAL TRIAL SPIRE (OPTION D) HUD & GAMBLER CHOICE MODAL ==================== */
+.spire-hud-plaque {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 280px;
+  padding: 6px 12px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--wood-mid), var(--wood-dark));
+  border: 2px solid var(--ink-void);
+  box-shadow:
+    inset 0 2px 0 rgba(241, 207, 122, 0.25),
+    inset 0 -2px 0 rgba(12, 6, 3, 0.65),
+    0 4px 0 rgba(16, 10, 6, 0.68);
+  color: var(--ink-cream);
+}
+.shp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.shp-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.shp-mult {
+  padding: 1px 7px;
+  border-radius: 2px;
+  background: rgba(200, 150, 62, 0.22);
+  border: 1px solid var(--brass-mid);
+  color: var(--brass-hi);
+  font-size: 11px;
+}
+.shp-layers-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+}
+.shp-cur-label {
+  color: #f3dfba;
+  font-weight: 800;
+}
+.shp-pips {
+  display: flex;
+  gap: 4px;
+}
+.shp-pip {
+  width: 20px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 2px;
+  background: var(--leather-well);
+  border: 1.5px solid var(--wood-light);
+  color: #a99274;
+}
+.shp-pip.done {
+  background: var(--emerald-seal);
+  border-color: #7ee0a5;
+  color: var(--ink-cream);
+}
+.shp-pip.cur {
+  background: var(--brass-mid);
+  border-color: var(--brass-hi);
+  color: var(--ink-void);
+  box-shadow: 0 0 0 1px var(--ink-void);
+}
+.shp-pip.boss {
+  border-color: var(--wax-hi);
+  color: #f7b0b2;
+}
+.shp-pip.boss.cur {
+  background: var(--wax-mid);
+  border-color: var(--brass-hi);
+  color: var(--ink-cream);
+}
+
+.spire-timer-track {
+  position: relative;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--ink-void);
+  border: 1px solid var(--brass-low);
+  overflow: hidden;
+  margin-top: 2px;
+}
+.spire-timer-fill {
+  height: 100%;
+  transition: width 0.08s linear;
+}
+.spire-timer-fill.gold {
+  background: linear-gradient(90deg, var(--brass-mid), var(--brass-hi));
+}
+.spire-timer-fill.warn {
+  background: linear-gradient(90deg, var(--wax-mid), #e87a24);
+}
+.spire-timer-txt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-cream);
+  text-shadow: 0 1px 1px var(--ink-void);
+}
+
+.spire-blessing-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 270px;
+}
+.sbl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--wood-mid), var(--wood-dark));
+  border: 1.5px solid var(--brass-mid);
+  color: var(--brass-hi);
+  font-size: 10px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 rgba(16, 10, 6, 0.55);
+}
+
+/* Spire Between-Layer Choice Modal */
+.spire-choice-modal {
+  width: min(940px, 95vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+.spire-mult-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 2px;
+  background: var(--leather-well);
+  border: 1.5px solid var(--brass-hi);
+  color: var(--brass-hi);
+  font-size: 12px;
+  font-weight: 800;
+}
+.spire-choice-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.spire-pouch-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 7px 11px;
+  border-radius: 2px;
+  background: var(--parch-dark);
+  border: 1.5px solid var(--parch-rule);
+  color: var(--ink-main);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.spr-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.spire-cards-grid {
+  display: grid;
+  gap: 10px;
+}
+.spire-cards-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.spire-cards-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.spire-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--parch-light), var(--parch-mid));
+  border: 2px solid var(--wood-mid);
+  box-shadow:
+    inset 0 0 0 1px var(--parch-rule),
+    0 3px 0 rgba(43, 26, 17, 0.35);
+}
+.spire-card.risk-high,
+.spire-card.risk-boss {
+  border-color: var(--wax-mid);
+  box-shadow:
+    inset 0 0 0 1px rgba(148, 33, 38, 0.42),
+    0 3px 0 rgba(92, 16, 20, 0.35);
+}
+.spire-card.risk-golden {
+  border-color: var(--brass-low);
+  box-shadow:
+    inset 0 0 0 1px var(--brass-mid),
+    0 3px 0 rgba(128, 87, 29, 0.35);
+}
+.sc-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sc-risk-seal {
+  padding: 2px 7px;
+  border-radius: 2px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: var(--ink-cream);
+  background: var(--cobalt-ink);
+  border: 1px solid var(--ink-void);
+}
+.sc-risk-seal.risk-high,
+.sc-risk-seal.risk-boss {
+  background: var(--wax-mid);
+}
+.sc-risk-seal.risk-golden {
+  background: #9a6513;
+}
+.sc-risk-seal.risk-tactical {
+  background: var(--emerald-seal);
+}
+.sc-mult-gain {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8c4f0a;
+}
+.sc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sc-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink-main);
+}
+.sc-layer-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.sc-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-main);
+  flex: 1;
+}
+.sc-blessing-well {
+  padding: 7px 9px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #352216, var(--leather-well));
+  border: 1.5px solid var(--brass-mid);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+  color: var(--ink-cream);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sc-bl-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--brass-hi);
+}
+.sc-bl-desc {
+  font-size: 10.5px;
+  color: #ead7b7;
+  line-height: 1.35;
+}
+.sc-pick-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.spire-extract-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 2px;
+  background: rgba(36, 107, 70, 0.12);
+  border: 2px solid var(--emerald-seal);
+}
+.sef-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--ink-main);
+}
+.sef-copy b {
+  color: #195234;
+}
+.extract-cta {
+  background: linear-gradient(180deg, #2e8558, var(--emerald-seal)) !important;
+  border-color: var(--ink-void) !important;
+  color: var(--ink-cream) !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.settle-spire-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 2px;
+  background: var(--parch-dark);
+  border: 1.5px solid var(--parch-rule);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-main);
+}
+
+@media (max-height: 460px) {
+  .spire-hud-plaque {
+    min-width: 215px;
+    padding: 4px 8px;
+    gap: 2px;
+  }
+  .shp-top,
+  .shp-layers-row {
+    font-size: 10px;
+  }
+  .shp-pip {
+    width: 16px;
+    height: 15px;
+    font-size: 9px;
+  }
+  .spire-blessing-strip {
+    display: none;
+  }
+  .spire-choice-body {
+    padding: 7px 9px;
+    gap: 6px;
+  }
+  .spire-pouch-ribbon {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .spire-card {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  .sc-title {
+    font-size: 12px;
+  }
+  .sc-desc {
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  .sc-blessing-well {
+    padding: 5px 6px;
+  }
+  .sc-bl-head {
+    font-size: 10.5px;
+  }
+  .sc-bl-desc {
+    font-size: 9.5px;
+  }
+  .spire-extract-footer {
+    padding: 6px 9px;
+    gap: 8px;
+  }
+  .sef-copy {
+    font-size: 10px;
+  }
+}

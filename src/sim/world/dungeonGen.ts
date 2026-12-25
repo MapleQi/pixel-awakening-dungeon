@@ -53,17 +53,13 @@ export interface GeneratedFloor {
   bossRoomId: number;
   torches: TorchProp[];
   crateSpawns: CrateSpawn[];
+  /** Grand Seamless Octagonal Trial Spire Arena metadata (Option D) */
+  isSpireArena: boolean;
+  arenaCenterX: number;
+  arenaCenterY: number;
+  arenaRadiusX: number;
+  arenaRadiusY: number;
 }
-
-const GRID_SLOTS = 5;
-const SLOT_W = 26;
-const SLOT_H = 20;
-const DIRS = [
-  { dx: 1, dy: 0 },
-  { dx: -1, dy: 0 },
-  { dx: 0, dy: 1 },
-  { dx: 0, dy: -1 },
-];
 
 export function biomeForChapter(chapterIndex: number): BiomeId {
   if (chapterIndex === 1) return 'library_cellar';
@@ -73,231 +69,61 @@ export function biomeForChapter(chapterIndex: number): BiomeId {
 }
 
 /**
- * Generates a seamless connected multi-room Academy trial floor.
- * Guarantees 100% reachability from Start to Boss + Treasure + Starlight Fountain rooms.
+ * Generates a Grand Seamless Octagonal Astral Trial Spire Arena (Zero corridors, Zero locked boxes!).
+ * Spacious 32x22 tile cathedral dome with beveled octagonal perimeter, 4 tactical carved pillars
+ * for bullet cover & Boss dodging, perimeter torches, and breakable supply crates.
  */
 export function generateDungeonFloor(chapterIndex: number, seed: number): GeneratedFloor {
   const rng = new SeededRNG(seed ^ Math.imul(chapterIndex, 0x27d4eb2d));
   const biome = biomeForChapter(chapterIndex);
-  const targetRooms = Math.min(8, 5 + Math.min(3, chapterIndex));
 
-  const occupied = new Map<string, { gx: number; gy: number; id: number; neighbors: Set<number> }>();
-  const keyOf = (gx: number, gy: number) => `${gx},${gy}`;
-  const nodes: Array<{ gx: number; gy: number; id: number; neighbors: Set<number> }> = [];
+  const cols = 32;
+  const rows = 22;
+  const grid = new TileGrid(cols, rows);
 
-  const addNode = (gx: number, gy: number) => {
-    const node = { gx, gy, id: nodes.length, neighbors: new Set<number>() };
-    nodes.push(node);
-    occupied.set(keyOf(gx, gy), node);
-    return node;
-  };
+  // Inner octagonal floor bounds
+  const tx0 = 3;
+  const tx1 = cols - 4; // 28 -> 26 tiles wide (1040 px)
+  const ty0 = 3;
+  const ty1 = rows - 4; // 18 -> 16 tiles tall (640 px)
+  const chamfer = 4; // Diagonal octagonal corner bevels
 
-  addNode(2, 2);
-
-  let guard = 0;
-  while (nodes.length < targetRooms && guard < 400) {
-    guard++;
-    const base = rng.pick(nodes);
-    const dir = rng.pick(DIRS);
-    const nx = base.gx + dir.dx;
-    const ny = base.gy + dir.dy;
-    if (nx < 0 || ny < 0 || nx >= GRID_SLOTS || ny >= GRID_SLOTS) continue;
-    if (occupied.has(keyOf(nx, ny))) continue;
-
-    let adjCount = 0;
-    for (const d of DIRS) {
-      if (occupied.has(keyOf(nx + d.dx, ny + d.dy))) adjCount++;
-    }
-    if (adjCount > 1 && rng.chance(0.74)) continue;
-
-    const created = addNode(nx, ny);
-    base.neighbors.add(created.id);
-    created.neighbors.add(base.id);
-  }
-
-  for (const n of nodes) {
-    for (const d of DIRS) {
-      const nb = occupied.get(keyOf(n.gx + d.dx, n.gy + d.dy));
-      if (nb && !n.neighbors.has(nb.id) && n.id !== 0 && nb.id !== 0 && rng.chance(0.1)) {
-        n.neighbors.add(nb.id);
-        nb.neighbors.add(n.id);
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const dl = tx - tx0;
+      const dr = tx1 - tx;
+      const dt = ty - ty0;
+      const db = ty1 - ty;
+      if (dl + dt < chamfer || dr + dt < chamfer || dl + db < chamfer || dr + db < chamfer) {
+        continue;
       }
+      grid.set(tx, ty, TileType.FLOOR);
     }
   }
 
-  const dists = new Array<number>(nodes.length).fill(-1);
-  const queue: number[] = [0];
-  dists[0] = 0;
-  for (let qi = 0; qi < queue.length; qi++) {
-    const cur = queue[qi];
-    for (const nb of nodes[cur].neighbors) {
-      if (dists[nb] === -1) {
-        dists[nb] = dists[cur] + 1;
-        queue.push(nb);
-      }
-    }
-  }
-
-  let bossId = nodes.length - 1;
-  let maxDist = -1;
-  for (let i = 1; i < nodes.length; i++) {
-    if (dists[i] > maxDist) {
-      maxDist = dists[i];
-      bossId = i;
-    }
-  }
-
-  const candidates = nodes
-    .filter((n) => n.id !== 0 && n.id !== bossId)
-    .sort((a, b) => a.neighbors.size - b.neighbors.size || dists[b.id] - dists[a.id]);
-
-  const treasureId = candidates.length > 0 ? candidates[0].id : -1;
-  const shrineId = candidates.length > 1 ? candidates[1].id : -1;
-
-  const totalCols = GRID_SLOTS * SLOT_W + 4;
-  const totalRows = GRID_SLOTS * SLOT_H + 4;
-  const grid = new TileGrid(totalCols, totalRows);
-
-  const rooms: DungeonRoom[] = [];
-  const torches: TorchProp[] = [];
-  const crateSpawns: CrateSpawn[] = [];
-
-  for (const n of nodes) {
-    let type: RoomType = 'combat';
-    if (n.id === 0) type = 'start';
-    else if (n.id === bossId) type = 'boss';
-    else if (n.id === treasureId) type = 'treasure';
-    else if (n.id === shrineId) type = 'shrine';
-
-    let rw = 16;
-    let rh = 12;
-    if (type === 'boss') {
-      rw = 20;
-      rh = 14;
-    } else if (type === 'start' || type === 'treasure' || type === 'shrine') {
-      rw = 12;
-      rh = 10;
-    }
-
-    const slotCenterX = 2 + n.gx * SLOT_W + Math.floor(SLOT_W / 2);
-    const slotCenterY = 2 + n.gy * SLOT_H + Math.floor(SLOT_H / 2);
-    const tx0 = slotCenterX - Math.floor(rw / 2);
-    const ty0 = slotCenterY - Math.floor(rh / 2);
-    const tx1 = tx0 + rw - 1;
-    const ty1 = ty0 + rh - 1;
-
-    for (let ty = ty0; ty <= ty1; ty++) {
-      for (let tx = tx0; tx <= tx1; tx++) {
-        grid.set(tx, ty, TileType.FLOOR);
-      }
-    }
-
-    const isSafe = type === 'start' || type === 'treasure' || type === 'shrine';
-    const room: DungeonRoom = {
-      id: n.id,
-      gx: n.gx,
-      gy: n.gy,
-      type,
-      state: isSafe ? 'cleared' : 'unvisited',
-      discovered: n.id === 0,
-      tx0,
-      ty0,
-      tx1,
-      ty1,
-      x0: tx0 * TILE_SIZE,
-      y0: ty0 * TILE_SIZE,
-      x1: (tx1 + 1) * TILE_SIZE,
-      y1: (ty1 + 1) * TILE_SIZE,
-      cx: ((tx0 + tx1 + 1) / 2) * TILE_SIZE,
-      cy: ((ty0 + ty1 + 1) / 2) * TILE_SIZE,
-      neighbors: Array.from(n.neighbors),
-      gateTiles: [],
-      wavesTotal: type === 'combat' ? (chapterIndex >= 2 ? 2 : 1) : type === 'boss' ? 1 : 0,
-      wavesSpawned: 0,
-      shrineUsed: false,
-      rewardSpawned: false,
-    };
-    rooms.push(room);
-
-    if (type === 'combat') {
-      const pattern = rng.int(0, 2);
-      if (pattern === 0) {
-        const coords = [
-          [tx0 + 3, ty0 + 3],
-          [tx1 - 3, ty0 + 3],
-          [tx0 + 3, ty1 - 3],
-          [tx1 - 3, ty1 - 3],
+  // 4 symmetric tactical carved pillars (varies subtly by chapter / seed for replay freshness)
+  const pillarVariant = (chapterIndex + rng.int(0, 1)) % 2;
+  const pillarCoords =
+    pillarVariant === 0
+      ? [
+          [10, 7],
+          [21, 7],
+          [10, 14],
+          [21, 14],
+        ]
+      : [
+          [9, 10],
+          [22, 10],
+          [15, 6],
+          [16, 15],
         ];
-        for (const [px, py] of coords) grid.set(px, py, TileType.PILLAR);
-      } else if (pattern === 1) {
-        const midY = Math.floor((ty0 + ty1) / 2);
-        grid.set(tx0 + 4, midY, TileType.PILLAR);
-        grid.set(tx1 - 4, midY, TileType.PILLAR);
-      }
-      crateSpawns.push({ roomId: room.id, x: (tx0 + 1.5) * TILE_SIZE, y: (ty0 + 1.5) * TILE_SIZE });
-      crateSpawns.push({ roomId: room.id, x: (tx1 - 0.5) * TILE_SIZE, y: (ty1 - 0.5) * TILE_SIZE });
-    } else if (type === 'boss') {
-      const coords = [
-        [tx0 + 4, ty0 + 3],
-        [tx1 - 4, ty0 + 3],
-        [tx0 + 4, ty1 - 3],
-        [tx1 - 4, ty1 - 3],
-      ];
-      for (const [px, py] of coords) grid.set(px, py, TileType.PILLAR);
-      crateSpawns.push({ roomId: room.id, x: (tx0 + 1.5) * TILE_SIZE, y: (ty0 + 1.5) * TILE_SIZE });
-      crateSpawns.push({ roomId: room.id, x: (tx1 - 0.5) * TILE_SIZE, y: (ty0 + 1.5) * TILE_SIZE });
-      crateSpawns.push({ roomId: room.id, x: (tx0 + 1.5) * TILE_SIZE, y: (ty1 - 0.5) * TILE_SIZE });
-      crateSpawns.push({ roomId: room.id, x: (tx1 - 0.5) * TILE_SIZE, y: (ty1 - 0.5) * TILE_SIZE });
-    }
-
-    torches.push({ x: (tx0 + 2.5) * TILE_SIZE, y: (ty0 - 0.45) * TILE_SIZE });
-    torches.push({ x: (tx1 - 1.5) * TILE_SIZE, y: (ty0 - 0.45) * TILE_SIZE });
+  for (const [px, py] of pillarCoords) {
+    grid.set(px, py, TileType.PILLAR);
   }
 
-  const carvedPairs = new Set<string>();
-  for (const room of rooms) {
-    for (const nbId of room.neighbors) {
-      const a = Math.min(room.id, nbId);
-      const b = Math.max(room.id, nbId);
-      const pairKey = `${a}-${b}`;
-      if (carvedPairs.has(pairKey)) continue;
-      carvedPairs.add(pairKey);
-
-      const rA = rooms[a];
-      const rB = rooms[b];
-
-      if (rA.gy === rB.gy) {
-        const leftR = rA.gx < rB.gx ? rA : rB;
-        const rightR = rA.gx < rB.gx ? rB : rA;
-        const midY = Math.floor((leftR.ty0 + leftR.ty1) / 2);
-        for (let tx = leftR.tx1 + 1; tx <= rightR.tx0 - 1; tx++) {
-          for (let dy = -1; dy <= 2; dy++) {
-            grid.set(tx, midY + dy, TileType.FLOOR);
-          }
-        }
-        for (let dy = -1; dy <= 2; dy++) {
-          leftR.gateTiles.push({ tx: leftR.tx1 + 1, ty: midY + dy });
-          rightR.gateTiles.push({ tx: rightR.tx0 - 1, ty: midY + dy });
-        }
-      } else {
-        const topR = rA.gy < rB.gy ? rA : rB;
-        const botR = rA.gy < rB.gy ? rB : rA;
-        const midX = Math.floor((topR.tx0 + topR.tx1) / 2);
-        for (let ty = topR.ty1 + 1; ty <= botR.ty0 - 1; ty++) {
-          for (let dx = -1; dx <= 2; dx++) {
-            grid.set(midX + dx, ty, TileType.FLOOR);
-          }
-        }
-        for (let dx = -1; dx <= 2; dx++) {
-          topR.gateTiles.push({ tx: midX + dx, ty: topR.ty1 + 1 });
-          botR.gateTiles.push({ tx: midX + dx, ty: botR.ty0 - 1 });
-        }
-      }
-    }
-  }
-
-  for (let ty = 1; ty < totalRows - 1; ty++) {
-    for (let tx = 1; tx < totalCols - 1; tx++) {
+  // Auto-surround all floor tiles with thick carved walls
+  for (let ty = 1; ty < rows - 1; ty++) {
+    for (let tx = 1; tx < cols - 1; tx++) {
       if (grid.get(tx, ty) !== TileType.VOID) continue;
       let touchesFloor = false;
       for (let oy = -1; oy <= 1 && !touchesFloor; oy++) {
@@ -312,16 +138,71 @@ export function generateDungeonFloor(chapterIndex: number, seed: number): Genera
     }
   }
 
+  const arenaCenterX = (cols / 2) * TILE_SIZE;
+  const arenaCenterY = (rows / 2) * TILE_SIZE;
+  const arenaRadiusX = ((tx1 - tx0) / 2) * TILE_SIZE;
+  const arenaRadiusY = ((ty1 - ty0) / 2) * TILE_SIZE;
+
+  const arenaRoom: DungeonRoom = {
+    id: 0,
+    gx: 2,
+    gy: 2,
+    type: 'combat',
+    state: 'locked',
+    discovered: true,
+    tx0,
+    ty0,
+    tx1,
+    ty1,
+    x0: tx0 * TILE_SIZE,
+    y0: ty0 * TILE_SIZE,
+    x1: (tx1 + 1) * TILE_SIZE,
+    y1: (ty1 + 1) * TILE_SIZE,
+    cx: arenaCenterX,
+    cy: arenaCenterY,
+    neighbors: [],
+    gateTiles: [],
+    wavesTotal: 1,
+    wavesSpawned: 0,
+    shrineUsed: false,
+    rewardSpawned: false,
+  };
+
+  // Perimeter cathedral torches illuminating the octagonal dome
+  const torches: TorchProp[] = [
+    { x: 9.5 * TILE_SIZE, y: 2.55 * TILE_SIZE },
+    { x: 15.5 * TILE_SIZE, y: 2.55 * TILE_SIZE },
+    { x: 22.5 * TILE_SIZE, y: 2.55 * TILE_SIZE },
+    { x: 5.5 * TILE_SIZE, y: 7.5 * TILE_SIZE },
+    { x: 26.5 * TILE_SIZE, y: 7.5 * TILE_SIZE },
+    { x: 5.5 * TILE_SIZE, y: 14.5 * TILE_SIZE },
+    { x: 26.5 * TILE_SIZE, y: 14.5 * TILE_SIZE },
+    { x: 15.5 * TILE_SIZE, y: 18.6 * TILE_SIZE },
+  ];
+
+  // 4 outer destructible supply crates (replenished each Spire layer!)
+  const crateSpawns: CrateSpawn[] = [
+    { roomId: 0, x: 7.5 * TILE_SIZE, y: 7.5 * TILE_SIZE },
+    { roomId: 0, x: 24.5 * TILE_SIZE, y: 7.5 * TILE_SIZE },
+    { roomId: 0, x: 7.5 * TILE_SIZE, y: 14.5 * TILE_SIZE },
+    { roomId: 0, x: 24.5 * TILE_SIZE, y: 14.5 * TILE_SIZE },
+  ];
+
   return {
     floorIndex: chapterIndex,
     biome,
     seed,
     grid,
-    rooms,
+    rooms: [arenaRoom],
     startRoomId: 0,
-    bossRoomId: bossId,
+    bossRoomId: 0,
     torches,
     crateSpawns,
+    isSpireArena: true,
+    arenaCenterX,
+    arenaCenterY,
+    arenaRadiusX,
+    arenaRadiusY,
   };
 }
 
@@ -341,4 +222,37 @@ export function findRoomContaining(rooms: readonly DungeonRoom[], wx: number, wy
     }
   }
   return null;
+}
+
+/**
+ * Samples a guaranteed walkable floor position inside the octagonal Spire Arena,
+ * safely away from walls, pillars, and the player's current position.
+ */
+export function sampleSpireSpawnPoint(
+  floor: GeneratedFloor,
+  rng: SeededRNG,
+  avoidX: number,
+  avoidY: number,
+  minDistFromPlayer = 185
+): { x: number; y: number } {
+  const r = floor.rooms[0];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const tx = rng.int(r.tx0 + 1, r.tx1 - 1);
+    const ty = rng.int(r.ty0 + 1, r.ty1 - 1);
+    if (floor.grid.get(tx, ty) !== TileType.FLOOR) continue;
+    // Also avoid spawning directly hugging a pillar
+    let nearWall = false;
+    for (let oy = -1; oy <= 1 && !nearWall; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        const t = floor.grid.get(tx + ox, ty + oy);
+        if (t === TileType.WALL || t === TileType.PILLAR) nearWall = true;
+      }
+    }
+    if (nearWall && attempt < 25) continue;
+    const wx = (tx + 0.5) * TILE_SIZE;
+    const wy = (ty + 0.5) * TILE_SIZE;
+    if (Math.hypot(wx - avoidX, wy - avoidY) < minDistFromPlayer && attempt < 30) continue;
+    return { x: wx, y: wy };
+  }
+  return { x: floor.arenaCenterX, y: floor.arenaCenterY - 120 };
 }

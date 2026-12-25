@@ -128,13 +128,29 @@ export class PixiRenderer {
 
     this.camX = sim.player.x;
     this.camY = sim.player.y;
-    this.zoom = this.app.screen.height < 460 ? 0.78 : this.app.screen.height < 640 ? 0.9 : 1.0;
+    const isSpire = sim.sceneMode === 'dungeon' && Boolean(sim.floor?.isSpireArena);
+    this.zoom = this.app.screen.height < 460
+      ? (isSpire ? 0.72 : 0.78)
+      : this.app.screen.height < 640
+        ? (isSpire ? 0.85 : 0.9)
+        : isSpire
+          ? 0.94
+          : 1.0;
 
     if (sim.sceneMode === 'town' && sim.town) {
       this.bakedChunkTextures = bakeSceneTilemap(this.floorLayer, sim.town.grid, sim.town.def.theme, sim.town.def);
       this.entities.populateTownEntities(sim, this.lighting);
     } else if (sim.sceneMode === 'dungeon' && sim.floor) {
-      this.bakedChunkTextures = bakeSceneTilemap(this.floorLayer, sim.floor.grid, sim.currentBiome, null);
+      const spireCenter = sim.floor.isSpireArena
+        ? { x: sim.floor.arenaCenterX, y: sim.floor.arenaCenterY }
+        : null;
+      this.bakedChunkTextures = bakeSceneTilemap(
+        this.floorLayer,
+        sim.floor.grid,
+        sim.currentBiome,
+        null,
+        spireCenter
+      );
       this.entities.populateDungeonProps(sim, this.lighting);
     }
   }
@@ -160,7 +176,19 @@ export class PixiRenderer {
 
     this.ensureSceneBaked(sim);
 
-    const targetBaseZoom = this.app.screen.height < 460 ? 0.78 : this.app.screen.height < 640 ? 0.9 : 1.0;
+    const isSpire = sim.sceneMode === 'dungeon' && Boolean(sim.floor?.isSpireArena);
+    const targetBaseZoom =
+      this.app.screen.height < 460
+        ? isSpire
+          ? 0.72
+          : 0.78
+        : this.app.screen.height < 640
+          ? isSpire
+            ? 0.85
+            : 0.9
+          : isSpire
+            ? 0.94
+            : 1.0;
     this.zoom += (targetBaseZoom - this.zoom) * Math.min(1, dt * 8);
 
     const targetCamX = sim.player.x;

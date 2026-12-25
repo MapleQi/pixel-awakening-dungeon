@@ -4,6 +4,7 @@ import { CharacterModal } from './components/CharacterModal';
 import { ForgeModal } from './components/ForgeModal';
 import { HudOverlay } from './components/HudOverlay';
 import { PxIcon } from './components/PxIcon';
+import { SpireChoiceModal } from './components/SpireChoiceModal';
 import { TitleScreen } from './components/TitleScreen';
 import {
   PetsTitlesModal,
@@ -43,11 +44,15 @@ export const App: React.FC<Props> = ({ bridge }) => {
       {/* Active Game HUD (manages its own isolated 12Hz HP/minimap refresh) */}
       {sim.sceneMode !== 'title' && <HudOverlay bridge={bridge} />}
 
-      {/* Mobile Landscape Virtual Controls (hidden whenever a modal or settlement is open) */}
+      {/* Mobile Landscape Virtual Controls (hidden whenever a modal, spire choice, or settlement is open) */}
       {sim.sceneMode !== 'title' &&
         bridge.showTouchControls() &&
         bridge.modal === 'none' &&
+        sim.state !== 'spire_choice' &&
         !bridge.settlement && <VirtualControls bridge={bridge} />}
+
+      {/* Between-Layers Astral Spire Risk-Reward Choice Modal */}
+      {sim.state === 'spire_choice' && !bridge.settlement && <SpireChoiceModal bridge={bridge} />}
 
       {/* Open Grimoire RPG Modals (re-render ONLY on explicit UI/profile mutations) */}
       {bridge.modal === 'character' && <CharacterModal bridge={bridge} />}

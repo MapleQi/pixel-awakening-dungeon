@@ -21,6 +21,7 @@ import {
   MechanicId,
   RpgSaveProfile,
   RunLootTracker,
+  SpireRunState,
   TownNpcDef,
 } from '../rpg/types';
 import { TriggerBus } from '../rules/triggerBus';
@@ -188,6 +189,7 @@ export interface SimContext {
 
   town: GeneratedTown | null;
   floor: GeneratedFloor | null;
+  spire: SpireRunState | null;
   currentChapter: ChapterDef;
   currentDifficulty: Difficulty;
   currentBiome: BiomeThemeDef;
@@ -214,9 +216,12 @@ export interface SimContext {
   onProfileMutated?: () => void;
   onTownNpcInteract?: (npcId: TownNpcDef['id']) => void;
   onDungeonSettled?: (outcome: 'victory' | 'defeat' | 'extracted', loot: RunLootTracker) => void;
+  onSpireChoiceReady?: () => void;
 
   nextId(): number;
   nextToastId(): number;
+  spawnArenaChest(x: number, y: number): void;
+  replenishArenaCrates(): void;
   emit(ev: SimPresentationEvent): void;
   syncBuildFromProfile(preserveHpRatio?: boolean): void;
   findNearestEnemy(x: number, y: number, maxRange: number, exclude?: Set<number>): EnemyEntity | null;

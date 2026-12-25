@@ -338,7 +338,27 @@ export class EntitySync {
     if (!sim.floor) return;
     const grid = sim.floor.grid;
 
-    // 1. Gilded Arcane Barrier Seals
+    // 1. Live Rotating Spire Astrolabe Floor Seal (tints dynamically to active layer event!)
+    if (sim.floor.isSpireArena && sim.spire) {
+      const cx = sim.floor.arenaCenterX;
+      const cy = sim.floor.arenaCenterY;
+      const col = sim.spire.accentColor;
+      const rot = sim.simTime * (sim.spire.eventType === 'overload_survival' ? 0.9 : 0.35);
+      const pulse = 0.65 + Math.sin(sim.simTime * 4) * 0.25;
+      this.groundFxLayer.circle(cx, cy, 114).stroke({ color: col, width: 2.2, alpha: 0.28 * pulse });
+      this.groundFxLayer.circle(cx, cy, 150).stroke({ color: col, width: 1.6, alpha: 0.22 * pulse });
+      for (let i = 0; i < 6; i++) {
+        const a = rot + (i / 6) * Math.PI * 2;
+        this.groundFxLayer
+          .circle(cx + Math.cos(a) * 114, cy + Math.sin(a) * 114, 4)
+          .fill({ color: col, alpha: 0.65 * pulse });
+      }
+      if (sim.spire.layerCleared) {
+        this.groundFxLayer.circle(cx, cy, 88).fill({ color: 0xf1cf7a, alpha: 0.12 * pulse });
+      }
+    }
+
+    // Legacy gate fallback (no-op on gate-free Spire Arenas)
     for (const r of sim.floor.rooms) {
       if (r.state !== 'locked') continue;
       for (const g of r.gateTiles) {
@@ -488,6 +508,8 @@ export class EntitySync {
         }
       } else if (e.elite) {
         this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 7).stroke({ color: 0xf1cf7a, width: 2.2, alpha: 0.8 });
+      } else if (sim.spire?.eventType === 'treasure_rush') {
+        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 5).stroke({ color: 0xf6dc8d, width: 1.8, alpha: 0.72 });
       }
 
       if (e.aiState === 'telegraph' || e.aiState === 'laser_windup' || e.aiState === 'clock_windup') {

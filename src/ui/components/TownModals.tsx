@@ -379,7 +379,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
                 <b>主要战利品：</b>
                 {ch.dropSummary}
                 <div className="rule-note">
-                  轻硬核规则：清完房间后可随时「安全撤离」带回 100% 收益；若中途体力透支传回，经验与装备 100% 保留，仅遗落本趟 30% 未结算学分与普通材料。
+                  5 层无缝星辉试炼穹顶：告别跑图开小房间！每肃清 1 层即可在「深潜加码（叠高掉落倍率 + 领本局星辉祝福）」与「见好就收安全撤离（100%带回收益）」间抉择；中途战败经验与装备 100% 保留，仅遗落 30% 未结算学分与普通材料。
                 </div>
               </div>
 
@@ -402,7 +402,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
                 ) : (
                   <>
                     <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
-                    <span>启印出发 · 进入秘境</span>
+                    <span>开启 5 层星辉试炼</span>
                   </>
                 )}
               </button>
@@ -710,6 +710,14 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
         </div>
 
         <div className="modal-single-scroll settle-body">
+          <div className="settle-spire-bar">
+            <span>
+              试炼进度：<b className="num-font">{loot.layersCleared} / {loot.maxLayers}</b> 层
+            </span>
+            <span>
+              最终战利品倍率：<b className="num-font">×{loot.finalLootMult.toFixed(2)}</b>
+            </span>
+          </div>
           <div className="settle-grid">
             <div className="sg-card">
               <small>击败怪物</small>
