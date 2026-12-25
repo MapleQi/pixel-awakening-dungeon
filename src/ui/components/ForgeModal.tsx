@@ -6,6 +6,7 @@ import { canCraftRecipe, getHighestClearedChapter } from '../../sim/rpg/blacksmi
 import { formatItemSummaryStats } from '../../sim/rpg/buildCalculator';
 import { GemColor, ItemInstance } from '../../sim/rpg/types';
 import { GameBridge } from '../gameBridge';
+import { PxIcon } from './PxIcon';
 
 interface Props {
   bridge: GameBridge;
@@ -32,7 +33,6 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
   const selectedGear = allGear.find((g) => g.item.uid === targetUid)?.item ?? allGear[0]?.item ?? null;
   const maxCleared = getHighestClearedChapter(p);
 
-  // Count stackable gems for 3-to-1 synthesis
   const gemBuckets: Array<{ color: GemColor; tier: number; count: number }> = [];
   for (const color of ['red', 'yellow', 'green', 'purple'] as GemColor[]) {
     for (let tier = 1; tier <= 4; tier++) {
@@ -46,9 +46,17 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
       <div className="modal-box wide-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div className="mh-title">
-            🔨 炼金工坊 · 主管霍克
+            <PxIcon bridge={bridge} name="icon_ui_anvil" size="md" />
+            <span>炼金工坊 · 主管霍克</span>
             <span className="mh-sub">
-              🪙 {p.credits} 学分币 · 💎 强化石 ×{p.materials.enhance_stone ?? 0}
+              <span className="inline-pair">
+                <PxIcon bridge={bridge} name="icon_credits" size="xs" />
+                <b className="num-font">{p.credits}</b> 学分币
+              </span>
+              <span className="inline-pair">
+                <PxIcon bridge={bridge} name="icon_enhance_stone" size="xs" />
+                强化石 <b className="num-font">×{p.materials.enhance_stone ?? 0}</b>
+              </span>
             </span>
           </div>
           <div className="tab-strip">
@@ -59,10 +67,10 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
               图纸打造
             </button>
             <button className={`tab-pill ${tab === 'socket' ? 'on' : ''}`} onClick={() => setTab('socket')}>
-              宝石符文镶嵌 ({p.gems.length})
+              宝石符文 ({p.gems.length})
             </button>
           </div>
-          <button className="close-btn" onClick={() => bridge.closeModal()}>
+          <button className="close-btn" onClick={() => bridge.closeModal()} aria-label="关闭">
             ✕
           </button>
         </div>
@@ -75,17 +83,20 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
               <div className="gear-list">
                 {allGear.map(({ item, equipped }) => {
                   const tpl = getItemTemplate(item.templateId);
-                  const rCol = RARITY_META[item.rarity].color;
+                  const rMeta = RARITY_META[item.rarity];
+                  const isSel = selectedGear?.uid === item.uid;
                   return (
                     <button
                       key={item.uid}
-                      className={`gear-row-btn ${selectedGear?.uid === item.uid ? 'selected' : ''}`}
-                      style={{ borderLeftColor: rCol }}
+                      className={`gear-row-btn ${isSel ? 'selected' : ''}`}
+                      style={{ borderLeftColor: rMeta.color }}
                       onClick={() => setTargetUid(item.uid)}
                     >
-                      <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon sm" />
+                      <div className="rc-icon-well" style={{ borderColor: rMeta.color }}>
+                        <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon sm" />
+                      </div>
                       <div className="gr-info">
-                        <span style={{ color: rCol }}>
+                        <span style={{ color: isSel ? rMeta.color : rMeta.inkColor }}>
                           {equipped ? '[穿戴中] ' : ''}
                           {item.name}
                         </span>
@@ -109,12 +120,15 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                   return (
                     <div className="forge-stage">
                       <div className="fs-header">
-                        <div key={forgePulseKey} className={`forge-icon-aura rarity-${selectedGear.rarity} ${forgePulseKey > 0 ? 'forge-flash' : ''}`}>
+                        <div
+                          key={forgePulseKey}
+                          className={`forge-icon-aura rarity-${selectedGear.rarity} ${forgePulseKey > 0 ? 'forge-flash' : ''}`}
+                        >
                           <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon xl" />
                         </div>
                         <div>
-                          <div className="fs-name" style={{ color: rMeta.color }}>
-                            {selectedGear.name} <b>+{selectedGear.enhanceLevel}</b>
+                          <div className="fs-name" style={{ color: rMeta.inkColor }}>
+                            {selectedGear.name} <b className="num-font">+{selectedGear.enhanceLevel}</b>
                             {rule ? ` → +${rule.nextLevel}` : ' (满级)'}
                           </div>
                           <div className="fs-sub">每级强化稳定提升基础主属性 +9%，失败绝不降级碎装。</div>
@@ -135,11 +149,13 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                             <div className="row-between">
                               <span>
                                 成功概率：
-                                <b className="gold-txt">
-                                  {guaranteed ? '100%（保底必成！）' : `${Math.round(rule.successRate * 100)}%`}
+                                <b className="gold-txt num-font">
+                                  {guaranteed ? '100%（保底必成）' : `${Math.round(rule.successRate * 100)}%`}
                                 </b>
                               </span>
-                              <span>祝福保底：{selectedGear.enhancePity}% / 100%</span>
+                              <span>
+                                祝福保底：<b className="num-font">{selectedGear.enhancePity}%</b> / 100%
+                              </span>
                             </div>
                             <div className="pity-track">
                               <div className="pity-fill" style={{ width: `${selectedGear.enhancePity}%` }} />
@@ -147,11 +163,15 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                           </div>
 
                           <div className="cost-strip">
-                            <span className={p.credits >= rule.creditsCost ? 'ok-c' : 'bad-c'}>
-                              🪙 学分币：{p.credits} / {rule.creditsCost}
+                            <span className={`inline-pair ${p.credits >= rule.creditsCost ? 'ok-c' : 'bad-c'}`}>
+                              <PxIcon bridge={bridge} name="icon_credits" size="xs" />
+                              学分币：{p.credits} / {rule.creditsCost}
                             </span>
-                            <span className={(p.materials.enhance_stone ?? 0) >= rule.stoneCost ? 'ok-c' : 'bad-c'}>
-                              💎 星辉强化石：{p.materials.enhance_stone ?? 0} / {rule.stoneCost}
+                            <span
+                              className={`inline-pair ${(p.materials.enhance_stone ?? 0) >= rule.stoneCost ? 'ok-c' : 'bad-c'}`}
+                            >
+                              <PxIcon bridge={bridge} name="icon_enhance_stone" size="xs" />
+                              星辉强化石：{p.materials.enhance_stone ?? 0} / {rule.stoneCost}
                             </span>
                           </div>
 
@@ -163,7 +183,8 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                             }}
                           >
                             <span className="btn-sheen" />
-                            🔨 稳健强化至 +{rule.nextLevel}
+                            <PxIcon bridge={bridge} name="icon_ui_anvil" size="sm" />
+                            <span>稳健强化至 +{rule.nextLevel}</span>
                           </button>
                         </>
                       ) : (
@@ -186,7 +207,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
               {Object.values(MATERIALS).map((m) => (
                 <span key={m.id} className="mat-chip">
                   <img src={renderer.assets.getIconUrl(m.iconKey)} alt="" className="mini-px" />
-                  {m.name}: <b>{p.materials[m.id] ?? 0}</b>
+                  {m.name}: <b className="num-font">{p.materials[m.id] ?? 0}</b>
                 </span>
               ))}
             </div>
@@ -199,17 +220,20 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                 return (
                   <div key={rcp.id} className={`recipe-card ${locked ? 'locked' : ''}`}>
                     <div className="rc-top">
-                      <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon" />
+                      <div className="rc-icon-well" style={{ borderColor: rMeta.color }}>
+                        <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon" />
+                      </div>
                       <div>
-                        <div className="rc-name" style={{ color: rMeta.color }}>
+                        <div className="rc-name" style={{ color: rMeta.inkColor }}>
                           [{rMeta.name}] {tpl.name}
                         </div>
                         <div className="rc-desc">{rcp.desc}</div>
                       </div>
                     </div>
                     <div className="rc-mats">
-                      <span className={p.credits >= rcp.creditsCost ? 'ok-c' : 'bad-c'}>
-                        🪙 {rcp.creditsCost}
+                      <span className={`inline-pair ${p.credits >= rcp.creditsCost ? 'ok-c' : 'bad-c'}`}>
+                        <PxIcon bridge={bridge} name="icon_credits" size="xs" />
+                        {rcp.creditsCost}
                       </span>
                       {Object.entries(rcp.materials).map(([mid, qty]) => {
                         const have = p.materials[mid] ?? 0;
@@ -225,7 +249,19 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                       disabled={!check.ok}
                       onClick={() => bridge.craftRecipe(rcp.id)}
                     >
-                      {locked ? `🔒 通关第 ${rcp.unlockChapterCleared} 章解锁` : check.ok ? '⚒️ 立即打造' : check.reason}
+                      {locked ? (
+                        <>
+                          <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />
+                          <span>通关第 {rcp.unlockChapterCleared} 章解锁</span>
+                        </>
+                      ) : check.ok ? (
+                        <>
+                          <PxIcon bridge={bridge} name="icon_ui_anvil" size="xs" />
+                          <span>立即打造</span>
+                        </>
+                      ) : (
+                        check.reason
+                      )}
                     </button>
                   </div>
                 );
@@ -249,20 +285,23 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                     .filter((g) => g.item.socketCount > 0)
                     .map(({ item, equipped }) => {
                       const tpl = getItemTemplate(item.templateId);
-                      const rCol = RARITY_META[item.rarity].color;
+                      const rMeta = RARITY_META[item.rarity];
+                      const isSel = selectedGear?.uid === item.uid;
                       return (
                         <button
                           key={item.uid}
-                          className={`gear-row-btn ${selectedGear?.uid === item.uid ? 'selected' : ''}`}
-                          style={{ borderLeftColor: rCol }}
+                          className={`gear-row-btn ${isSel ? 'selected' : ''}`}
+                          style={{ borderLeftColor: rMeta.color }}
                           onClick={() => {
                             setTargetUid(item.uid);
                             setSelectedSocketIdx(0);
                           }}
                         >
-                          <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon sm" />
+                          <div className="rc-icon-well" style={{ borderColor: rMeta.color }}>
+                            <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon sm" />
+                          </div>
                           <div className="gr-info">
-                            <span style={{ color: rCol }}>
+                            <span style={{ color: isSel ? rMeta.color : rMeta.inkColor }}>
                               {equipped ? '[穿戴] ' : ''}
                               {item.name}
                             </span>
@@ -285,7 +324,8 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                       const canMerge = gb.count >= 3;
                       return (
                         <div key={`${gb.color}_${gb.tier}`} className="merge-row">
-                          <span style={{ color: spec.hex }}>
+                          <span className="inline-pair" style={{ color: spec.hex }}>
+                            <PxIcon bridge={bridge} name={spec.iconKey} size="xs" />
                             Lv.{gb.tier} {spec.name} ×{gb.count}
                           </span>
                           <button
@@ -320,9 +360,17 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         {g ? (
                           <>
                             <div className="sb-val">
-                              {g.kind === 'rune' && g.runeId
-                                ? `⚡ ${MECHANIC_RUNES[g.runeId].name}`
-                                : `💎 Lv.${g.tier} ${GEM_SPECS[g.gemColor ?? 'red'].name}`}
+                              {g.kind === 'rune' && g.runeId ? (
+                                <>
+                                  <PxIcon bridge={bridge} name="icon_rune" size="xs" />
+                                  {MECHANIC_RUNES[g.runeId].name}
+                                </>
+                              ) : (
+                                <>
+                                  <PxIcon bridge={bridge} name={GEM_SPECS[g.gemColor ?? 'red'].iconKey} size="xs" />
+                                  Lv.{g.tier} {GEM_SPECS[g.gemColor ?? 'red'].name}
+                                </>
+                              )}
                             </div>
                             <button
                               className="mini-btn"
@@ -348,7 +396,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
               <div className="sec-label">我的宝石与机制符文库（点击即可嵌入选定孔位）</div>
               <div className="gem-grid">
                 {p.gems.length === 0 ? (
-                  <div className="empty-hint">暂无闲置宝石或符文石。推进主线、刷精英/Boss 或在商店均可获取！</div>
+                  <div className="empty-hint">暂无闲置宝石或符文石。推进主线、刷精英/Boss 或在补给站均可获取！</div>
                 ) : (
                   p.gems.map((g) => {
                     const isRune = g.kind === 'rune' && g.runeId;

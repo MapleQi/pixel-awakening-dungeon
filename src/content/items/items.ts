@@ -4,13 +4,13 @@ import { StatKey } from '../../sim/stats/statPipeline';
 
 export const RARITY_META: Record<
   ItemRarity,
-  { name: string; color: string; hex: number; statMult: number; affixCount: number; sockets: number }
+  { name: string; color: string; inkColor: string; hex: number; statMult: number; affixCount: number; sockets: number }
 > = {
-  common: { name: '普通', color: '#cbd5e1', hex: 0xcbd5e1, statMult: 1.0, affixCount: 0, sockets: 0 },
-  uncommon: { name: '精良', color: '#4ade80', hex: 0x4ade80, statMult: 1.24, affixCount: 1, sockets: 0 },
-  rare: { name: '稀有', color: '#38bdf8', hex: 0x38bdf8, statMult: 1.55, affixCount: 2, sockets: 1 },
-  epic: { name: '史诗', color: '#c084fc', hex: 0xc084fc, statMult: 1.98, affixCount: 3, sockets: 2 },
-  legendary: { name: '传说', color: '#fbbf24', hex: 0xfbbf24, statMult: 2.55, affixCount: 3, sockets: 3 },
+  common: { name: '普通', color: '#e8dec6', inkColor: '#5c4b39', hex: 0xe8dec6, statMult: 1.0, affixCount: 0, sockets: 0 },
+  uncommon: { name: '精良', color: '#6be094', inkColor: '#1b693c', hex: 0x6be094, statMult: 1.24, affixCount: 1, sockets: 0 },
+  rare: { name: '稀有', color: '#78c6ff', inkColor: '#184f8c', hex: 0x78c6ff, statMult: 1.55, affixCount: 2, sockets: 1 },
+  epic: { name: '史诗', color: '#d4a3ff', inkColor: '#692a8c', hex: 0xd4a3ff, statMult: 1.98, affixCount: 3, sockets: 2 },
+  legendary: { name: '传说', color: '#f7c954', inkColor: '#9e5606', hex: 0xf7c954, statMult: 2.55, affixCount: 3, sockets: 3 },
 };
 
 export const SLOT_LABELS: Record<EquipSlot, string> = {

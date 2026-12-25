@@ -59,7 +59,7 @@ export function generateAcademyTown(): GeneratedTown {
       spriteKey: 'portal_dungeon',
       tileX: 13.5,
       tileY: 3.3,
-      glowColor: 0x38bdf8,
+      glowColor: 0x66c7e8,
     },
     {
       id: 'mentor',
@@ -68,7 +68,7 @@ export function generateAcademyTown(): GeneratedTown {
       spriteKey: 'npc_mentor',
       tileX: 5.5,
       tileY: 6.5,
-      glowColor: 0x818cf8,
+      glowColor: 0xd9a441,
     },
     {
       id: 'blacksmith',
@@ -77,7 +77,7 @@ export function generateAcademyTown(): GeneratedTown {
       spriteKey: 'npc_blacksmith',
       tileX: 6.5,
       tileY: 13.0,
-      glowColor: 0xf97316,
+      glowColor: 0xf59e0b,
     },
     {
       id: 'merchant',
@@ -86,7 +86,7 @@ export function generateAcademyTown(): GeneratedTown {
       spriteKey: 'npc_merchant',
       tileX: 21.5,
       tileY: 13.0,
-      glowColor: 0x10b981,
+      glowColor: 0x4cb874,
     },
     {
       id: 'portal_tower',
@@ -95,7 +95,7 @@ export function generateAcademyTown(): GeneratedTown {
       spriteKey: 'portal_tower',
       tileX: 22.5,
       tileY: 6.2,
-      glowColor: 0xfacc15,
+      glowColor: 0xf1cf7a,
     },
   ];
 
@@ -106,8 +106,8 @@ export function generateAcademyTown(): GeneratedTown {
     { x: 24.0 * TILE_SIZE, y: 4.0 * TILE_SIZE },
     { x: 4.0 * TILE_SIZE, y: 14.5 * TILE_SIZE },
     { x: 24.0 * TILE_SIZE, y: 14.5 * TILE_SIZE },
-    { x: 11.5 * TILE_SIZE, y: 9.0 * TILE_SIZE },
-    { x: 16.5 * TILE_SIZE, y: 9.0 * TILE_SIZE },
+    { x: 10.6 * TILE_SIZE, y: 9.0 * TILE_SIZE },
+    { x: 17.4 * TILE_SIZE, y: 9.0 * TILE_SIZE },
   ];
 
   return {

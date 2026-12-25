@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { getMainQuest } from '../../content/quests/quests';
 import { isMainQuestReadyToClaim, xpRequiredForNextLevel } from '../../sim/rpg/progression';
 import { GameBridge } from '../gameBridge';
+import { PxIcon } from './PxIcon';
 
 interface Props {
   bridge: GameBridge;
@@ -20,8 +21,13 @@ const DungeonMinimap: React.FC<{ bridge: GameBridge }> = ({ bridge }) => {
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(11, 14, 24, 0.86)';
+
+    // Antique sepia parchment cartography background
+    ctx.fillStyle = '#ebd7ad';
     ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#b49056';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
 
     const rooms = sim.floor.rooms;
     const cellW = 22;
@@ -29,7 +35,7 @@ const DungeonMinimap: React.FC<{ bridge: GameBridge }> = ({ bridge }) => {
     const padX = (w - 5 * cellW) / 2;
     const padY = (h - 5 * cellH) / 2;
 
-    ctx.strokeStyle = '#64748b';
+    ctx.strokeStyle = '#755331';
     ctx.lineWidth = 2.5;
     for (const r of rooms) {
       if (!r.discovered) continue;
@@ -52,20 +58,24 @@ const DungeonMinimap: React.FC<{ bridge: GameBridge }> = ({ bridge }) => {
       const rw = cellW - 6;
       const rh = cellH - 4;
 
-      let fill = '#2b334e';
-      if (r.type === 'start') fill = '#2563eb';
-      else if (r.type === 'boss') fill = r.state === 'cleared' ? '#581c87' : '#dc2626';
-      else if (r.type === 'treasure') fill = '#d97706';
-      else if (r.type === 'shrine') fill = '#0891b2';
-      else if (r.state === 'cleared') fill = '#334155';
-      else if (r.state === 'locked') fill = '#be123c';
+      let fill = '#bfa171';
+      if (r.type === 'start') fill = '#275b8e';
+      else if (r.type === 'boss') fill = r.state === 'cleared' ? '#6a2b8c' : '#942126';
+      else if (r.type === 'treasure') fill = '#c8963e';
+      else if (r.type === 'shrine') fill = '#236842';
+      else if (r.state === 'cleared') fill = '#9c7c4f';
+      else if (r.state === 'locked') fill = '#8a2327';
 
       ctx.fillStyle = fill;
       ctx.fillRect(x, y, rw, rh);
       const isCur = r.id === sim.currentRoomId;
-      ctx.strokeStyle = isCur ? '#fde047' : '#94a3b8';
+      ctx.strokeStyle = isCur ? '#942126' : '#3a2212';
       ctx.lineWidth = isCur ? 2 : 1;
       ctx.strokeRect(x, y, rw, rh);
+      if (isCur) {
+        ctx.fillStyle = '#f8ecd3';
+        ctx.fillRect(x + rw / 2 - 2, y + rh / 2 - 2, 4, 4);
+      }
     }
   });
 
@@ -93,19 +103,23 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
 
   return (
     <div className="hud-root">
-      {/* Razor-thin Top XP Bar */}
+      {/* Top Burnished-Brass XP Bar */}
       <div className="xp-rail">
         <div className="xp-rail-fill" style={{ width: `${xpPct}%` }} />
       </div>
 
-      {/* Top Left: Hero Compact Badge */}
+      {/* Top Left: Carved Walnut & Brass Hero Plaque */}
       <div className="hud-tl">
-        <div className="hero-card" onClick={() => bridge.openModal('character')} title="点击打开角色与背包 (C)">
+        <div className="hero-card" onClick={() => bridge.openModal('character')} title="点击打开角色与行囊 (C)">
           <img src={renderer.assets.getIconUrl('student')} alt="hero" className="pixel-avatar" />
           <div className="hero-meta">
             <div className="hero-row">
               <span className="lvl-tag">Lv.{p.level}</span>
-              <span className="cp-tag">⚡ 战力 {b.combatPower}</span>
+              <span className="cp-tag">
+                <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
+                <span>战力</span>
+                <b className="num-font">{b.combatPower}</b>
+              </span>
               {p.statPoints > 0 && <span className="alert-pill">+{p.statPoints}点</span>}
             </div>
             <div className="hp-bar">
@@ -116,8 +130,14 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               </span>
             </div>
             <div className="currency-row">
-              <span>🪙 {p.credits}</span>
-              <span>🧪 ×{p.potions}</span>
+              <span className="curr-item">
+                <PxIcon bridge={bridge} name="icon_credits" size="xs" />
+                <span className="num-font">{p.credits}</span>
+              </span>
+              <span className="curr-item">
+                <PxIcon bridge={bridge} name="icon_potion" size="xs" />
+                <span className="num-font">×{p.potions}</span>
+              </span>
               {inDungeon && sim.runLoot && (
                 <span className="pouch-pill">
                   袋内 +{sim.runLoot.creditsCollected}币 · {sim.runLoot.itemsCollected.length}装
@@ -127,15 +147,18 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
           </div>
         </div>
 
-        {/* Active Quest mini tracker in Town */}
+        {/* Pinned Parchment Quest Dispatch Note in Town */}
         {inTown && mainQuest && (
           <button
             className={`quest-tracker ${questReady ? 'ready' : ''}`}
             onClick={() => bridge.openModal('quest')}
           >
             <div className="qt-title">
-              {questReady ? '❗ 可交任务：' : '📜 主线：'}
-              {mainQuest.title}
+              <PxIcon bridge={bridge} name={questReady ? 'icon_ui_wax_seal' : 'icon_ui_scroll'} size="xs" />
+              <span>
+                {questReady ? '可交卷宗：' : '主线委托：'}
+                {mainQuest.title}
+              </span>
             </div>
             <div className="qt-sub">{mainQuest.summary}</div>
           </button>
@@ -153,18 +176,24 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Top Center: Location (Dungeon only so Town quick-bar never overlaps!) / Boss Bar / Notice / CP Delta */}
+      {/* Top Center: Dungeon Location Banner / Boss Bar / Notice / CP Delta */}
       <div className="hud-tc">
         {inDungeon && (
           <div className="loc-pill">
-            ⚔️ {sim.currentChapter.name} [{diffName}]
+            <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
+            <span>
+              {sim.currentChapter.name} [{diffName}]
+            </span>
           </div>
         )}
 
         {boss && (
           <div className="boss-bar-wrap">
             <div className="boss-name-row">
-              <span>👑 {boss.name}</span>
+              <span className="boss-name-left">
+                <PxIcon bridge={bridge} name="icon_ui_crown" size="sm" />
+                <span>{boss.name}</span>
+              </span>
               {boss.phase >= 2 && <span className="phase-badge">狂暴二阶段</span>}
             </div>
             <div className="boss-track">
@@ -181,7 +210,13 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             key={bridge.cpDeltaBanner.id}
             className={`cp-delta-toast ${bridge.cpDeltaBanner.delta >= 0 ? 'up' : 'down'}`}
           >
-            ⚡ 综合战力 {bridge.cpDeltaBanner.delta >= 0 ? `+${bridge.cpDeltaBanner.delta}` : bridge.cpDeltaBanner.delta}
+            <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
+            <span>
+              综合战力{' '}
+              <b className="num-font">
+                {bridge.cpDeltaBanner.delta >= 0 ? `+${bridge.cpDeltaBanner.delta}` : bridge.cpDeltaBanner.delta}
+              </b>
+            </span>
           </div>
         )}
 
@@ -192,33 +227,39 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Top Right: Town Quick-Nav Bar OR Dungeon Controls + Minimap */}
+      {/* Top Right: Walnut & Brass Quick-Nav Toolbar OR Dungeon Controls + Parchment Minimap */}
       <div className="hud-tr">
         {inTown ? (
           <div className="town-quick-bar">
             <button className={`qnav-btn ${questReady ? 'pulse' : ''}`} onClick={() => bridge.openModal('quest')}>
-              🧙 任务{questReady ? '!' : ''}
+              <PxIcon bridge={bridge} name="icon_ui_scroll" size="sm" />
+              <span>任务{questReady ? '!' : ''}</span>
             </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('character')}>
-              🎒 角色{p.statPoints > 0 ? `(${p.statPoints})` : ''}
+              <PxIcon bridge={bridge} name="icon_ui_bag" size="sm" />
+              <span>行囊{p.statPoints > 0 ? `(${p.statPoints})` : ''}</span>
             </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('forge')}>
-              🔨 工坊
+              <PxIcon bridge={bridge} name="icon_ui_anvil" size="sm" />
+              <span>工坊</span>
             </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('shop')}>
-              🏪 商店
+              <PxIcon bridge={bridge} name="icon_ui_shop" size="sm" />
+              <span>补给</span>
             </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('pets_titles')}>
-              🐾 宠/称
+              <PxIcon bridge={bridge} name="icon_ui_paw" size="sm" />
+              <span>宠/称</span>
             </button>
             <button className="qnav-btn primary" onClick={() => bridge.openModal('portal')}>
-              🌀 副本
+              <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
+              <span>副本</span>
             </button>
-            <button className="qnav-icon" onClick={() => bridge.openModal('save_settings')} title="存档与设置">
-              ⚙️
+            <button className="qnav-icon" onClick={() => bridge.openModal('save_settings')} title="卷宗存档与设置">
+              <PxIcon bridge={bridge} name="icon_ui_gear" size="sm" />
             </button>
             <button className="qnav-icon" onClick={() => bridge.toggleFullscreen()} title="全屏横屏">
-              ⛶
+              <PxIcon bridge={bridge} name="icon_ui_fullscreen" size="sm" />
             </button>
             <button
               className="qnav-icon"
@@ -228,7 +269,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               }}
               title="音乐开关"
             >
-              {audio.bgmEnabled ? '🎵' : '🔇'}
+              <PxIcon bridge={bridge} name={audio.bgmEnabled ? 'icon_ui_music' : 'icon_ui_mute'} size="sm" />
             </button>
           </div>
         ) : (
@@ -240,13 +281,14 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 onClick={() => bridge.safeExtract()}
                 title="清完当前房间后可安全带回 100% 收益"
               >
-                🚪 {canExtract ? '安全撤离' : '激战中'}
+                <PxIcon bridge={bridge} name="icon_ui_door" size="sm" />
+                <span>{canExtract ? '安全撤离' : '激战中'}</span>
               </button>
-              <button className="qnav-icon" onClick={() => bridge.openModal('character')} title="查看背包 (C)">
-                🎒
+              <button className="qnav-icon" onClick={() => bridge.openModal('character')} title="查看行囊 (C)">
+                <PxIcon bridge={bridge} name="icon_ui_bag" size="sm" />
               </button>
               <button className="qnav-icon" onClick={() => bridge.toggleFullscreen()} title="全屏">
-                ⛶
+                <PxIcon bridge={bridge} name="icon_ui_fullscreen" size="sm" />
               </button>
               <button
                 className="qnav-icon"
@@ -256,7 +298,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 }}
                 title="静音"
               >
-                {audio.muted ? '🔇' : '🔊'}
+                <PxIcon bridge={bridge} name={audio.muted ? 'icon_ui_mute' : 'icon_ui_music'} size="sm" />
               </button>
             </div>
             <DungeonMinimap bridge={bridge} />
@@ -264,7 +306,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Bottom Action Bar (Desktop only — Mobile uses VirtualControls to prevent overlap!) */}
+      {/* Bottom Action Bar (Desktop only — Mobile uses VirtualControls) */}
       {!bridge.showTouchControls() && inDungeon && (
         <div className="hud-bottom-pc">
           <button
@@ -274,19 +316,26 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               bridge.notify();
             }}
           >
-            <kbd>左键/F</kbd>
-            <span>{input.autoFire ? '自动攻击' : '手动攻击'}</span>
+            <kbd>LMB / F</kbd>
+            <span className="inline-pair">
+              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
+              {input.autoFire ? '自动攻击' : '手动攻击'}
+            </span>
           </button>
           <div className={`pc-slot ${sim.player.dashCd > 0 ? 'cooling' : ''}`}>
             <kbd>SPACE</kbd>
-            <span>{sim.player.dashCd > 0 ? `${sim.player.dashCd.toFixed(1)}s` : '翻滚闪避'}</span>
+            <span className="inline-pair">
+              <PxIcon bridge={bridge} name="icon_ui_dash" size="xs" />
+              {sim.player.dashCd > 0 ? `${sim.player.dashCd.toFixed(1)}s` : '翻滚闪避'}
+            </span>
           </div>
           <button
             className={`pc-slot ${sim.player.potionCd > 0 || p.potions <= 0 ? 'cooling' : ''}`}
             onClick={() => sim.tryUsePotion()}
           >
             <kbd>Q</kbd>
-            <span>
+            <span className="inline-pair">
+              <PxIcon bridge={bridge} name="icon_potion" size="xs" />
               {sim.player.potionCd > 0 ? `${sim.player.potionCd.toFixed(1)}s` : `活力剂 ×${p.potions}`}
             </span>
           </button>
@@ -296,7 +345,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
       {/* Town Bottom Hint (Desktop) */}
       {!bridge.showTouchControls() && inTown && (
         <div className="town-hint-pill">
-          <kbd>WASD</kbd> 逛学院广场 · 走近 NPC 按 <kbd>E</kbd> 交互 · 或直接点右上角快捷按钮 · <kbd>C</kbd> 角色背包
+          <kbd>WASD</kbd> 漫步学院广场 · 走近 NPC 按 <kbd>E</kbd> 交谈 · 或点击右上角木牌快捷进入 · <kbd>C</kbd> 角色行囊
         </div>
       )}
 

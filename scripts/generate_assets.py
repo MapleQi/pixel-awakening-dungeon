@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """
-HD Pixel Art Sprite Atlas Compiler for 《星辉异象录》 (Starlight Anomaly Chronicles).
-Generates 100% original Starlight Academy pixel sprites (32x32 characters/NPCs/monsters/props,
-24x24 pets & RPG UI icons, 64x64 sculpted chapter bosses, 32x18 weapons) and packs them into
-a single versioned Sprite Atlas (src/assets/academy_atlas.png + src/assets/academy_atlas.json)
-so Vite content-hashes the image and GitHub Pages loads all art in ONE single HTTP request.
+HD-2D Pixel Art Sprite Atlas Compiler for 《星辉异象录》 (Starlight Anomaly Chronicles).
+Generates 100% original, richly shaded Arcane Academy pixel sprites:
+- 48x48 Hero, Town NPCs, Academy Monsters & Interactive Props (2.25x finer pixel detail!)
+- 96x96 Sculpted Chapter Bosses with multi-tone brass/arcane shading
+- 44x24 Ornate Held Weapons with gilded hilts & luminous edges
+- 32x32 Expressive Pet Companions
+- 48x48 Town Hall Architectural Set-Dressing (Bookshelves, Forge Hearth, Supply Stall, Banners)
+- 24x24 & 32x32 Crisp Parchment & Brass UI Icons & Academy Crest
+Packs everything into ONE single Vite content-hashed Sprite Atlas (src/assets/academy_atlas.png).
 """
 import json
 import math
@@ -26,31 +30,48 @@ def new_img(w: int, h: int) -> Image.Image:
 
 
 def px(img: Image.Image, x: int, y: int, col):
-    if 0 <= x < img.width and 0 <= y < img.height:
-        img.putpixel((x, y), col)
+    ix, iy = int(round(x)), int(round(y))
+    if 0 <= ix < img.width and 0 <= iy < img.height:
+        img.putpixel((ix, iy), col)
 
 
 def rect(img: Image.Image, x0: int, y0: int, x1: int, y1: int, col):
-    d = ImageDraw.Draw(img)
-    d.rectangle([x0, y0, x1, y1], fill=col)
+    ImageDraw.Draw(img).rectangle([x0, y0, x1, y1], fill=col)
 
 
 def ellipse(img: Image.Image, x0: int, y0: int, x1: int, y1: int, col):
-    d = ImageDraw.Draw(img)
-    d.ellipse([x0, y0, x1, y1], fill=col)
+    ImageDraw.Draw(img).ellipse([x0, y0, x1, y1], fill=col)
 
 
 def line(img: Image.Image, x0: int, y0: int, x1: int, y1: int, col, w: int = 1):
-    d = ImageDraw.Draw(img)
-    d.line([x0, y0, x1, y1], fill=col, width=w)
+    ImageDraw.Draw(img).line([x0, y0, x1, y1], fill=col, width=w)
 
 
 def poly(img: Image.Image, pts, col):
-    d = ImageDraw.Draw(img)
-    d.polygon(pts, fill=col)
+    ImageDraw.Draw(img).polygon(pts, fill=col)
 
 
-def outline_img(img: Image.Image, col=(18, 20, 34, 255)) -> Image.Image:
+def star4(img: Image.Image, cx: int, cy: int, r: int, col, core_col=None):
+    poly(
+        img,
+        [
+            (cx, cy - r),
+            (cx + max(1, r // 3), cy - max(1, r // 3)),
+            (cx + r, cy),
+            (cx + max(1, r // 3), cy + max(1, r // 3)),
+            (cx, cy + r),
+            (cx - max(1, r // 3), cy + max(1, r // 3)),
+            (cx - r, cy),
+            (cx - max(1, r // 3), cy - max(1, r // 3)),
+        ],
+        col,
+    )
+    if core_col:
+        px(img, cx, cy, core_col)
+
+
+def outline_img(img: Image.Image, col=(24, 15, 10, 255)) -> Image.Image:
+    """Warm dark-espresso pixel outline (harmonizes with parchment/wood/stone environments!)."""
     w, h = img.size
     out = img.copy()
     src = img.load()
@@ -67,661 +88,971 @@ def outline_img(img: Image.Image, col=(18, 20, 34, 255)) -> Image.Image:
     return out
 
 
+def add_top_rim(img: Image.Image, tint=(255, 241, 200, 62)) -> Image.Image:
+    """Adds subtle 1px warm candlelight top rim-light on upper silhouette edges for HD-2D depth."""
+    w, h = img.size
+    out = img.copy()
+    src = img.load()
+    dst = out.load()
+    ta = tint[3] / 255.0
+    for y in range(1, h - 1):
+        for x in range(1, w - 1):
+            r, g, b, a = src[x, y]
+            if a < 220:
+                continue
+            # If pixel directly above is dark outline or transparent, warm-rim this top edge
+            pr, pg, pb, pa = src[x, y - 1]
+            if pa == 0 or (pr <= 34 and pg <= 24 and pb <= 20):
+                nr = min(255, int(r * (1 - ta) + tint[0] * ta))
+                ng = min(255, int(g * (1 - ta) + tint[1] * ta))
+                nb = min(255, int(b * (1 - ta) + tint[2] * ta))
+                dst[x, y] = (nr, ng, nb, a)
+    return out
+
+
+def finalize_sprite(img: Image.Image, rim=True) -> Image.Image:
+    out = outline_img(img)
+    return add_top_rim(out) if rim else out
+
+
 # ==============================================================================
-# 1. PROTAGONIST: Starlight Academy Trainee (Indigo Cloak, Gold Clasp, Cyan Scarf)
+# 1. PROTAGONIST (48x48, 2 frames): Starlight Academy Trainee
+#    Royal navy-velvet cloak with gold embroidery, warm cream tunic, brass clasp,
+#    flowing starlight-azure scarf, detailed hood, expressive bright eyes & hair bangs.
 # ==============================================================================
 def make_student(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    bob = 1 if frame == 1 else 0
-    # Shadow feet / academy boots
-    lx = 11 if frame == 0 else 10
-    rx = 18 if frame == 0 else 19
-    rect(im, lx, 26, lx + 3, 29, rgba("#252338"))
-    rect(im, rx, 26, rx + 3, 29, rgba("#252338"))
-    rect(im, lx, 26, lx + 2, 27, rgba("#3e3a5c"))
-    rect(im, rx, 26, rx + 2, 27, rgba("#3e3a5c"))
+    im = new_img(48, 48)
+    b = 1 if frame == 1 else 0
+    step = 2 if frame == 1 else 0
 
-    # Flowing Starlight Academy Cloak (slender adventurer silhouette)
-    poly(im, [(10, 15 + bob), (21, 15 + bob), (24, 26 + bob), (7, 26 + bob)], rgba("#27356e"))
-    poly(im, [(11, 15 + bob), (20, 15 + bob), (21, 25 + bob), (10, 25 + bob)], rgba("#374d9c"))
-    # Inner tunic + gold trim
-    rect(im, 13, 16 + bob, 18, 25 + bob, rgba("#eef2ff"))
-    rect(im, 15, 16 + bob, 16, 25 + bob, rgba("#d0d9f5"))
-    rect(im, 10, 24 + bob, 21, 25 + bob, rgba("#eab308"))
-    rect(im, 12, 21 + bob, 19, 22 + bob, rgba("#473026"))  # belt
-    rect(im, 15, 21 + bob, 16, 22 + bob, rgba("#facc15"))  # belt buckle
+    # Leather academy boots with brass buckle
+    lx = 16 - step
+    rx = 26 + step
+    rect(im, lx, 38, lx + 5, 44, rgba("#3b2316"))
+    rect(im, rx, 38, rx + 5, 44, rgba("#3b2316"))
+    rect(im, lx + 1, 38, lx + 4, 41, rgba("#5c3823"))
+    rect(im, rx + 1, 38, rx + 4, 41, rgba("#5c3823"))
+    rect(im, lx + 1, 42, lx + 5, 44, rgba("#24150d"))
+    rect(im, rx + 1, 42, rx + 5, 44, rgba("#24150d"))
+    rect(im, lx + 2, 39, lx + 3, 40, rgba("#e6bb60"))
+    rect(im, rx + 2, 39, rx + 3, 40, rgba("#e6bb60"))
 
-    # Flowing cyan scarf fluttering left
-    rect(im, 10, 14 + bob, 21, 16 + bob, rgba("#22d3ee"))
-    rect(im, 11, 14 + bob, 20, 15 + bob, rgba("#67e8f9"))
-    tail_y = 16 + bob + (1 if frame == 1 else 0)
-    poly(im, [(10, 15 + bob), (6, tail_y + 2), (5, tail_y + 5), (9, tail_y + 4), (11, 17 + bob)], rgba("#06b6d4"))
-    line(im, 9, 15 + bob, 6, tail_y + 3, rgba("#a5f3fc"))
-    # Golden star clasp
-    rect(im, 15, 15 + bob, 16, 16 + bob, rgba("#fde047"))
+    # Layered Starlight Cloak (outer deep royal indigo + inner lit cobalt + gold hem)
+    poly(im, [(15, 22 + b), (32, 22 + b), (37, 39 + b), (10, 39 + b)], rgba("#1d2852"))
+    poly(im, [(16, 22 + b), (31, 22 + b), (34, 38 + b), (13, 38 + b)], rgba("#2c3f7c"))
+    # Cloak vertical folds & highlight
+    line(im, 15, 25 + b, 13, 37 + b, rgba("#161f42"), 2)
+    line(im, 32, 25 + b, 34, 37 + b, rgba("#161f42"), 2)
+    line(im, 18, 25 + b, 17, 36 + b, rgba("#435da8"), 1)
+    line(im, 29, 25 + b, 30, 36 + b, rgba("#435da8"), 1)
+    # Ornate burnished gold hem trim
+    rect(im, 12, 36 + b, 35, 38 + b, rgba("#c89131"))
+    rect(im, 13, 36 + b, 34, 37 + b, rgba("#f1cf7a"))
 
-    # Head + warm skin + expressive eyes
-    ellipse(im, 10, 5 + bob, 21, 14 + bob, rgba("#fed7aa"))
-    rect(im, 11, 11 + bob, 20, 13 + bob, rgba("#fdba74"))
-    # Eyes (facing slightly forward/right)
-    rect(im, 13, 9 + bob, 14, 11 + bob, rgba("#1e293b"))
-    rect(im, 18, 9 + bob, 19, 11 + bob, rgba("#1e293b"))
-    px(im, 13, 9 + bob, rgba("#38bdf8"))
-    px(im, 18, 9 + bob, rgba("#38bdf8"))
+    # Warm parchment-cream academy tunic & leather belt with brass star buckle
+    rect(im, 19, 23 + b, 28, 36 + b, rgba("#f3e6c8"))
+    rect(im, 21, 23 + b, 26, 35 + b, rgba("#fbf3df"))
+    line(im, 23, 24 + b, 23, 35 + b, rgba("#d9c398"), 1)
+    # Crimson sash accent under belt
+    rect(im, 19, 31 + b, 28, 33 + b, rgba("#8c1e22"))
+    rect(im, 17, 30 + b, 30, 32 + b, rgba("#4a2915"))  # leather belt
+    rect(im, 22, 29 + b, 25, 32 + b, rgba("#c89131"))  # brass buckle
+    rect(im, 23, 30 + b, 24, 31 + b, rgba("#fef0b2"))
 
-    # Stylish Academy Hood & Hair bangs (NOT a knight helmet!)
-    poly(im, [(8, 9 + bob), (11, 3 + bob), (20, 3 + bob), (23, 9 + bob), (21, 12 + bob), (20, 7 + bob), (11, 7 + bob), (10, 12 + bob)], rgba("#1e2b5c"))
-    poly(im, [(10, 4 + bob), (20, 4 + bob), (21, 7 + bob), (10, 7 + bob)], rgba("#3b52a8"))
-    # Hair fringe
-    rect(im, 11, 6 + bob, 20, 8 + bob, rgba("#475569"))
-    rect(im, 12, 6 + bob, 18, 7 + bob, rgba("#94a3b8"))
-    # Gold hood crest star
-    rect(im, 15, 3 + bob, 16, 5 + bob, rgba("#facc15"))
-    px(im, 15, 2 + bob, rgba("#fef08a"))
-    return outline_img(im)
+    # Sleeves & gloved hands
+    rect(im, 11, 25 + b, 15, 32 + b, rgba("#25366c"))
+    rect(im, 32, 25 + b, 36, 32 + b, rgba("#25366c"))
+    rect(im, 11, 31 + b, 14, 34 + b, rgba("#6e4124"))
+    rect(im, 33, 31 + b, 36, 34 + b, rgba("#6e4124"))
+
+    # Flowing Starlight-Teal Scarf with fluttering tail & gold star brooch
+    tail_shift = 2 if frame == 1 else 0
+    poly(
+        im,
+        [
+            (15, 22 + b),
+            (8, 25 + b + tail_shift),
+            (5, 31 + b + tail_shift),
+            (11, 30 + b + tail_shift),
+            (16, 25 + b),
+        ],
+        rgba("#1b7c9c"),
+    )
+    poly(
+        im,
+        [
+            (15, 22 + b),
+            (9, 25 + b + tail_shift),
+            (7, 29 + b + tail_shift),
+            (11, 28 + b + tail_shift),
+            (16, 24 + b),
+        ],
+        rgba("#3fb5d6"),
+    )
+    rect(im, 15, 20 + b, 32, 24 + b, rgba("#2b99bd"))
+    rect(im, 16, 20 + b, 31, 22 + b, rgba("#79dcf2"))
+    # Brass star clasp at throat
+    rect(im, 22, 21 + b, 25, 24 + b, rgba("#c89131"))
+    rect(im, 23, 21 + b, 24, 23 + b, rgba("#fff0b5"))
+
+    # Head with warm multi-tone skin shading & rosy cheeks
+    ellipse(im, 15, 7 + b, 32, 21 + b, rgba("#f5c293"))
+    ellipse(im, 16, 8 + b, 31, 19 + b, rgba("#fcd5b0"))
+    rect(im, 17, 17 + b, 30, 19 + b, rgba("#e6aa78"))
+    # Rosy cheek blushes
+    px(im, 17, 16 + b, rgba("#e88c7d"))
+    px(im, 30, 16 + b, rgba("#e88c7d"))
+    # Expressive large RPG eyes (dark navy iris + bright starlight glint)
+    rect(im, 18, 12 + b, 20, 16 + b, rgba("#1b2238"))
+    rect(im, 27, 12 + b, 29, 16 + b, rgba("#1b2238"))
+    rect(im, 19, 13 + b, 20, 15 + b, rgba("#3b82c4"))
+    rect(im, 28, 13 + b, 29, 15 + b, rgba("#3b82c4"))
+    px(im, 18, 12 + b, rgba("#ffffff"))
+    px(im, 27, 12 + b, rgba("#ffffff"))
+    px(im, 20, 15 + b, rgba("#93e4ff"))
+    px(im, 29, 15 + b, rgba("#93e4ff"))
+
+    # Sculpted dark-chestnut hair fringe under academy hood
+    poly(im, [(15, 11 + b), (19, 8 + b), (28, 8 + b), (32, 11 + b), (30, 12 + b), (25, 10 + b), (22, 12 + b), (17, 10 + b)], rgba("#4a3428"))
+    rect(im, 18, 9 + b, 28, 10 + b, rgba("#735240"))
+
+    # Ornate Starlight Academy Pointed Scholar Hood with Brass Trim & Star Pin
+    poly(
+        im,
+        [
+            (12, 15 + b),
+            (15, 5 + b),
+            (23, 2 + b),
+            (32, 5 + b),
+            (35, 15 + b),
+            (32, 18 + b),
+            (30, 10 + b),
+            (17, 10 + b),
+            (15, 18 + b),
+        ],
+        rgba("#1d2852"),
+    )
+    poly(im, [(15, 6 + b), (23, 3 + b), (31, 6 + b), (31, 9 + b), (16, 9 + b)], rgba("#354d96"))
+    line(im, 15, 9 + b, 32, 9 + b, rgba("#d9a441"), 1)
+    # Crest star on hood brow
+    star4(im, 23, 6 + b, 3, rgba("#e6bb60"), rgba("#fff7d6"))
+    return finalize_sprite(im)
 
 
 # ==============================================================================
-# 2. TOWN NPCs (Mentor, Alchemy Blacksmith, Supply Merchant)
+# 2. TOWN NPCs (48x48, 2 frames): Richly Dressed Academy Faculty
 # ==============================================================================
 def make_npc_mentor(frame: int) -> Image.Image:
-    im = new_img(32, 32)
+    im = new_img(48, 48)
     b = 1 if frame == 1 else 0
-    # Starry sage robe
-    poly(im, [(9, 14 + b), (22, 14 + b), (25, 29), (6, 29)], rgba("#312e81"))
-    poly(im, [(11, 14 + b), (20, 14 + b), (22, 28), (9, 28)], rgba("#4338ca"))
-    rect(im, 14, 15 + b, 17, 28, rgba("#f59e0b"))
-    rect(im, 15, 16 + b, 16, 28, rgba("#fde68a"))
-    # Face & silver beard
-    ellipse(im, 11, 6 + b, 20, 14 + b, rgba("#fed7aa"))
-    poly(im, [(11, 12 + b), (20, 12 + b), (18, 19 + b), (13, 19 + b)], rgba("#e2e8f0"))
-    rect(im, 13, 13 + b, 18, 17 + b, rgba("#f8fafc"))
-    px(im, 13, 9 + b, rgba("#0f172a"))
-    px(im, 18, 9 + b, rgba("#0f172a"))
-    # Pointed scholar hat with star
-    poly(im, [(7, 7 + b), (24, 7 + b), (21, 5 + b), (16, 1 + b), (10, 5 + b)], rgba("#1e1b4b"))
-    rect(im, 8, 6 + b, 23, 7 + b, rgba("#eab308"))
-    px(im, 16, 3 + b, rgba("#38bdf8"))
-    # Astrolabe staff on right
-    line(im, 25, 8 + b, 25, 29, rgba("#92400e"), 2)
-    ellipse(im, 22, 4 + b, 28, 10 + b, rgba("#facc15"))
-    ellipse(im, 24, 6 + b, 26, 8 + b, rgba("#38bdf8" if frame == 0 else "#fef08a"))
-    return outline_img(im)
+    # Flowing velvet scholar robes + gilded stole
+    poly(im, [(13, 21 + b), (33, 21 + b), (37, 44), (9, 44)], rgba("#261d4a"))
+    poly(im, [(15, 21 + b), (31, 21 + b), (33, 43), (13, 43)], rgba("#3a2e6e"))
+    line(im, 17, 24 + b, 15, 42, rgba("#514291"), 2)
+    # Crimson & brass academic stole down center
+    rect(im, 20, 22 + b, 26, 43, rgba("#8c1e22"))
+    rect(im, 21, 22 + b, 25, 43, rgba("#c89131"))
+    rect(im, 22, 23 + b, 24, 42, rgba("#f1cf7a"))
+    rect(im, 11, 41, 35, 43, rgba("#c89131"))
+    # Warm face, kindly eyes, sculpted silver beard
+    ellipse(im, 16, 10 + b, 30, 22 + b, rgba("#f5c293"))
+    poly(im, [(16, 18 + b), (30, 18 + b), (27, 30 + b), (23, 32 + b), (19, 30 + b)], rgba("#d6cfc2"))
+    poly(im, [(18, 19 + b), (28, 19 + b), (26, 28 + b), (20, 28 + b)], rgba("#f5efe2"))
+    rect(im, 19, 14 + b, 20, 16 + b, rgba("#1b130e"))
+    rect(im, 26, 14 + b, 27, 16 + b, rgba("#1b130e"))
+    # Half-moon brass spectacles
+    rect(im, 18, 15 + b, 21, 16 + b, rgba("#d9a441"))
+    rect(im, 25, 15 + b, 28, 16 + b, rgba("#d9a441"))
+    # Grand pointed wizard hat with brass buckle band
+    poly(im, [(9, 12 + b), (37, 12 + b), (31, 9 + b), (24, 1 + b), (15, 9 + b)], rgba("#1f183d"))
+    poly(im, [(15, 9 + b), (24, 2 + b), (29, 9 + b)], rgba("#342866"))
+    rect(im, 11, 10 + b, 35, 12 + b, rgba("#c89131"))
+    rect(im, 22, 9 + b, 25, 12 + b, rgba("#f6dc8d"))
+    # Tall brass astrolabe staff
+    line(im, 39, 12 + b, 39, 44, rgba("#6b3e1f"), 3)
+    line(im, 38, 12 + b, 38, 44, rgba("#9a5e30"), 1)
+    ellipse(im, 34, 5 + b, 44, 15 + b, rgba("#c89131"))
+    ellipse(im, 36, 7 + b, 42, 13 + b, rgba("#253759"))
+    star4(im, 39, 10 + b, 3, rgba("#79dcf2" if frame == 0 else "#f6dc8d"), rgba("#ffffff"))
+    return finalize_sprite(im)
 
 
 def make_npc_blacksmith(frame: int) -> Image.Image:
-    im = new_img(32, 32)
+    im = new_img(48, 48)
     b = 1 if frame == 1 else 0
-    # Boots & stocky torso
-    rect(im, 10, 25, 14, 29, rgba("#292524"))
-    rect(im, 17, 25, 21, 29, rgba("#292524"))
-    rect(im, 8, 14 + b, 23, 26, rgba("#78350f"))  # leather apron
-    rect(im, 10, 15 + b, 21, 25, rgba("#92400e"))
-    rect(im, 11, 14 + b, 20, 17 + b, rgba("#dc2626"))  # forge shirt
-    # Head & brass goggles
-    ellipse(im, 10, 5 + b, 21, 14 + b, rgba("#fdba74"))
-    rect(im, 10, 4 + b, 21, 7 + b, rgba("#451a03"))
-    rect(im, 11, 5 + b, 15, 8 + b, rgba("#f59e0b"))
-    rect(im, 16, 5 + b, 20, 8 + b, rgba("#f59e0b"))
-    rect(im, 12, 6 + b, 14, 7 + b, rgba("#38bdf8"))
-    rect(im, 17, 6 + b, 19, 7 + b, rgba("#38bdf8"))
-    px(im, 13, 10 + b, rgba("#1c1917"))
-    px(im, 18, 10 + b, rgba("#1c1917"))
-    # Glowing alchemy hammer
-    line(im, 24, 10 + b, 24, 24 + b, rgba("#78350f"), 2)
-    rect(im, 21, 7 + b, 28, 12 + b, rgba("#64748b"))
-    rect(im, 22, 8 + b, 27, 10 + b, rgba("#fb923c" if frame == 1 else "#f97316"))
-    return outline_img(im)
+    # Heavy forged boots
+    rect(im, 14, 38, 21, 44, rgba("#2e1c12"))
+    rect(im, 26, 38, 33, 44, rgba("#2e1c12"))
+    rect(im, 15, 38, 20, 41, rgba("#4a2d1b"))
+    rect(im, 27, 38, 32, 41, rgba("#4a2d1b"))
+    # Broad shoulders, crimson work shirt & thick riveted leather apron
+    rect(im, 11, 21 + b, 36, 30 + b, rgba("#9b2226"))
+    rect(im, 13, 22 + b, 34, 28 + b, rgba("#bd3236"))
+    rect(im, 13, 23 + b, 34, 40, rgba("#5c3219"))
+    rect(im, 15, 25 + b, 32, 38, rgba("#7c4625"))
+    # Brass apron straps & rivets
+    rect(im, 16, 21 + b, 18, 26 + b, rgba("#c89131"))
+    rect(im, 29, 21 + b, 31, 26 + b, rgba("#c89131"))
+    rect(im, 14, 31 + b, 33, 33 + b, rgba("#3b2010"))
+    rect(im, 22, 30 + b, 25, 33 + b, rgba("#e6bb60"))
+    # Sturdy head, chestnut beard & glowing brass goggles
+    ellipse(im, 15, 7 + b, 32, 22 + b, rgba("#ebb07d"))
+    poly(im, [(16, 17 + b), (31, 17 + b), (29, 24 + b), (18, 24 + b)], rgba("#4f2a15"))
+    rect(im, 15, 6 + b, 32, 11 + b, rgba("#3d2010"))
+    # Brass alchemist goggles on brow
+    rect(im, 16, 8 + b, 22, 13 + b, rgba("#c89131"))
+    rect(im, 25, 8 + b, 31, 13 + b, rgba("#c89131"))
+    rect(im, 17, 9 + b, 21, 12 + b, rgba("#66c7e8"))
+    rect(im, 26, 9 + b, 30, 12 + b, rgba("#66c7e8"))
+    px(im, 18, 10 + b, rgba("#ffffff"))
+    px(im, 27, 10 + b, rgba("#ffffff"))
+    rect(im, 19, 15 + b, 20, 17 + b, rgba("#1b130e"))
+    rect(im, 27, 15 + b, 28, 17 + b, rgba("#1b130e"))
+    # Glowing runic smithing hammer held right
+    hy = 13 + b - (2 if frame == 1 else 0)
+    line(im, 39, hy + 4, 39, 36, rgba("#6b3e1f"), 3)
+    rect(im, 34, hy, 45, hy + 8, rgba("#5a534c"))
+    rect(im, 35, hy + 1, 44, hy + 5, rgba("#8f867c"))
+    rect(im, 37, hy + 2, 42, hy + 6, rgba("#f59e0b" if frame == 1 else "#d97706"))
+    px(im, 39, hy + 3, rgba("#fef3c7"))
+    return finalize_sprite(im)
 
 
 def make_npc_merchant(frame: int) -> Image.Image:
-    im = new_img(32, 32)
+    im = new_img(48, 48)
     b = 1 if frame == 1 else 0
-    rect(im, 11, 25, 14, 29, rgba("#451a03"))
-    rect(im, 17, 25, 20, 29, rgba("#451a03"))
-    # Emerald & cream merchant tunic
-    poly(im, [(9, 14 + b), (22, 14 + b), (24, 26), (7, 26)], rgba("#065f46"))
-    rect(im, 12, 15 + b, 19, 25, rgba("#10b981"))
-    rect(im, 14, 15 + b, 17, 24, rgba("#fef3c7"))
-    # Golden satchel
-    rect(im, 20, 18 + b, 25, 24 + b, rgba("#d97706"))
-    rect(im, 21, 19 + b, 24, 21 + b, rgba("#facc15"))
-    # Head & beret
-    ellipse(im, 11, 6 + b, 20, 14 + b, rgba("#fed7aa"))
-    px(im, 13, 10 + b, rgba("#1e293b"))
-    px(im, 18, 10 + b, rgba("#1e293b"))
-    ellipse(im, 9, 3 + b, 22, 8 + b, rgba("#b91c1c"))
-    rect(im, 11, 4 + b, 20, 6 + b, rgba("#ef4444"))
-    px(im, 15, 3 + b, rgba("#fde047"))
-    return outline_img(im)
+    rect(im, 16, 38, 21, 44, rgba("#4a2915"))
+    rect(im, 26, 38, 31, 44, rgba("#4a2915"))
+    # Forest-emerald & parchment guild cloak + gold coin satchel
+    poly(im, [(13, 21 + b), (34, 21 + b), (37, 40), (10, 40)], rgba("#1b5438"))
+    poly(im, [(15, 21 + b), (32, 21 + b), (34, 39), (13, 39)], rgba("#27754d"))
+    rect(im, 20, 22 + b, 27, 39, rgba("#f5e8cb"))
+    rect(im, 13, 37, 34, 39, rgba("#c89131"))
+    # Crossbody leather satchel with brass coins
+    line(im, 15, 22 + b, 33, 32 + b, rgba("#6b3e1f"), 2)
+    rect(im, 30, 28 + b, 39, 37 + b, rgba("#8c5228"))
+    rect(im, 31, 29 + b, 38, 33 + b, rgba("#b56f36"))
+    rect(im, 33, 32 + b, 36, 34 + b, rgba("#f1cf7a"))
+    # Warm face, auburn hair & crimson velvet beret with gold feather
+    ellipse(im, 16, 9 + b, 31, 21 + b, rgba("#fcd5b0"))
+    poly(im, [(14, 13 + b), (17, 10 + b), (17, 22 + b), (13, 21 + b)], rgba("#7c351a"))
+    poly(im, [(33, 13 + b), (30, 10 + b), (30, 22 + b), (34, 21 + b)], rgba("#7c351a"))
+    rect(im, 19, 14 + b, 20, 17 + b, rgba("#1b130e"))
+    rect(im, 27, 14 + b, 28, 17 + b, rgba("#1b130e"))
+    px(im, 19, 14 + b, rgba("#ffffff"))
+    px(im, 27, 14 + b, rgba("#ffffff"))
+    # Crimson guild beret + feather
+    ellipse(im, 12, 4 + b, 35, 13 + b, rgba("#8c1e22"))
+    ellipse(im, 15, 5 + b, 32, 10 + b, rgba("#b82b30"))
+    rect(im, 15, 10 + b, 32, 12 + b, rgba("#c89131"))
+    poly(im, [(31, 7 + b), (38, 2 + b), (36, 9 + b)], rgba("#f3d27d"))
+    return finalize_sprite(im)
 
 
 # ==============================================================================
-# 3. PET COMPANIONS (24x24)
+# 3. PET COMPANIONS (32x32, 2 frames)
 # ==============================================================================
 def make_pet_cat(frame: int) -> Image.Image:
-    im = new_img(24, 24)
+    im = new_img(32, 32)
     b = 1 if frame == 1 else 0
-    # Cute chubby orange tabby cat
-    ellipse(im, 5, 10 + b, 18, 19 + b, rgba("#f97316"))
-    ellipse(im, 7, 13 + b, 16, 19 + b, rgba("#ffedd5"))  # cream belly
-    # Tabby stripes
-    rect(im, 9, 10 + b, 10, 12 + b, rgba("#c2410c"))
-    rect(im, 13, 10 + b, 14, 12 + b, rgba("#c2410c"))
-    # Curled tail
-    ty = 11 + b - (2 if frame == 1 else 0)
-    line(im, 5, 15 + b, 2, ty, rgba("#ea580c"), 2)
-    px(im, 2, ty, rgba("#ffedd5"))
-    # Head & triangular ears
-    ellipse(im, 10, 4 + b, 20, 13 + b, rgba("#fb923c"))
-    poly(im, [(11, 5 + b), (12, 1 + b), (14, 5 + b)], rgba("#ea580c"))
-    poly(im, [(17, 5 + b), (19, 1 + b), (20, 5 + b)], rgba("#ea580c"))
-    px(im, 14, 8 + b, rgba("#0f172a"))
-    px(im, 18, 8 + b, rgba("#0f172a"))
-    px(im, 16, 9 + b, rgba("#fb7185"))  # pink nose
-    # Tiny blue academy ribbon
-    rect(im, 12, 12 + b, 17, 13 + b, rgba("#38bdf8"))
-    px(im, 15, 13 + b, rgba("#fde047"))
-    # Little paws
-    rect(im, 7 + frame, 18, 9 + frame, 21, rgba("#ffedd5"))
-    rect(im, 14 - frame, 18, 16 - frame, 21, rgba("#ffedd5"))
-    return outline_img(im)
+    # Plump ginger academy tabby cat
+    ellipse(im, 6, 13 + b, 24, 26 + b, rgba("#d96b1f"))
+    ellipse(im, 8, 15 + b, 22, 25 + b, rgba("#f08833"))
+    ellipse(im, 10, 18 + b, 21, 26 + b, rgba("#fae6c8"))  # cream belly
+    # Tabby back stripes
+    rect(im, 11, 14 + b, 13, 17 + b, rgba("#9e4210"))
+    rect(im, 16, 14 + b, 18, 17 + b, rgba("#9e4210"))
+    # Expressive curled tail
+    ty = 13 + b - (3 if frame == 1 else 0)
+    line(im, 7, 20 + b, 3, ty + 2, rgba("#c25515"), 3)
+    ellipse(im, 1, ty, 5, ty + 4, rgba("#fae6c8"))
+    # Head & ears
+    ellipse(im, 13, 5 + b, 27, 18 + b, rgba("#f08833"))
+    ellipse(im, 15, 7 + b, 25, 16 + b, rgba("#fca453"))
+    poly(im, [(14, 7 + b), (15, 2 + b), (19, 6 + b)], rgba("#c25515"))
+    poly(im, [(22, 6 + b), (26, 2 + b), (27, 7 + b)], rgba("#c25515"))
+    px(im, 16, 5 + b, rgba("#f5b8b8"))
+    px(im, 25, 5 + b, rgba("#f5b8b8"))
+    rect(im, 17, 10 + b, 19, 12 + b, rgba("#1b130e"))
+    rect(im, 23, 10 + b, 25, 12 + b, rgba("#1b130e"))
+    px(im, 17, 10 + b, rgba("#ffffff"))
+    px(im, 23, 10 + b, rgba("#ffffff"))
+    px(im, 21, 13 + b, rgba("#e87b86"))
+    # Crimson & brass academy bow collar
+    rect(im, 15, 16 + b, 24, 18 + b, rgba("#9b2226"))
+    rect(im, 19, 17 + b, 21, 19 + b, rgba("#f1cf7a"))
+    # Little white paws
+    rect(im, 9 + frame, 24, 12 + frame, 28, rgba("#fae6c8"))
+    rect(im, 19 - frame, 24, 22 - frame, 28, rgba("#fae6c8"))
+    return finalize_sprite(im)
 
 
 def make_pet_owl(frame: int) -> Image.Image:
-    im = new_img(24, 24)
+    im = new_img(32, 32)
     b = -1 if frame == 1 else 0
-    # Wings
-    wy = 9 + b + (3 if frame == 1 else 0)
-    poly(im, [(2, wy), (7, 9 + b), (7, 15 + b)], rgba("#cbd5e1"))
-    poly(im, [(21, wy), (16, 9 + b), (16, 15 + b)], rgba("#cbd5e1"))
-    # Plump white owl body
-    ellipse(im, 6, 5 + b, 17, 18 + b, rgba("#f8fafc"))
-    ellipse(im, 8, 11 + b, 15, 17 + b, rgba("#e2e8f0"))
-    # Golden spectacles & eyes
-    rect(im, 8, 8 + b, 11, 11 + b, rgba("#facc15"))
-    rect(im, 12, 8 + b, 15, 11 + b, rgba("#facc15"))
-    px(im, 9, 9 + b, rgba("#0f172a"))
-    px(im, 14, 9 + b, rgba("#0f172a"))
-    px(im, 11, 11 + b, rgba("#f59e0b"))  # beak
-    # Mini graduation cap
-    rect(im, 7, 3 + b, 16, 5 + b, rgba("#1e293b"))
-    px(im, 16, 5 + b, rgba("#facc15"))
-    return outline_img(im)
+    wy = 12 + b + (4 if frame == 1 else 0)
+    poly(im, [(2, wy), (9, 11 + b), (9, 21 + b)], rgba("#d6cbb8"))
+    poly(im, [(29, wy), (22, 11 + b), (22, 21 + b)], rgba("#d6cbb8"))
+    ellipse(im, 8, 7 + b, 23, 25 + b, rgba("#f5efe0"))
+    ellipse(im, 10, 14 + b, 21, 24 + b, rgba("#e6dac3"))
+    # Feather speckles
+    for sx, sy in ((13, 17), (17, 17), (15, 20), (19, 20)):
+        px(im, sx, sy + b, rgba("#a68e6d"))
+    # Round brass spectacles
+    ellipse(im, 10, 10 + b, 15, 15 + b, rgba("#c89131"))
+    ellipse(im, 16, 10 + b, 21, 15 + b, rgba("#c89131"))
+    ellipse(im, 11, 11 + b, 14, 14 + b, rgba("#fff9e6"))
+    ellipse(im, 17, 11 + b, 20, 14 + b, rgba("#fff9e6"))
+    rect(im, 12, 12 + b, 13, 13 + b, rgba("#1b130e"))
+    rect(im, 18, 12 + b, 19, 13 + b, rgba("#1b130e"))
+    poly(im, [(15, 14 + b), (17, 14 + b), (16, 17 + b)], rgba("#d98a2b"))
+    # Scholar mortarboard cap
+    poly(im, [(8, 6 + b), (16, 3 + b), (24, 6 + b), (16, 9 + b)], rgba("#253054"))
+    line(im, 23, 6 + b, 25, 10 + b, rgba("#f1cf7a"), 1)
+    return finalize_sprite(im)
 
 
 def make_pet_plane(frame: int) -> Image.Image:
-    im = new_img(24, 24)
+    im = new_img(32, 32)
     b = 1 if frame == 1 else 0
-    poly(im, [(3, 12 + b), (20, 6 + b), (15, 18 + b)], rgba("#fef3c7"))
-    poly(im, [(3, 12 + b), (20, 6 + b), (11, 13 + b)], rgba("#fde68a"))
-    line(im, 6, 12 + b, 18, 7 + b, rgba("#38bdf8"), 1)
-    # Glowing arcane trail
-    if frame == 0:
-        rect(im, 2, 14 + b, 4, 15 + b, rgba("#38bdf8"))
-    else:
-        rect(im, 1, 13 + b, 3, 16 + b, rgba("#67e8f9"))
-    return outline_img(im)
+    poly(im, [(4, 16 + b), (27, 7 + b), (20, 24 + b)], rgba("#f5e8cb"))
+    poly(im, [(4, 16 + b), (27, 7 + b), (15, 17 + b)], rgba("#e3cd9e"))
+    poly(im, [(15, 17 + b), (20, 24 + b), (14, 21 + b)], rgba("#c4a672"))
+    # Illuminated arcane rune markings on wings
+    line(im, 8, 15 + b, 24, 9 + b, rgba("#3b82c4"), 1)
+    line(im, 12, 17 + b, 21, 13 + b, rgba("#c89131"), 1)
+    # Trailing starlight shimmer
+    star4(im, 4 if frame == 0 else 3, 19 + b, 2, rgba("#79dcf2"), rgba("#ffffff"))
+    return finalize_sprite(im)
 
 
 # ==============================================================================
-# 4. ACADEMY MONSTERS (32x32, 2 frames each — 100% original!)
+# 4. ACADEMY MONSTERS (48x48, 2 frames) — Richly Shaded & Distinct Silhouettes
 # ==============================================================================
 def make_origami(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    b = -2 if frame == 1 else 1
-    # Sharp origami crane/shuriken wings
-    poly(im, [(3, 14 + b), (15, 9 + b), (13, 18 + b)], rgba("#fef3c7"))
-    poly(im, [(28, 14 + b), (16, 9 + b), (18, 18 + b)], rgba("#fde68a"))
-    # Central folded body
-    poly(im, [(15, 5 + b), (21, 15 + b), (15, 25 + b), (10, 15 + b)], rgba("#fffbeb"))
-    poly(im, [(15, 5 + b), (21, 15 + b), (15, 16 + b)], rgba("#e2e8f0"))
-    # Glowing cyan rune eye & paper sigils
-    rect(im, 14, 12 + b, 17, 15 + b, rgba("#0ea5e9"))
-    px(im, 15, 13 + b, rgba("#e0f2fe"))
-    px(im, 8, 13 + b, rgba("#f43f5e"))
-    px(im, 23, 13 + b, rgba("#f43f5e"))
-    return outline_img(im)
+    im = new_img(48, 48)
+    b = -2 if frame == 1 else 2
+    wing_y = 18 + b + (4 if frame == 1 else -2)
+    # Razor parchment crane wings with red/gold seal runes
+    poly(im, [(4, wing_y), (22, 13 + b), (19, 27 + b), (9, 25 + b)], rgba("#f5e6c4"))
+    poly(im, [(43, wing_y), (25, 13 + b), (28, 27 + b), (38, 25 + b)], rgba("#e6d0a1"))
+    line(im, 6, wing_y + 1, 20, 19 + b, rgba("#c4a36c"), 2)
+    line(im, 41, wing_y + 1, 27, 19 + b, rgba("#c4a36c"), 2)
+    # Folded diamond body
+    poly(im, [(23, 6 + b), (32, 22 + b), (23, 38 + b), (15, 22 + b)], rgba("#faf0d7"))
+    poly(im, [(23, 6 + b), (32, 22 + b), (23, 24 + b)], rgba("#dfd0b2"))
+    poly(im, [(23, 24 + b), (32, 22 + b), (23, 38 + b)], rgba("#c7b28a"))
+    # Crimson wax runes on wings
+    rect(im, 10, wing_y + 2, 13, wing_y + 5, rgba("#9b2226"))
+    rect(im, 34, wing_y + 2, 37, wing_y + 5, rgba("#9b2226"))
+    # Glowing cobalt arcane eye
+    ellipse(im, 19, 17 + b, 28, 25 + b, rgba("#1e3a6e"))
+    ellipse(im, 21, 19 + b, 26, 23 + b, rgba("#3fb5d6"))
+    rect(im, 23, 20 + b, 24, 22 + b, rgba("#ffffff"))
+    return finalize_sprite(im)
 
 
 def make_ink_slime(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    sq = 2 if frame == 1 else 0
-    ellipse(im, 5 - sq, 12 + sq, 26 + sq, 28, rgba("#1e1b4b"))
-    ellipse(im, 7 - sq, 14 + sq, 24 + sq, 26, rgba("#312e81"))
-    ellipse(im, 10, 15 + sq, 18, 20 + sq, rgba("#4f46e5"))
-    # Glossy ink highlights & floating golden glyphs
-    rect(im, 10, 16 + sq, 12, 17 + sq, rgba("#a5b4fc"))
-    rect(im, 11, 20 + sq, 13, 22 + sq, rgba("#facc15"))  # eye L
-    rect(im, 18, 20 + sq, 20, 22 + sq, rgba("#facc15"))  # eye R
-    px(im, 12, 20 + sq, rgba("#fef9c3"))
-    px(im, 19, 20 + sq, rgba("#fef9c3"))
-    # Floating ink droplets
-    px(im, 8, 8 - frame, rgba("#38bdf8"))
-    px(im, 23, 10 + frame, rgba("#facc15"))
-    return outline_img(im)
+    im = new_img(48, 48)
+    sq = 3 if frame == 1 else 0
+    # Glossy midnight calligraphy ink body with golden swirl glyphs
+    ellipse(im, 7 - sq, 18 + sq, 40 + sq, 42, rgba("#191433"))
+    ellipse(im, 10 - sq, 20 + sq, 37 + sq, 40, rgba("#2c2559"))
+    ellipse(im, 13, 22 + sq, 29, 31 + sq, rgba("#433887"))
+    # Specular sheen crescent
+    ellipse(im, 14, 23 + sq, 21, 26 + sq, rgba("#9ba4f0"))
+    # Glowing amber-gold calligraphy eyes
+    ellipse(im, 15, 28 + sq, 20, 33 + sq, rgba("#d99126"))
+    ellipse(im, 27, 28 + sq, 32, 33 + sq, rgba("#d99126"))
+    rect(im, 17, 29 + sq, 19, 31 + sq, rgba("#fff3b8"))
+    rect(im, 29, 29 + sq, 31, 31 + sq, rgba("#fff3b8"))
+    # Floating gold-ink rune droplets rising above
+    star4(im, 12, 12 - frame * 2, 2, rgba("#f1cf7a"), rgba("#ffffff"))
+    ellipse(im, 34, 13 + frame * 2, 37, 16 + frame * 2, rgba("#4ea3e0"))
+    return finalize_sprite(im)
 
 
 def make_type_golem(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    b = 1 if frame == 1 else 0
-    # Brass mechanical legs
-    rect(im, 9, 24, 13, 29, rgba("#78350f"))
-    rect(im, 18, 24, 22, 29, rgba("#78350f"))
-    # Wooden & brass printing press body
-    rect(im, 6, 9 + b, 25, 25 + b, rgba("#92400e"))
-    rect(im, 8, 11 + b, 23, 23 + b, rgba("#b45309"))
-    # Metal frame
-    rect(im, 6, 9 + b, 25, 11 + b, rgba("#f59e0b"))
-    rect(im, 6, 23 + b, 25, 25 + b, rgba("#f59e0b"))
-    # Glowing cyan letter block screen
-    rect(im, 10, 13 + b, 21, 20 + b, rgba("#0f172a"))
-    # Pixel glyph 'A' / '#' glowing
-    rect(im, 12, 15 + b, 14, 18 + b, rgba("#38bdf8"))
-    rect(im, 17, 15 + b, 19, 18 + b, rgba("#38bdf8"))
+    im = new_img(48, 48)
+    b = 2 if frame == 1 else 0
+    # Riveted bronze mechanical legs
+    rect(im, 13, 35, 19, 43, rgba("#5c3518"))
+    rect(im, 28, 35, 34, 43, rgba("#5c3518"))
+    rect(im, 14, 36, 18, 41, rgba("#8c5528"))
+    rect(im, 29, 36, 33, 41, rgba("#8c5528"))
+    # Walnut & brass antique printing press torso
+    rect(im, 9, 13 + b, 38, 36 + b, rgba("#63371a"))
+    rect(im, 11, 15 + b, 36, 34 + b, rgba("#8c5025"))
+    # Brass corner plates & rivets
+    rect(im, 9, 13 + b, 38, 16 + b, rgba("#c89131"))
+    rect(im, 9, 33 + b, 38, 36 + b, rgba("#c89131"))
+    for rx in (11, 23, 35):
+        px(im, rx, 14 + b, rgba("#fff0b5"))
+        px(im, rx, 34 + b, rgba("#fff0b5"))
+    # Dark engraved letterpress screen with glowing rune glyph
+    rect(im, 14, 19 + b, 33, 30 + b, rgba("#1b130e"))
+    rect(im, 16, 21 + b, 20, 28 + b, rgba("#4ea3e0"))
+    rect(im, 27, 21 + b, 31, 28 + b, rgba("#4ea3e0"))
     if frame == 1:
-        rect(im, 14, 16 + b, 17, 17 + b, rgba("#fde047"))
-    # Top paper roll
-    rect(im, 10, 5 + b, 21, 9 + b, rgba("#fef3c7"))
-    return outline_img(im)
+        rect(im, 20, 23 + b, 27, 26 + b, rgba("#f1cf7a"))
+    # Top parchment paper roll + brass crank handle
+    rect(im, 14, 7 + b, 33, 13 + b, rgba("#f5e8cb"))
+    rect(im, 15, 8 + b, 32, 10 + b, rgba("#fff8e8"))
+    rect(im, 38, 20 + b, 43, 23 + b, rgba("#c89131"))
+    rect(im, 41, 17 + b, 43, 27 + b, rgba("#e6bb60"))
+    return finalize_sprite(im)
 
 
 def make_flask_imp(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    b = 1 if frame == 1 else 0
-    # Glass Erlenmeyer flask body
-    poly(im, [(13, 5 + b), (18, 5 + b), (19, 12 + b), (25, 24 + b), (23, 27 + b), (8, 27 + b), (6, 24 + b), (12, 12 + b)], rgba("#bae6fd"))
-    # Bubbling emerald alchemy liquid inside
-    poly(im, [(10, 17 + b), (21, 17 + b), (24, 24 + b), (22, 26 + b), (9, 26 + b), (7, 24 + b)], rgba("#10b981"))
-    rect(im, 10, 18 + b, 21, 22 + b, rgba("#34d399"))
-    # Glowing angry eyes inside liquid
-    rect(im, 12, 20 + b, 14, 22 + b, rgba("#fef08a"))
-    rect(im, 17, 20 + b, 19, 22 + b, rgba("#fef08a"))
-    # Cork & rising bubbles
-    rect(im, 12, 3 + b, 19, 6 + b, rgba("#b45309"))
-    ellipse(im, 14 + frame, 13 + b, 16 + frame, 15 + b, rgba("#a7f3d0"))
-    px(im, 16 - frame, 10 + b, rgba("#6ee7b7"))
-    return outline_img(im)
+    im = new_img(48, 48)
+    b = 2 if frame == 1 else 0
+    # Thick blown-glass Erlenmeyer flask with brass collar
+    poly(
+        im,
+        [
+            (19, 8 + b),
+            (28, 8 + b),
+            (29, 17 + b),
+            (39, 36 + b),
+            (36, 42 + b),
+            (11, 42 + b),
+            (8, 36 + b),
+            (18, 17 + b),
+        ],
+        rgba("#c9e5ec"),
+    )
+    # Bubbling emerald alchemy brew
+    poly(im, [(14, 25 + b), (33, 25 + b), (37, 36 + b), (34, 40 + b), (13, 40 + b), (10, 36 + b)], rgba("#1b7a4b"))
+    poly(im, [(15, 26 + b), (32, 26 + b), (34, 34 + b), (13, 34 + b)], rgba("#35b874"))
+    # Glass specular highlight streak
+    line(im, 19, 18 + b, 13, 34 + b, rgba("#ffffff"), 2)
+    # Fierce golden eyes glowing through potion
+    rect(im, 17, 30 + b, 21, 34 + b, rgba("#f6dc8d"))
+    rect(im, 26, 30 + b, 30, 34 + b, rgba("#f6dc8d"))
+    px(im, 19, 32 + b, rgba("#9b2226"))
+    px(im, 28, 32 + b, rgba("#9b2226"))
+    # Brass rim & cork stopper + fizzing bubbles
+    rect(im, 17, 13 + b, 30, 16 + b, rgba("#c89131"))
+    rect(im, 18, 4 + b, 29, 9 + b, rgba("#8c5228"))
+    rect(im, 19, 5 + b, 28, 7 + b, rgba("#b56f36"))
+    ellipse(im, 21 + frame * 2, 18 + b, 25 + frame * 2, 22 + b, rgba("#a7f3d0"))
+    ellipse(im, 25 - frame * 2, 12 + b, 27 - frame * 2, 14 + b, rgba("#6ee7b7"))
+    return finalize_sprite(im)
 
 
 def make_coil_sentinel(frame: int) -> Image.Image:
-    im = new_img(32, 32)
+    im = new_img(48, 48)
     b = 1 if frame == 1 else 0
-    # Base pedestal
-    rect(im, 9, 23, 22, 28, rgba("#334155"))
-    rect(im, 11, 21, 20, 24, rgba("#475569"))
-    # Copper coil rings
-    rect(im, 13, 10 + b, 18, 21, rgba("#9a3412"))
-    for ry in (12, 15, 18):
-        rect(im, 10, ry + b, 21, ry + 1 + b, rgba("#f59e0b"))
-    # Top plasma orb
-    ellipse(im, 11, 4 + b, 20, 12 + b, rgba("#7c3aed"))
-    ellipse(im, 13, 6 + b, 18, 10 + b, rgba("#c4b5fd" if frame == 0 else "#38bdf8"))
-    # Electric arcs
+    # Stepped brass & slate pedestal
+    rect(im, 12, 36, 35, 43, rgba("#3b3532"))
+    rect(im, 15, 32, 32, 37, rgba("#5c524a"))
+    rect(im, 14, 36, 33, 38, rgba("#c89131"))
+    # Central copper core + 4 wound brass tesla rings
+    rect(im, 19, 15 + b, 28, 33, rgba("#7a371a"))
+    for ry in (17, 21, 25, 29):
+        rect(im, 14, ry + b, 33, ry + 2 + b, rgba("#c89131"))
+        rect(im, 16, ry + b, 31, ry + 1 + b, rgba("#f1cf7a"))
+    # Top glowing amethyst-sapphire plasma sphere
+    ellipse(im, 15, 5 + b, 32, 18 + b, rgba("#5b2c86"))
+    ellipse(im, 18, 7 + b, 29, 16 + b, rgba("#9f6be0" if frame == 0 else "#4ea3e0"))
+    ellipse(im, 21, 9 + b, 25, 12 + b, rgba("#ffffff"))
+    # Crackling arcane arcs
     if frame == 0:
-        line(im, 6, 7, 11, 8, rgba("#38bdf8"))
-        line(im, 20, 8, 26, 6, rgba("#c084fc"))
+        line(im, 7, 10, 15, 11, rgba("#79dcf2"), 2)
+        line(im, 32, 11, 41, 8, rgba("#d4a3ff"), 2)
     else:
-        line(im, 5, 11, 11, 9, rgba("#c084fc"))
-        line(im, 20, 9, 26, 12, rgba("#38bdf8"))
-    return outline_img(im)
+        line(im, 6, 16, 15, 13, rgba("#d4a3ff"), 2)
+        line(im, 32, 13, 41, 17, rgba("#79dcf2"), 2)
+    return finalize_sprite(im)
 
 
 def make_condenser(frame: int) -> Image.Image:
-    im = new_img(32, 32)
+    im = new_img(48, 48)
     b = 1 if frame == 1 else 0
-    # Heavy iron tank
-    rect(im, 7, 8 + b, 24, 26, rgba("#334155"))
-    rect(im, 9, 10 + b, 22, 24, rgba("#475569"))
-    # Glowing green gauge window
-    ellipse(im, 11, 12 + b, 20, 21 + b, rgba("#064e3b"))
-    ellipse(im, 13, 14 + b, 18, 19 + b, rgba("#22c55e" if frame == 0 else "#4ade80"))
-    # Side pipes
-    rect(im, 4, 13 + b, 7, 20 + b, rgba("#64748b"))
-    rect(im, 24, 13 + b, 27, 20 + b, rgba("#64748b"))
-    # Toxic steam puffs
-    ellipse(im, 12 + frame, 3, 16 + frame, 7, rgba("#86efac"))
-    return outline_img(im)
+    # Heavy riveted bronze & cast-iron cauldron tank
+    rect(im, 10, 12 + b, 37, 40, rgba("#3d3530"))
+    rect(im, 12, 14 + b, 35, 38, rgba("#574d46"))
+    rect(im, 10, 12 + b, 37, 15 + b, rgba("#c89131"))
+    rect(im, 10, 37, 37, 40, rgba("#c89131"))
+    # Brass side exhaust pipes
+    rect(im, 5, 19 + b, 10, 31 + b, rgba("#8c5e28"))
+    rect(im, 37, 19 + b, 42, 31 + b, rgba("#8c5e28"))
+    # Glowing emerald pressure dial window
+    ellipse(im, 16, 18 + b, 31, 33 + b, rgba("#13422b"))
+    ellipse(im, 18, 20 + b, 29, 31 + b, rgba("#259c5e" if frame == 0 else "#4ade80"))
+    ellipse(im, 20, 22 + b, 24, 25 + b, rgba("#d1fae5"))
+    # Rising alchemical vapor puffs
+    ellipse(im, 18 + frame * 2, 4, 25 + frame * 2, 10, rgba("#86efac"))
+    ellipse(im, 25 - frame * 2, 6, 30 - frame * 2, 11, rgba("#bbf7d0"))
+    return finalize_sprite(im)
 
 
 def make_ball_turret(frame: int) -> Image.Image:
-    im = new_img(32, 32)
+    im = new_img(48, 48)
     b = 1 if frame == 1 else 0
-    # Wheels
-    ellipse(im, 7, 22, 13, 28, rgba("#1e293b"))
-    ellipse(im, 18, 22, 24, 28, rgba("#1e293b"))
-    # Crimson & brass pitching hopper
-    rect(im, 8, 11 + b, 23, 23 + b, rgba("#b91c1c"))
-    rect(im, 10, 12 + b, 21, 21 + b, rgba("#ef4444"))
-    # Launcher barrel pointing forward
-    rect(im, 19, 14 + b, 28, 19 + b, rgba("#475569"))
-    rect(im, 26, 14 + b, 28, 19 + b, rgba("#facc15"))
-    # Top ball basket
-    ellipse(im, 11, 6 + b, 20, 12 + b, rgba("#facc15"))
-    ellipse(im, 13, 8 + b, 16, 11 + b, rgba("#fef08a"))
-    # Glowing target eye
-    rect(im, 12, 15 + b, 15, 18 + b, rgba("#38bdf8" if frame == 0 else "#f43f5e"))
-    return outline_img(im)
+    # Spoked wooden-and-iron wheels
+    ellipse(im, 10, 33, 20, 43, rgba("#2e1c12"))
+    ellipse(im, 27, 33, 37, 43, rgba("#2e1c12"))
+    ellipse(im, 13, 36, 17, 40, rgba("#c89131"))
+    ellipse(im, 30, 36, 34, 40, rgba("#c89131"))
+    # Crimson lacquer & brass pitching automaton chassis
+    rect(im, 11, 16 + b, 35, 35 + b, rgba("#7a1519"))
+    rect(im, 13, 18 + b, 33, 33 + b, rgba("#a82328"))
+    rect(im, 11, 16 + b, 35, 19 + b, rgba("#c89131"))
+    # Flared brass cannon barrel pointing right
+    rect(im, 29, 21 + b, 42, 29 + b, rgba("#5a534c"))
+    rect(im, 39, 19 + b, 44, 31 + b, rgba("#d9a441"))
+    # Top golden arcane ball hopper
+    ellipse(im, 16, 7 + b, 31, 18 + b, rgba("#d9a441"))
+    ellipse(im, 19, 9 + b, 27, 15 + b, rgba("#fff0b5"))
+    # Glowing brass rangefinder lens
+    ellipse(im, 16, 22 + b, 23, 29 + b, rgba("#1b130e"))
+    ellipse(im, 18, 24 + b, 21, 27 + b, rgba("#79dcf2" if frame == 0 else "#f6dc8d"))
+    return finalize_sprite(im)
 
 
 def make_dumbbell_golem(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    b = 1 if frame == 1 else 0
-    # Hulking torso
-    rect(im, 8, 8 + b, 23, 23 + b, rgba("#334155"))
-    rect(im, 10, 10 + b, 21, 21 + b, rgba("#475569"))
-    # Glowing arcane chest emblem
-    poly(im, [(15, 12 + b), (19, 16 + b), (15, 20 + b), (12, 16 + b)], rgba("#f97316"))
-    # Visor eyes
-    rect(im, 11, 10 + b, 20, 12 + b, rgba("#fbbf24"))
-    # Heavy weighted barbell arms
-    rect(im, 2, 11 + b, 8, 21 + b, rgba("#1e293b"))
-    rect(im, 23, 11 + b, 29, 21 + b, rgba("#1e293b"))
-    rect(im, 4, 13 + b, 6, 19 + b, rgba("#f59e0b"))
-    rect(im, 25, 13 + b, 27, 19 + b, rgba("#f59e0b"))
-    # Legs
-    rect(im, 9, 23, 14, 29, rgba("#1e293b"))
-    rect(im, 17, 23, 22, 29, rgba("#1e293b"))
-    return outline_img(im)
+    im = new_img(48, 48)
+    b = 2 if frame == 1 else 0
+    # Heavy armored legs
+    rect(im, 13, 35, 21, 44, rgba("#332c29"))
+    rect(im, 26, 35, 34, 44, rgba("#332c29"))
+    rect(im, 14, 39, 20, 42, rgba("#c89131"))
+    rect(im, 27, 39, 33, 42, rgba("#c89131"))
+    # Broad iron-and-brass torso
+    poly(im, [(10, 12 + b), (37, 12 + b), (34, 35 + b), (13, 35 + b)], rgba("#3f3936"))
+    poly(im, [(13, 14 + b), (34, 14 + b), (31, 33 + b), (16, 33 + b)], rgba("#5e5650"))
+    # Blazing amber rune core on chest
+    poly(im, [(23, 18 + b), (29, 24 + b), (23, 30 + b), (18, 24 + b)], rgba("#c89131"))
+    poly(im, [(23, 20 + b), (27, 24 + b), (23, 28 + b), (20, 24 + b)], rgba("#ff9f2e"))
+    # Glowing visor slit
+    rect(im, 16, 14 + b, 31, 17 + b, rgba("#1b130e"))
+    rect(im, 18, 15 + b, 29, 16 + b, rgba("#f6dc8d"))
+    # Enormous cast-iron barbell fists with brass bands
+    rect(im, 3, 16 + b, 12, 32 + b, rgba("#292320"))
+    rect(im, 35, 16 + b, 44, 32 + b, rgba("#292320"))
+    rect(im, 5, 18 + b, 10, 30 + b, rgba("#524a45"))
+    rect(im, 37, 18 + b, 42, 30 + b, rgba("#524a45"))
+    rect(im, 6, 22 + b, 9, 26 + b, rgba("#d9a441"))
+    rect(im, 38, 22 + b, 41, 26 + b, rgba("#d9a441"))
+    return finalize_sprite(im)
 
 
 def make_hourglass_wraith(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    b = -1 if frame == 1 else 1
-    # Golden hourglass frame
-    rect(im, 8, 5 + b, 23, 8 + b, rgba("#eab308"))
-    rect(im, 8, 24 + b, 23, 27 + b, rgba("#eab308"))
-    line(im, 9, 8 + b, 9, 24 + b, rgba("#ca8a04"), 2)
-    line(im, 22, 8 + b, 22, 24 + b, rgba("#ca8a04"), 2)
-    # Glass bulbs
-    poly(im, [(10, 8 + b), (21, 8 + b), (16, 16 + b)], rgba("#38bdf8"))
-    poly(im, [(16, 16 + b), (21, 24 + b), (10, 24 + b)], rgba("#818cf8"))
-    # Falling golden sand & glowing eyes
-    line(im, 16, 12 + b, 16, 22 + b, rgba("#fde047"))
-    rect(im, 13, 10 + b, 14, 11 + b, rgba("#fef08a"))
-    rect(im, 18, 10 + b, 19, 11 + b, rgba("#fef08a"))
-    # Floating cloak wisps
-    poly(im, [(5, 14 + b), (9, 10 + b), (8, 22 + b)], rgba("#6366f1"))
-    poly(im, [(26, 14 + b), (22, 10 + b), (23, 22 + b)], rgba("#6366f1"))
-    return outline_img(im)
+    im = new_img(48, 48)
+    b = -2 if frame == 1 else 2
+    # Ethereal violet-indigo time wisps
+    poly(im, [(5, 22 + b), (13, 14 + b), (12, 35 + b), (7, 32 + b)], rgba("#4b3c8c"))
+    poly(im, [(42, 22 + b), (34, 14 + b), (35, 35 + b), (40, 32 + b)], rgba("#4b3c8c"))
+    # Ornate burnished brass hourglass frame
+    rect(im, 12, 7 + b, 35, 11 + b, rgba("#b5812b"))
+    rect(im, 13, 8 + b, 34, 10 + b, rgba("#f1cf7a"))
+    rect(im, 12, 37 + b, 35, 41 + b, rgba("#b5812b"))
+    rect(im, 13, 38 + b, 34, 40 + b, rgba("#f1cf7a"))
+    line(im, 14, 11 + b, 14, 37 + b, rgba("#c89131"), 2)
+    line(im, 33, 11 + b, 33, 37 + b, rgba("#c89131"), 2)
+    # Upper & lower celestial glass bulbs
+    poly(im, [(15, 11 + b), (32, 11 + b), (24, 24 + b)], rgba("#306fa8"))
+    poly(im, [(24, 24 + b), (32, 37 + b), (15, 37 + b)], rgba("#58459e"))
+    # Falling golden sand stream & luminous eyes
+    line(im, 24, 17 + b, 24, 35 + b, rgba("#f6dc8d"), 2)
+    poly(im, [(18, 37 + b), (29, 37 + b), (24, 30 + b)], rgba("#e6bb60"))
+    rect(im, 19, 14 + b, 21, 17 + b, rgba("#fff3b8"))
+    rect(im, 26, 14 + b, 28, 17 + b, rgba("#fff3b8"))
+    return finalize_sprite(im)
 
 
 # ==============================================================================
-# 5. SCULPTED CHAPTER BOSSES (64x64, 2 frames each)
+# 5. SCULPTED CHAPTER BOSSES (96x96, 2 frames!) — Showstopper Focal Points
 # ==============================================================================
 def make_boss_grimoire(frame: int) -> Image.Image:
-    """Ch.1 Boss: 未完结古籍魔导书 — Giant levitating chained arcane tome with blazing eye & fluttering pages."""
-    im = new_img(64, 64)
-    b = -2 if frame == 1 else 2
-    # Fluttering outer wings of glowing pages
-    wy = 16 + b + (3 if frame == 1 else -1)
-    poly(im, [(4, wy), (22, 18 + b), (20, 44 + b), (7, 40 + b)], rgba("#fef3c7"))
-    poly(im, [(59, wy), (41, 18 + b), (43, 44 + b), (56, 40 + b)], rgba("#fef3c7"))
-    poly(im, [(8, wy + 5), (22, 22 + b), (20, 40 + b), (10, 36 + b)], rgba("#fde68a"))
-    poly(im, [(55, wy + 5), (41, 22 + b), (43, 40 + b), (53, 36 + b)], rgba("#fde68a"))
-    # Heavy ornate indigo-leather & gold covers
-    rect(im, 16, 12 + b, 47, 50 + b, rgba("#1e1b4b"))
-    rect(im, 18, 14 + b, 45, 48 + b, rgba("#312e81"))
-    # Gold corner plates & spine
-    for cx, cy in ((16, 12), (41, 12), (16, 44), (41, 44)):
-        rect(im, cx, cy + b, cx + 6, cy + 6 + b, rgba("#eab308"))
-        rect(im, cx + 1, cy + 1 + b, cx + 5, cy + 5 + b, rgba("#fde047"))
-    rect(im, 20, 17 + b, 43, 45 + b, rgba("#fef9c3"))  # open inner pages
-    line(im, 31, 17 + b, 31, 45 + b, rgba("#cbd5e1"), 2)
-    # Blazing arcane eye in center
-    ellipse(im, 22, 22 + b, 41, 39 + b, rgba("#0284c7"))
-    ellipse(im, 25, 25 + b, 38, 36 + b, rgba("#38bdf8"))
-    ellipse(im, 29, 27 + b, 34, 34 + b, rgba("#0f172a"))
-    rect(im, 30, 28 + b, 32, 30 + b, rgba("#fef08a"))
-    # Crimson bookmark ribbons floating below
-    poly(im, [(26, 49 + b), (30, 49 + b), (28 - frame * 2, 60), (24 - frame * 2, 58)], rgba("#e11d48"))
-    poly(im, [(35, 49 + b), (39, 49 + b), (41 + frame * 2, 59), (37 + frame * 2, 57)], rgba("#f43f5e"))
-    # Orbiting runes
-    rect(im, 10, 10 + frame * 2, 13, 13 + frame * 2, rgba("#38bdf8"))
-    rect(im, 50, 12 - frame * 2, 53, 15 - frame * 2, rgba("#facc15"))
-    return outline_img(im)
+    """Ch.1 Boss: 未完结古籍魔导书 — Giant levitating leather-and-brass chained grimoire with blazing starlight eye."""
+    im = new_img(96, 96)
+    b = -3 if frame == 1 else 3
+    wy = 22 + b + (5 if frame == 1 else -2)
+
+    # Grand fluttering wings of illuminated parchment pages
+    poly(im, [(4, wy), (33, 26 + b), (30, 68 + b), (10, 60 + b)], rgba("#f5e6c4"))
+    poly(im, [(91, wy), (62, 26 + b), (65, 68 + b), (85, 60 + b)], rgba("#f5e6c4"))
+    poly(im, [(11, wy + 8), (33, 32 + b), (30, 62 + b), (15, 55 + b)], rgba("#e6cf9d"))
+    poly(im, [(84, wy + 8), (62, 32 + b), (65, 62 + b), (80, 55 + b)], rgba("#e6cf9d"))
+    # Calligraphic ink lines on fluttering pages
+    for ly in range(wy + 12, wy + 34, 6):
+        line(im, 14, ly, 28, ly + 4, rgba("#8c6b43"), 1)
+        line(im, 67, ly + 4, 81, ly, rgba("#8c6b43"), 1)
+
+    # Heavy ornate indigo-walnut leather binding
+    rect(im, 24, 18 + b, 71, 74 + b, rgba("#251a3d"))
+    rect(im, 27, 21 + b, 68, 71 + b, rgba("#38285c"))
+    # Intricate brass corner clasps & rivets
+    for cx, cy in ((24, 18), (61, 18), (24, 64), (61, 64)):
+        rect(im, cx, cy + b, cx + 10, cy + 10 + b, rgba("#b5812b"))
+        rect(im, cx + 2, cy + 2 + b, cx + 8, cy + 8 + b, rgba("#f1cf7a"))
+    # Open central illuminated pages
+    rect(im, 31, 25 + b, 64, 67 + b, rgba("#f7ebd0"))
+    rect(im, 46, 25 + b, 49, 67 + b, rgba("#c7ab7c"))
+    # Blazing celestial eye at center of grimoire
+    ellipse(im, 34, 32 + b, 61, 58 + b, rgba("#1e4f86"))
+    ellipse(im, 38, 36 + b, 57, 54 + b, rgba("#3fb5d6"))
+    ellipse(im, 43, 39 + b, 52, 51 + b, rgba("#14192e"))
+    ellipse(im, 45, 41 + b, 49, 45 + b, rgba("#fff3b8"))
+    # Crimson silk bookmark ribbons flowing beneath
+    poly(im, [(38, 72 + b), (45, 72 + b), (42 - frame * 3, 90), (35 - frame * 3, 86)], rgba("#9b2226"))
+    poly(im, [(51, 72 + b), (58, 72 + b), (61 + frame * 3, 89), (54 + frame * 3, 85)], rgba("#bd2d32"))
+    # Orbiting gold & sapphire runes
+    star4(im, 15, 16 + frame * 3, 5, rgba("#4ea3e0"), rgba("#ffffff"))
+    star4(im, 80, 18 - frame * 3, 5, rgba("#f1cf7a"), rgba("#ffffff"))
+    return finalize_sprite(im)
 
 
 def make_boss_reactor(frame: int) -> Image.Image:
-    """Ch.2 Boss: 过载反应釜巨像 — Massive brass & emerald plasma alchemical furnace colossus."""
-    im = new_img(64, 64)
-    b = 1 if frame == 1 else 0
-    # Heavy legs
-    rect(im, 16, 48, 26, 60, rgba("#334155"))
-    rect(im, 37, 48, 47, 60, rgba("#334155"))
-    rect(im, 18, 50, 24, 58, rgba("#f59e0b"))
-    rect(im, 39, 50, 45, 58, rgba("#f59e0b"))
-    # Twin chimney vents on shoulders
-    rect(im, 14, 6 + b, 21, 18 + b, rgba("#475569"))
-    rect(im, 42, 6 + b, 49, 18 + b, rgba("#475569"))
-    ellipse(im, 13 + frame, 2, 22 + frame, 9, rgba("#4ade80"))
-    ellipse(im, 41 - frame, 2, 50 - frame, 9, rgba("#4ade80"))
-    # Massive riveted brass reactor drum
-    ellipse(im, 12, 14 + b, 51, 51 + b, rgba("#78350f"))
-    ellipse(im, 15, 17 + b, 48, 48 + b, rgba("#b45309"))
-    rect(im, 13, 29 + b, 50, 34 + b, rgba("#f59e0b"))
-    # Huge emerald plasma core window
-    ellipse(im, 21, 21 + b, 42, 42 + b, rgba("#064e3b"))
-    ellipse(im, 24, 24 + b, 39, 39 + b, rgba("#10b981"))
-    ellipse(im, 27, 27 + b, 36, 36 + b, rgba("#6ee7b7" if frame == 0 else "#fef08a"))
-    # Angry gauge eyes above core
-    rect(im, 24, 17 + b, 29, 20 + b, rgba("#ef4444"))
-    rect(im, 34, 17 + b, 39, 20 + b, rgba("#ef4444"))
-    # Massive mechanical claw arms
-    rect(im, 4, 22 + b, 13, 44 + b, rgba("#475569"))
-    rect(im, 50, 22 + b, 59, 44 + b, rgba("#475569"))
-    rect(im, 6, 38 + b, 12, 46 + b, rgba("#f59e0b"))
-    rect(im, 51, 38 + b, 57, 46 + b, rgba("#f59e0b"))
-    return outline_img(im)
+    """Ch.2 Boss: 过载反应釜巨像 — Massive riveted brass & emerald plasma alchemical furnace colossus."""
+    im = new_img(96, 96)
+    b = 2 if frame == 1 else 0
+    # Heavy pistons & brass legs
+    rect(im, 24, 72, 39, 90, rgba("#3b3530"))
+    rect(im, 56, 72, 71, 90, rgba("#3b3530"))
+    rect(im, 27, 75, 36, 87, rgba("#c89131"))
+    rect(im, 59, 75, 68, 87, rgba("#c89131"))
+    # Twin copper exhaust chimneys with emerald vapor
+    rect(im, 21, 10 + b, 31, 28 + b, rgba("#574d46"))
+    rect(im, 64, 10 + b, 74, 28 + b, rgba("#574d46"))
+    rect(im, 20, 10 + b, 32, 13 + b, rgba("#c89131"))
+    rect(im, 63, 10 + b, 75, 13 + b, rgba("#c89131"))
+    ellipse(im, 18 + frame * 2, 2, 34 + frame * 2, 12, rgba("#4ade80"))
+    ellipse(im, 61 - frame * 2, 2, 77 - frame * 2, 12, rgba("#4ade80"))
+    # Massive riveted bronze reactor vessel
+    ellipse(im, 18, 20 + b, 77, 77 + b, rgba("#6b3c17"))
+    ellipse(im, 22, 24 + b, 73, 73 + b, rgba("#9e5d24"))
+    rect(im, 19, 44 + b, 76, 52 + b, rgba("#d9a441"))
+    for rx in range(24, 74, 10):
+        rect(im, rx, 46 + b, rx + 2, 49 + b, rgba("#fff0b5"))
+    # Huge bubbling emerald plasma core window
+    ellipse(im, 31, 31 + b, 64, 64 + b, rgba("#0c422c"))
+    ellipse(im, 35, 35 + b, 60, 60 + b, rgba("#1fa665"))
+    ellipse(im, 40, 40 + b, 55, 55 + b, rgba("#6ee7b7" if frame == 0 else "#fef08a"))
+    # Blazing furnace gauge eyes
+    rect(im, 35, 25 + b, 43, 30 + b, rgba("#c9383c"))
+    rect(im, 52, 25 + b, 60, 30 + b, rgba("#c9383c"))
+    px(im, 39, 27 + b, rgba("#fff0b5"))
+    px(im, 56, 27 + b, rgba("#fff0b5"))
+    # Massive articulated iron & brass claw gauntlets
+    rect(im, 5, 34 + b, 20, 66 + b, rgba("#47413c"))
+    rect(im, 75, 34 + b, 90, 66 + b, rgba("#47413c"))
+    rect(im, 7, 56 + b, 18, 70 + b, rgba("#d9a441"))
+    rect(im, 77, 56 + b, 88, 70 + b, rgba("#d9a441"))
+    return finalize_sprite(im)
 
 
 def make_boss_coach(frame: int) -> Image.Image:
-    """Ch.3 Boss: 铁血体测构装体 — Crimson-gold armored gymnasium colossus with giant gauntlets."""
-    im = new_img(64, 64)
-    b = 2 if frame == 1 else 0
-    # Armored legs
-    rect(im, 17, 46, 27, 60, rgba("#1e293b"))
-    rect(im, 36, 46, 46, 60, rgba("#1e293b"))
-    # Broad armored torso
-    poly(im, [(12, 16 + b), (51, 16 + b), (46, 47 + b), (17, 47 + b)], rgba("#991b1b"))
-    poly(im, [(16, 19 + b), (47, 19 + b), (43, 44 + b), (20, 44 + b)], rgba("#dc2626"))
-    # Gold chevron crest
-    poly(im, [(23, 24 + b), (40, 24 + b), (31, 37 + b)], rgba("#facc15"))
-    # Armored head & glowing red visor
-    rect(im, 22, 6 + b, 41, 18 + b, rgba("#334155"))
-    rect(im, 24, 10 + b, 39, 14 + b, rgba("#38bdf8" if frame == 0 else "#fef08a"))
-    rect(im, 29, 3 + b, 34, 7 + b, rgba("#facc15"))  # crest
-    # Giant weighted gauntlets
-    rect(im, 3, 20 + b, 14, 42 + b, rgba("#1e293b"))
-    rect(im, 49, 20 + b, 60, 42 + b, rgba("#1e293b"))
-    rect(im, 5, 32 + b, 13, 41 + b, rgba("#f59e0b"))
-    rect(im, 50, 32 + b, 58, 41 + b, rgba("#f59e0b"))
-    return outline_img(im)
+    """Ch.3 Boss: 铁血体测构装体 — Crimson-lacquer & burnished-brass gymnasium colossus."""
+    im = new_img(96, 96)
+    b = 3 if frame == 1 else 0
+    # Heavy armored greaves
+    rect(im, 25, 69, 40, 90, rgba("#2e2623"))
+    rect(im, 55, 69, 70, 90, rgba("#2e2623"))
+    rect(im, 27, 74, 38, 80, rgba("#c89131"))
+    rect(im, 57, 74, 68, 80, rgba("#c89131"))
+    # Broad crimson-lacquer & gold breastplate
+    poly(im, [(18, 24 + b), (77, 24 + b), (70, 71 + b), (25, 71 + b)], rgba("#7a1519"))
+    poly(im, [(23, 28 + b), (72, 28 + b), (65, 66 + b), (30, 66 + b)], rgba("#a82328"))
+    # Golden Academy chevron crest
+    poly(im, [(34, 36 + b), (61, 36 + b), (47, 57 + b)], rgba("#d9a441"))
+    poly(im, [(39, 39 + b), (56, 39 + b), (47, 52 + b)], rgba("#f6dc8d"))
+    # Armored helm with glowing visor & brass plume
+    rect(im, 33, 9 + b, 62, 27 + b, rgba("#47413c"))
+    rect(im, 36, 15 + b, 59, 21 + b, rgba("#3fb5d6" if frame == 0 else "#f6dc8d"))
+    poly(im, [(43, 9 + b), (47, 2 + b), (52, 9 + b)], rgba("#d9a441"))
+    # Enormous brass-trimmed weighted gauntlets
+    rect(im, 4, 30 + b, 21, 64 + b, rgba("#332c29"))
+    rect(im, 74, 30 + b, 91, 64 + b, rgba("#332c29"))
+    rect(im, 7, 48 + b, 19, 62 + b, rgba("#d9a441"))
+    rect(im, 76, 48 + b, 88, 62 + b, rgba("#d9a441"))
+    return finalize_sprite(im)
 
 
 def make_boss_clock(frame: int) -> Image.Image:
-    """Ch.4 Boss: 终审时之钟魔 — Majestic celestial astrolabe & clockwork seraphim."""
-    im = new_img(64, 64)
-    b = -2 if frame == 1 else 2
-    # Radiant starlight wings
-    poly(im, [(3, 18 + b), (18, 22 + b), (16, 44 + b), (5, 48 + b)], rgba("#818cf8"))
-    poly(im, [(60, 18 + b), (45, 22 + b), (47, 44 + b), (58, 48 + b)], rgba("#818cf8"))
-    poly(im, [(7, 23 + b), (17, 26 + b), (16, 40 + b), (9, 43 + b)], rgba("#c7d2fe"))
-    poly(im, [(56, 23 + b), (46, 26 + b), (47, 40 + b), (54, 43 + b)], rgba("#c7d2fe"))
-    # Outer celestial astrolabe ring
-    ellipse(im, 13, 10 + b, 50, 47 + b, rgba("#ca8a04"))
-    ellipse(im, 16, 13 + b, 47, 44 + b, rgba("#eab308"))
-    ellipse(im, 19, 16 + b, 44, 41 + b, rgba("#1e1b4b"))
-    # Clock numerals & glowing hands
+    """Ch.4 Boss: 终审时之钟魔 — Majestic celestial brass astrolabe & clockwork seraphim."""
+    im = new_img(96, 96)
+    b = -3 if frame == 1 else 3
+    # Radiant starlight-feathered wings
+    poly(im, [(4, 26 + b), (27, 32 + b), (24, 67 + b), (7, 73 + b)], rgba("#5e64b8"))
+    poly(im, [(91, 26 + b), (68, 32 + b), (71, 67 + b), (88, 73 + b)], rgba("#5e64b8"))
+    poly(im, [(10, 33 + b), (26, 38 + b), (24, 60 + b), (13, 64 + b)], rgba("#a8b2f0"))
+    poly(im, [(85, 33 + b), (69, 38 + b), (71, 60 + b), (82, 64 + b)], rgba("#a8b2f0"))
+    # Outer celestial burnished-brass astrolabe bezel
+    ellipse(im, 19, 15 + b, 76, 72 + b, rgba("#9a6d23"))
+    ellipse(im, 23, 19 + b, 72, 68 + b, rgba("#d9a441"))
+    ellipse(im, 28, 24 + b, 67, 63 + b, rgba("#1c1a3d"))
+    # 12 Golden clock numerals
     for ang in range(0, 360, 30):
         rad = math.radians(ang)
-        nx = int(31.5 + math.cos(rad) * 10)
-        ny = int(28.5 + b + math.sin(rad) * 10)
-        px(im, nx, ny, rgba("#fde047"))
-    # Moving clock hands
-    line(im, 31, 28 + b, 31, 19 + b, rgba("#38bdf8"), 2)
-    hx = 39 if frame == 0 else 37
-    hy = 28 + b if frame == 0 else 35 + b
-    line(im, 31, 28 + b, hx, hy, rgba("#f43f5e"), 2)
-    ellipse(im, 28, 25 + b, 35, 32 + b, rgba("#fef08a"))
-    # Crown & pendulum tail
-    poly(im, [(25, 10 + b), (31, 2 + b), (38, 10 + b)], rgba("#facc15"))
-    line(im, 31, 47 + b, 31 + (3 if frame == 1 else -3), 58, rgba("#eab308"), 2)
-    ellipse(im, 28 + (3 if frame == 1 else -3), 55, 34 + (3 if frame == 1 else -3), 61, rgba("#38bdf8"))
-    return outline_img(im)
+        nx = int(47.5 + math.cos(rad) * 16)
+        ny = int(43.5 + b + math.sin(rad) * 16)
+        rect(im, nx - 1, ny - 1, nx + 1, ny + 1, rgba("#f6dc8d"))
+    # Sweeping sapphire & crimson clock hands
+    line(im, 47, 43 + b, 47, 28 + b, rgba("#66c7e8"), 3)
+    hx = 60 if frame == 0 else 56
+    hy = 43 + b if frame == 0 else 53 + b
+    line(im, 47, 43 + b, hx, hy, rgba("#d93b3f"), 3)
+    ellipse(im, 43, 39 + b, 52, 48 + b, rgba("#fff0b5"))
+    # Royal golden crown & swinging pendulum tail
+    poly(im, [(37, 15 + b), (47, 3 + b), (58, 15 + b)], rgba("#f1cf7a"))
+    px_off = 5 if frame == 1 else -5
+    line(im, 47, 71 + b, 47 + px_off, 88, rgba("#c89131"), 3)
+    ellipse(im, 42 + px_off, 83, 52 + px_off, 93, rgba("#66c7e8"))
+    ellipse(im, 45 + px_off, 86, 49 + px_off, 90, rgba("#ffffff"))
+    return finalize_sprite(im)
 
 
 # ==============================================================================
-# 6. FOUR DISTINCT ACADEMY WEAPONS (32x18 held sprites)
+# 6. FOUR ORNATE HELD ACADEMY WEAPONS (44x24)
 # ==============================================================================
 def make_wpn_pen_blade() -> Image.Image:
-    im = new_img(32, 18)
-    # Ornate dark-gold fountain pen hilt
-    rect(im, 2, 7, 11, 11, rgba("#1e293b"))
-    rect(im, 4, 8, 10, 10, rgba("#eab308"))
-    # Gold nib guard
-    poly(im, [(11, 5), (15, 9), (11, 13)], rgba("#facc15"))
-    # Luminous cyan starlight blade projecting forward
-    poly(im, [(13, 6), (27, 7), (31, 9), (27, 11), (13, 12)], rgba("#06b6d4"))
-    poly(im, [(14, 7), (26, 8), (29, 9), (26, 10), (14, 11)], rgba("#a5f3fc"))
-    line(im, 15, 9, 28, 9, rgba("#ffffff"))
-    return outline_img(im)
+    im = new_img(44, 24)
+    # Walnut & brass fountain-pen hilt
+    rect(im, 3, 9, 15, 15, rgba("#2e1c12"))
+    rect(im, 5, 10, 14, 14, rgba("#c89131"))
+    rect(im, 7, 11, 13, 12, rgba("#f6dc8d"))
+    # Engraved brass nib crossguard
+    poly(im, [(14, 6), (21, 12), (14, 18)], rgba("#e6bb60"))
+    # Radiant starlight ink blade
+    poly(im, [(18, 8), (37, 9), (42, 12), (37, 15), (18, 16)], rgba("#2794ba"))
+    poly(im, [(19, 9), (36, 10), (40, 12), (36, 14), (19, 15)], rgba("#8ee4fa"))
+    line(im, 20, 12, 39, 12, rgba("#ffffff"), 2)
+    return finalize_sprite(im, rim=False)
 
 
 def make_wpn_cube_gun(frame: int) -> Image.Image:
-    im = new_img(32, 18)
-    # Grip & brass receiver
-    rect(im, 5, 10, 9, 16, rgba("#475569"))
-    rect(im, 6, 6, 20, 11, rgba("#1e293b"))
-    rect(im, 7, 7, 19, 10, rgba("#b45309"))
-    # Floating geometric glowing cube core
-    cy = 6 if frame == 0 else 5
-    rect(im, 12, cy, 17, cy + 5, rgba("#0ea5e9"))
-    rect(im, 13, cy + 1, 16, cy + 4, rgba("#bae6fd"))
-    # Dual arcane rail barrels
-    rect(im, 20, 5, 29, 7, rgba("#94a3b8"))
-    rect(im, 20, 10, 29, 12, rgba("#94a3b8"))
-    rect(im, 22, 8, 30, 9, rgba("#38bdf8" if frame == 0 else "#fef08a"))
-    return outline_img(im)
+    im = new_img(44, 24)
+    rect(im, 6, 14, 12, 22, rgba("#5c3518"))
+    rect(im, 8, 8, 28, 15, rgba("#3b2316"))
+    rect(im, 9, 9, 27, 14, rgba("#b5812b"))
+    cy = 7 if frame == 0 else 6
+    rect(im, 16, cy, 23, cy + 7, rgba("#2b8bc4"))
+    rect(im, 18, cy + 1, 22, cy + 5, rgba("#bae6fd"))
+    rect(im, 28, 7, 40, 10, rgba("#7a726a"))
+    rect(im, 28, 13, 40, 16, rgba("#7a726a"))
+    rect(im, 30, 11, 42, 12, rgba("#79dcf2" if frame == 0 else "#f6dc8d"))
+    return finalize_sprite(im, rim=False)
 
 
 def make_wpn_alch_cannon() -> Image.Image:
-    im = new_img(32, 18)
-    # Heavy copper mortar tube
-    rect(im, 4, 5, 26, 13, rgba("#7c2d12"))
-    rect(im, 5, 6, 25, 12, rgba("#c2410c"))
-    rect(im, 24, 4, 29, 14, rgba("#f59e0b"))  # flared muzzle
-    # Glowing crimson alchemical core tube
-    rect(im, 10, 7, 20, 11, rgba("#dc2626"))
-    rect(im, 12, 8, 18, 10, rgba("#fb7185"))
-    # Brass bands
-    rect(im, 8, 5, 10, 13, rgba("#facc15"))
-    rect(im, 20, 5, 22, 13, rgba("#facc15"))
-    return outline_img(im)
+    im = new_img(44, 24)
+    rect(im, 5, 7, 35, 17, rgba("#6b3014"))
+    rect(im, 6, 8, 34, 16, rgba("#a8481d"))
+    rect(im, 33, 5, 40, 19, rgba("#d9a441"))
+    rect(im, 13, 9, 27, 15, rgba("#9b2226"))
+    rect(im, 15, 10, 25, 14, rgba("#f06569"))
+    rect(im, 10, 7, 13, 17, rgba("#f1cf7a"))
+    rect(im, 27, 7, 30, 17, rgba("#f1cf7a"))
+    return finalize_sprite(im, rim=False)
 
 
 def make_wpn_star_staff() -> Image.Image:
-    im = new_img(32, 18)
-    # Sleek ebony & gold celestial rod
-    rect(im, 2, 8, 22, 10, rgba("#312e81"))
-    rect(im, 3, 8, 21, 9, rgba("#818cf8"))
-    rect(im, 18, 7, 22, 11, rgba("#eab308"))
-    # Spinning star crystal head
-    poly(im, [(26, 3), (30, 9), (26, 15), (22, 9)], rgba("#38bdf8"))
-    poly(im, [(26, 5), (28, 9), (26, 13), (24, 9)], rgba("#e0f2fe"))
-    px(im, 26, 9, rgba("#fef08a"))
-    return outline_img(im)
+    im = new_img(44, 24)
+    rect(im, 3, 10, 30, 14, rgba("#472b19"))
+    rect(im, 4, 11, 29, 12, rgba("#8c5528"))
+    rect(im, 25, 9, 31, 15, rgba("#d9a441"))
+    star4(im, 36, 12, 7, rgba("#3fb5d6"), rgba("#fff5cc"))
+    return finalize_sprite(im, rim=False)
 
 
 # ==============================================================================
-# 7. WORLD PROPS (32x32)
+# 7. WORLD INTERACTIVE PROPS & TOWN HALL ARCHITECTURAL DECOR (48x48)
 # ==============================================================================
 def make_crate() -> Image.Image:
-    im = new_img(32, 32)
-    rect(im, 5, 7, 26, 27, rgba("#78350f"))
-    rect(im, 7, 9, 24, 25, rgba("#b45309"))
-    line(im, 7, 14, 24, 14, rgba("#78350f"))
-    line(im, 7, 20, 24, 20, rgba("#78350f"))
-    line(im, 7, 9, 24, 25, rgba("#92400e"), 2)
-    # Brass corners & academy wax seal
-    for cx, cy in ((5, 7), (23, 7), (5, 24), (23, 24)):
-        rect(im, cx, cy, cx + 3, cy + 3, rgba("#eab308"))
-    ellipse(im, 13, 14, 18, 19, rgba("#38bdf8"))
-    return outline_img(im)
+    im = new_img(48, 48)
+    rect(im, 8, 11, 39, 41, rgba("#5c3219"))
+    rect(im, 10, 13, 37, 39, rgba("#8c5228"))
+    for py in (20, 29):
+        line(im, 10, py, 37, py, rgba("#4a2915"), 2)
+    line(im, 10, 13, 37, 39, rgba("#6e3e1e"), 3)
+    for cx, cy in ((8, 11), (34, 11), (8, 36), (34, 36)):
+        rect(im, cx, cy, cx + 5, cy + 5, rgba("#c89131"))
+        rect(im, cx + 1, cy + 1, cx + 4, cy + 4, rgba("#f1cf7a"))
+    ellipse(im, 20, 22, 27, 29, rgba("#9b2226"))
+    px(im, 23, 25, rgba("#f1cf7a"))
+    return finalize_sprite(im)
 
 
 def make_chest(opened: bool) -> Image.Image:
-    im = new_img(32, 32)
-    rect(im, 4, 13, 27, 27, rgba("#1e3a8a"))
-    rect(im, 6, 15, 25, 25, rgba("#2563eb"))
-    rect(im, 4, 13, 27, 15, rgba("#facc15"))
-    rect(im, 14, 15, 17, 19, rgba("#fde047"))
+    im = new_img(48, 48)
+    rect(im, 6, 20, 41, 41, rgba("#5c2e16"))
+    rect(im, 8, 22, 39, 39, rgba("#8c4923"))
+    rect(im, 6, 20, 41, 23, rgba("#d9a441"))
+    rect(im, 14, 20, 17, 41, rgba("#c89131"))
+    rect(im, 30, 20, 33, 41, rgba("#c89131"))
+    rect(im, 21, 23, 26, 29, rgba("#f1cf7a"))
     if not opened:
-        rect(im, 5, 8, 26, 14, rgba("#1d4ed8"))
-        rect(im, 7, 9, 24, 12, rgba("#3b82f6"))
-        rect(im, 14, 8, 17, 14, rgba("#facc15"))
+        rect(im, 7, 12, 40, 21, rgba("#70381b"))
+        rect(im, 9, 14, 38, 19, rgba("#9e552b"))
+        rect(im, 21, 12, 26, 21, rgba("#d9a441"))
     else:
-        rect(im, 5, 4, 26, 10, rgba("#1e3a8a"))
-        rect(im, 7, 11, 24, 14, rgba("#fef08a"))
-    return outline_img(im)
+        rect(im, 7, 6, 40, 15, rgba("#472310"))
+        rect(im, 10, 17, 37, 21, rgba("#f6dc8d"))
+    return finalize_sprite(im)
 
 
 def make_shrine(used: bool) -> Image.Image:
-    im = new_img(32, 32)
-    # White carved academy starlight basin
-    rect(im, 7, 22, 24, 28, rgba("#64748b"))
-    rect(im, 11, 15, 20, 23, rgba("#94a3b8"))
-    ellipse(im, 5, 9, 26, 18, rgba("#cbd5e1"))
-    ellipse(im, 8, 11, 23, 16, rgba("#334155" if used else "#38bdf8"))
+    im = new_img(48, 48)
+    # Carved cream-marble academy starlight basin
+    rect(im, 10, 34, 37, 43, rgba("#9c8a72"))
+    rect(im, 12, 35, 35, 39, rgba("#c4b299"))
+    rect(im, 16, 23, 31, 35, rgba("#b5a389"))
+    ellipse(im, 7, 13, 40, 27, rgba("#dfd0b8"))
+    ellipse(im, 10, 15, 37, 25, rgba("#4a423a" if used else "#2b8bc4"))
     if not used:
-        ellipse(im, 11, 12, 20, 15, rgba("#bae6fd"))
-        px(im, 15, 6, rgba("#fef08a"))
-        px(im, 12, 8, rgba("#38bdf8"))
-        px(im, 19, 7, rgba("#38bdf8"))
-    return outline_img(im)
+        ellipse(im, 14, 17, 33, 23, rgba("#8ee4fa"))
+        star4(im, 23, 9, 4, rgba("#f6dc8d"), rgba("#ffffff"))
+        star4(im, 16, 12, 2, rgba("#79dcf2"))
+        star4(im, 31, 11, 2, rgba("#79dcf2"))
+    return finalize_sprite(im)
 
 
 def make_lamp(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    rect(im, 14, 13, 17, 29, rgba("#334155"))
-    rect(im, 12, 26, 19, 29, rgba("#475569"))
-    rect(im, 11, 5, 20, 14, rgba("#1e293b"))
-    glow = ("#fde047", "#fef08a", "#fb923c")[frame]
-    rect(im, 13, 7, 18, 12, rgba(glow))
-    poly(im, [(10, 5), (15, 2), (21, 5)], rgba("#475569"))
-    return outline_img(im)
+    """Ornate cast-iron & brass academy courtyard street lantern (48x48)."""
+    im = new_img(48, 48)
+    # Carved stone & brass base + fluted post
+    rect(im, 18, 40, 29, 45, rgba("#4a413a"))
+    rect(im, 20, 37, 27, 41, rgba("#6e6258"))
+    rect(im, 22, 19, 25, 38, rgba("#362f2a"))
+    rect(im, 21, 20, 26, 22, rgba("#c89131"))
+    # Brass lantern housing
+    rect(im, 16, 8, 31, 20, rgba("#2e2620"))
+    rect(im, 17, 9, 30, 19, rgba("#b5812b"))
+    glow = ("#f6dc8d", "#fff2bd", "#f5a94c")[frame]
+    rect(im, 19, 10, 28, 18, rgba(glow))
+    rect(im, 22, 11, 25, 16, rgba("#ffffff"))
+    # Pointed brass roof cap
+    poly(im, [(14, 8), (23, 3), (33, 8)], rgba("#4a3d33"))
+    px(im, 23, 2, rgba("#f1cf7a"))
+    return finalize_sprite(im)
 
 
 def make_portal_dungeon(frame: int) -> Image.Image:
-    im = new_img(32, 32)
-    # Stone archway
-    ellipse(im, 4, 3, 27, 29, rgba("#475569"))
-    ellipse(im, 7, 6, 24, 28, rgba("#1e1b4b"))
-    # Swirling celestial portal core
-    ellipse(im, 9, 8, 22, 26, rgba("#38bdf8" if frame == 0 else "#818cf8"))
-    ellipse(im, 12, 11, 19, 23, rgba("#e0f2fe" if frame == 0 else "#c7d2fe"))
-    rect(im, 5, 26, 26, 29, rgba("#94a3b8"))
-    return outline_img(im)
+    """Grand Gothic Limestone & Brass Trial Portal Archway (48x48)."""
+    im = new_img(48, 48)
+    # Carved limestone archway with brass keystone & rune columns
+    ellipse(im, 5, 4, 42, 43, rgba("#8f7e68"))
+    ellipse(im, 8, 7, 39, 42, rgba("#c7b59b"))
+    ellipse(im, 11, 10, 36, 41, rgba("#1e2347"))
+    # Swirling celestial sapphire & gold vortex
+    ellipse(im, 13, 12, 34, 39, rgba("#2b7bb8" if frame == 0 else "#4f5fd4"))
+    ellipse(im, 17, 16, 30, 35, rgba("#8ee4fa" if frame == 0 else "#c7d2fe"))
+    star4(im, 23, 25, 6 if frame == 0 else 5, rgba("#fff3b8"), rgba("#ffffff"))
+    # Brass keystone & stepped base
+    rect(im, 21, 5, 26, 10, rgba("#d9a441"))
+    rect(im, 6, 39, 41, 44, rgba("#a6947c"))
+    rect(im, 8, 40, 39, 42, rgba("#dfd0b8"))
+    return finalize_sprite(im)
 
 
 def make_portal_tower() -> Image.Image:
-    """Sealed Act II Elevator Gateway to Building #99."""
-    im = new_img(32, 32)
-    rect(im, 4, 3, 27, 29, rgba("#334155"))
-    rect(im, 6, 5, 25, 27, rgba("#0f172a"))
-    # Metallic elevator doors
-    rect(im, 8, 7, 15, 26, rgba("#64748b"))
-    rect(im, 16, 7, 23, 26, rgba("#475569"))
-    # Golden arcane lock seal chains across it
-    line(im, 6, 10, 25, 22, rgba("#eab308"), 2)
-    line(im, 25, 10, 6, 22, rgba("#eab308"), 2)
-    rect(im, 13, 13, 18, 18, rgba("#facc15"))
-    rect(im, 14, 4, 17, 6, rgba("#ef4444"))  # floor indicator
-    return outline_img(im)
+    """Sealed Act II Brass Elevator Facade to Building #99 (48x48)."""
+    im = new_img(48, 48)
+    rect(im, 6, 5, 41, 44, rgba("#574d46"))
+    rect(im, 9, 8, 38, 42, rgba("#2e2621"))
+    # Brushed steel-bronze elevator doors
+    rect(im, 11, 11, 23, 41, rgba("#80756c"))
+    rect(im, 25, 11, 36, 41, rgba("#695f58"))
+    rect(im, 11, 11, 36, 13, rgba("#c89131"))
+    # Golden arcane seal chains crossed over doors
+    line(im, 9, 15, 38, 34, rgba("#c89131"), 3)
+    line(im, 38, 15, 9, 34, rgba("#c89131"), 3)
+    line(im, 9, 15, 38, 34, rgba("#f6dc8d"), 1)
+    line(im, 38, 15, 9, 34, rgba("#f6dc8d"), 1)
+    # Central crimson-gold wax lock emblem
+    ellipse(im, 18, 20, 29, 31, rgba("#9b2226"))
+    star4(im, 23, 25, 4, rgba("#f6dc8d"))
+    # Floor dial indicator at top
+    rect(im, 19, 6, 28, 9, rgba("#1b130e"))
+    rect(im, 21, 7, 26, 8, rgba("#d93b3f"))
+    return finalize_sprite(im)
+
+
+# --- NEW Town Hall Architectural Set-Dressing Sprites (48x48) ---
+def make_prop_bookshelf() -> Image.Image:
+    im = new_img(48, 48)
+    rect(im, 5, 6, 42, 44, rgba("#3b2213"))
+    rect(im, 7, 8, 40, 42, rgba("#5c361f"))
+    rect(im, 4, 5, 43, 8, rgba("#7c4b2b"))
+    rect(im, 6, 6, 41, 7, rgba("#c89131"))
+    book_cols = ("#9b2226", "#275b8e", "#236842", "#b5812b", "#6a2b8c", "#8c4a24")
+    for sy in (11, 21, 31):
+        rect(im, 8, sy + 7, 39, sy + 9, rgba("#422514"))
+        bx = 9
+        idx = sy
+        while bx < 37:
+            bw = 3 if (idx % 3 != 0) else 4
+            bh = 6 if (idx % 2 == 0) else 7
+            rect(im, bx, sy + (7 - bh), min(38, bx + bw - 1), sy + 6, rgba(book_cols[idx % len(book_cols)]))
+            px(im, bx + 1, sy + (8 - bh), rgba("#f1cf7a"))
+            bx += bw + 1
+            idx += 1
+    return finalize_sprite(im)
+
+
+def make_prop_forge_hearth(frame: int) -> Image.Image:
+    im = new_img(48, 48)
+    # Stone hearth chimney & blazing ember pit
+    rect(im, 6, 10, 41, 42, rgba("#4f463f"))
+    rect(im, 8, 12, 39, 40, rgba("#6e635a"))
+    rect(im, 6, 10, 41, 13, rgba("#8f8378"))
+    # Recessed firebox arch
+    ellipse(im, 12, 19, 35, 39, rgba("#1f120d"))
+    rect(im, 12, 28, 35, 39, rgba("#1f120d"))
+    # Glowing coal bed & animated flames
+    ellipse(im, 14, 30, 33, 38, rgba("#b82b1d"))
+    flame_h = 21 if frame == 1 else 23
+    poly(im, [(17, 34), (23, flame_h), (30, 34)], rgba("#f59e0b"))
+    poly(im, [(20, 34), (24, flame_h + 4), (28, 34)], rgba("#fff0b5"))
+    # Brass tongs / grate bars
+    for gx in (17, 23, 29):
+        line(im, gx, 33, gx, 38, rgba("#2e2621"), 2)
+    return finalize_sprite(im)
+
+
+def make_prop_stall() -> Image.Image:
+    im = new_img(48, 48)
+    # Wooden counter & crates
+    rect(im, 6, 26, 41, 43, rgba("#5c3219"))
+    rect(im, 8, 28, 39, 41, rgba("#8c5228"))
+    rect(im, 6, 25, 41, 28, rgba("#b5763e"))
+    # Wooden awning poles
+    rect(im, 7, 14, 9, 26, rgba("#4a2915"))
+    rect(im, 38, 14, 40, 26, rgba("#4a2915"))
+    # Crimson & parchment striped fabric awning
+    for i, sx in enumerate(range(5, 42, 6)):
+        col = "#9b2226" if i % 2 == 0 else "#f3e6c8"
+        rect(im, sx, 7, min(42, sx + 5), 16, rgba(col))
+    # Potion bottles & coins displayed on counter
+    rect(im, 13, 21, 17, 25, rgba("#c9383c"))
+    rect(im, 20, 21, 24, 25, rgba("#35b874"))
+    ellipse(im, 29, 21, 35, 25, rgba("#f1cf7a"))
+    return finalize_sprite(im)
+
+
+def make_prop_banner(frame: int) -> Image.Image:
+    """Hanging Crimson & Gold Academy Crest Wall Banner (24x40)."""
+    im = new_img(24, 40)
+    sway = 1 if frame == 1 else 0
+    # Brass hanging rod
+    rect(im, 2, 3, 21, 5, rgba("#d9a441"))
+    rect(im, 2, 3, 4, 6, rgba("#f6dc8d"))
+    rect(im, 19, 3, 21, 6, rgba("#f6dc8d"))
+    # Deep crimson swallowtail tapestry
+    poly(im, [(4, 6), (19, 6), (19 + sway, 35), (12 + sway, 29), (4 + sway, 35)], rgba("#8c1e22"))
+    poly(im, [(6, 7), (17, 7), (17 + sway, 32), (12 + sway, 27), (6 + sway, 32)], rgba("#b0272c"))
+    # Gold border & academy star crest
+    line(im, 5, 7, 5 + sway, 33, rgba("#d9a441"), 1)
+    line(im, 18, 7, 18 + sway, 33, rgba("#d9a441"), 1)
+    star4(im, 11 + sway, 17, 4, rgba("#f1cf7a"), rgba("#fff7d6"))
+    return finalize_sprite(im, rim=False)
 
 
 # ==============================================================================
-# 8. CRISP 24x24 RPG UI ICONS (Weapons, Armor, Materials, Gems, Runes)
+# 8. CRISP 24x24 & 32x32 RPG UI ICONS (All Parchment & Brass Style)
 # ==============================================================================
 def make_icon_box(draw_fn) -> Image.Image:
     im = new_img(24, 24)
@@ -730,75 +1061,75 @@ def make_icon_box(draw_fn) -> Image.Image:
 
 
 def icon_wpn_pen(im):
-    line(im, 4, 20, 11, 13, rgba("#eab308"), 3)
-    poly(im, [(10, 14), (19, 4), (20, 5), (14, 14)], rgba("#38bdf8"))
+    line(im, 4, 20, 11, 13, rgba("#d9a441"), 3)
+    poly(im, [(10, 14), (19, 4), (20, 5), (14, 14)], rgba("#3fb5d6"))
     line(im, 12, 12, 19, 5, rgba("#e0f2fe"), 1)
 
 
 def icon_wpn_cube(im):
-    rect(im, 5, 7, 19, 13, rgba("#b45309"))
-    rect(im, 9, 6, 14, 11, rgba("#38bdf8"))
-    rect(im, 7, 13, 10, 19, rgba("#475569"))
+    rect(im, 5, 7, 19, 13, rgba("#b5762b"))
+    rect(im, 9, 6, 14, 11, rgba("#3fb5d6"))
+    rect(im, 7, 13, 10, 19, rgba("#5c3823"))
     rect(im, 17, 8, 21, 10, rgba("#bae6fd"))
 
 
 def icon_wpn_cannon(im):
-    rect(im, 4, 7, 18, 15, rgba("#c2410c"))
-    rect(im, 17, 6, 21, 16, rgba("#facc15"))
-    rect(im, 8, 9, 14, 13, rgba("#ef4444"))
+    rect(im, 4, 7, 18, 15, rgba("#a8481d"))
+    rect(im, 17, 6, 21, 16, rgba("#d9a441"))
+    rect(im, 8, 9, 14, 13, rgba("#c9383c"))
 
 
 def icon_wpn_staff(im):
-    line(im, 5, 19, 15, 9, rgba("#6366f1"), 2)
-    poly(im, [(17, 3), (21, 7), (17, 11), (13, 7)], rgba("#38bdf8"))
-    px(im, 17, 7, rgba("#fef08a"))
+    line(im, 5, 19, 15, 9, rgba("#7c4b2b"), 2)
+    poly(im, [(17, 3), (21, 7), (17, 11), (13, 7)], rgba("#3fb5d6"))
+    px(im, 17, 7, rgba("#fff3b8"))
 
 
 def icon_head(im):
-    poly(im, [(4, 14), (19, 14), (16, 10), (12, 4), (7, 10)], rgba("#312e81"))
-    rect(im, 5, 13, 18, 15, rgba("#eab308"))
-    px(im, 12, 8, rgba("#38bdf8"))
+    poly(im, [(4, 14), (19, 14), (16, 10), (12, 4), (7, 10)], rgba("#2c3f7c"))
+    rect(im, 5, 13, 18, 15, rgba("#d9a441"))
+    px(im, 12, 8, rgba("#f1cf7a"))
 
 
 def icon_body(im):
-    poly(im, [(6, 5), (17, 5), (20, 10), (17, 12), (18, 20), (5, 20), (6, 12), (3, 10)], rgba("#374d9c"))
-    rect(im, 10, 6, 13, 19, rgba("#e0e7ff"))
-    rect(im, 9, 13, 14, 15, rgba("#eab308"))
+    poly(im, [(6, 5), (17, 5), (20, 10), (17, 12), (18, 20), (5, 20), (6, 12), (3, 10)], rgba("#2c3f7c"))
+    rect(im, 10, 6, 13, 19, rgba("#f3e6c8"))
+    rect(im, 9, 13, 14, 15, rgba("#d9a441"))
 
 
 def icon_hands(im):
-    rect(im, 6, 6, 17, 14, rgba("#92400e"))
-    rect(im, 8, 14, 15, 19, rgba("#f59e0b"))
-    rect(im, 8, 8, 15, 12, rgba("#38bdf8"))
+    rect(im, 6, 6, 17, 14, rgba("#7c4625"))
+    rect(im, 8, 14, 15, 19, rgba("#c89131"))
+    rect(im, 8, 8, 15, 12, rgba("#4ea3e0"))
 
 
 def icon_feet(im):
-    poly(im, [(7, 5), (14, 5), (14, 14), (20, 15), (20, 19), (6, 19)], rgba("#475569"))
-    rect(im, 7, 16, 19, 18, rgba("#eab308"))
+    poly(im, [(7, 5), (14, 5), (14, 14), (20, 15), (20, 19), (6, 19)], rgba("#5c3518"))
+    rect(im, 7, 16, 19, 18, rgba("#d9a441"))
 
 
 def icon_accessory(im):
-    ellipse(im, 5, 5, 18, 18, rgba("#eab308"))
-    ellipse(im, 8, 8, 15, 15, rgba("#1e1b4b"))
-    poly(im, [(11, 3), (14, 6), (11, 9), (8, 6)], rgba("#f43f5e"))
+    ellipse(im, 5, 5, 18, 18, rgba("#c89131"))
+    ellipse(im, 8, 8, 15, 15, rgba("#251d4a"))
+    poly(im, [(11, 3), (14, 6), (11, 9), (8, 6)], rgba("#c9383c"))
 
 
 def icon_potion(im):
-    rect(im, 9, 3, 14, 6, rgba("#b45309"))
-    ellipse(im, 5, 8, 18, 20, rgba("#e11d48"))
-    ellipse(im, 7, 10, 16, 18, rgba("#fb7185"))
+    rect(im, 9, 3, 14, 6, rgba("#8c5228"))
+    ellipse(im, 5, 8, 18, 20, rgba("#9b2226"))
+    ellipse(im, 7, 10, 16, 18, rgba("#d94145"))
     rect(im, 8, 10, 10, 12, rgba("#fff1f2"))
 
 
 def icon_credits(im):
-    ellipse(im, 4, 4, 19, 19, rgba("#ca8a04"))
-    ellipse(im, 6, 6, 17, 17, rgba("#facc15"))
-    poly(im, [(11, 7), (15, 11), (11, 16), (8, 11)], rgba("#fef08a"))
+    ellipse(im, 4, 4, 19, 19, rgba("#b5812b"))
+    ellipse(im, 6, 6, 17, 17, rgba("#e6bb60"))
+    poly(im, [(11, 7), (15, 11), (11, 16), (8, 11)], rgba("#fff5cc"))
 
 
 def icon_enhance_stone(im):
-    poly(im, [(11, 3), (19, 9), (16, 20), (7, 20), (4, 9)], rgba("#0284c7"))
-    poly(im, [(11, 5), (16, 10), (14, 17), (9, 17), (7, 10)], rgba("#7dd3fc"))
+    poly(im, [(11, 3), (19, 9), (16, 20), (7, 20), (4, 9)], rgba("#2775b8"))
+    poly(im, [(11, 5), (16, 10), (14, 17), (9, 17), (7, 10)], rgba("#8ee4fa"))
 
 
 def make_mat_icon(main_hex: str, hi_hex: str):
@@ -825,35 +1156,235 @@ def make_gem_icon(main_hex: str, hi_hex: str):
 
 
 def icon_rune(im):
-    rect(im, 5, 4, 18, 20, rgba("#312e81"))
-    rect(im, 7, 6, 16, 18, rgba("#4f46e5"))
-    line(im, 11, 7, 11, 17, rgba("#38bdf8"), 2)
-    line(im, 8, 10, 15, 14, rgba("#fde047"), 2)
+    rect(im, 5, 4, 18, 20, rgba("#38285c"))
+    rect(im, 7, 6, 16, 18, rgba("#5c4499"))
+    line(im, 11, 7, 11, 17, rgba("#79dcf2"), 2)
+    line(im, 8, 10, 15, 14, rgba("#f6dc8d"), 2)
+
+
+def icon_ui_bag(im):
+    rect(im, 8, 4, 15, 7, rgba("#6b3e1f"))
+    rect(im, 5, 7, 18, 19, rgba("#8c5228"))
+    rect(im, 6, 8, 17, 13, rgba("#b06c35"))
+    rect(im, 5, 13, 18, 14, rgba("#4a2914"))
+    rect(im, 10, 11, 13, 15, rgba("#d9a441"))
+    rect(im, 11, 12, 12, 14, rgba("#f8dc8c"))
+
+
+def icon_ui_anvil(im):
+    rect(im, 4, 7, 19, 11, rgba("#5a534c"))
+    rect(im, 6, 7, 18, 9, rgba("#8f867c"))
+    poly(im, [(2, 8), (5, 7), (5, 11)], rgba("#736b62"))
+    rect(im, 8, 11, 15, 16, rgba("#433d38"))
+    rect(im, 5, 16, 18, 19, rgba("#5a534c"))
+    line(im, 13, 3, 19, 7, rgba("#9a5b25"), 2)
+    rect(im, 11, 2, 15, 5, rgba("#d9a441"))
+
+
+def icon_ui_scroll(im):
+    rect(im, 6, 5, 17, 18, rgba("#f1e0b8"))
+    rect(im, 5, 4, 18, 7, rgba("#d8ba82"))
+    rect(im, 5, 17, 18, 20, rgba("#d8ba82"))
+    line(im, 8, 10, 15, 10, rgba("#6b4a2b"))
+    line(im, 8, 13, 14, 13, rgba("#6b4a2b"))
+    ellipse(im, 13, 13, 18, 18, rgba("#9b2226"))
+    px(im, 15, 15, rgba("#f1cf7a"))
+
+
+def icon_ui_shop(im):
+    rect(im, 4, 5, 19, 9, rgba("#9b2226"))
+    for sx in (6, 10, 14, 18):
+        rect(im, sx, 5, sx + 1, 9, rgba("#f3e4c2"))
+    rect(im, 5, 9, 18, 19, rgba("#6a3f22"))
+    rect(im, 7, 11, 16, 17, rgba("#2c190e"))
+    ellipse(im, 9, 12, 14, 17, rgba("#d9a441"))
+    px(im, 11, 14, rgba("#fef0b2"))
+
+
+def icon_ui_portal(im):
+    ellipse(im, 3, 3, 20, 20, rgba("#b5812b"))
+    ellipse(im, 5, 5, 18, 18, rgba("#253759"))
+    ellipse(im, 7, 7, 16, 16, rgba("#3b73b5"))
+    poly(im, [(11, 5), (13, 11), (11, 18), (10, 11)], rgba("#f3d179"))
+    poly(im, [(5, 11), (11, 10), (18, 11), (11, 13)], rgba("#f3d179"))
+    rect(im, 11, 11, 12, 12, rgba("#fff5d1"))
+
+
+def icon_ui_paw(im):
+    ellipse(im, 7, 11, 16, 19, rgba("#d99a38"))
+    ellipse(im, 9, 13, 14, 17, rgba("#f6cf77"))
+    for tx, ty in ((6, 7), (10, 5), (14, 5), (17, 7)):
+        ellipse(im, tx - 1, ty - 1, tx + 2, ty + 2, rgba("#d99a38"))
+        px(im, tx, ty, rgba("#f6cf77"))
+
+
+def icon_ui_trophy(im):
+    rect(im, 7, 4, 16, 12, rgba("#c89131"))
+    rect(im, 9, 5, 14, 10, rgba("#f1cf7a"))
+    rect(im, 4, 6, 7, 10, rgba("#a67321"))
+    rect(im, 16, 6, 19, 10, rgba("#a67321"))
+    rect(im, 10, 12, 13, 16, rgba("#a67321"))
+    rect(im, 7, 16, 16, 19, rgba("#7a4d17"))
+    rect(im, 8, 17, 15, 18, rgba("#d9a441"))
+
+
+def icon_ui_gear(im):
+    ellipse(im, 6, 6, 17, 17, rgba("#b8842d"))
+    for gx, gy in ((11, 3), (11, 18), (3, 11), (18, 11), (5, 5), (16, 5), (5, 16), (16, 16)):
+        rect(im, gx, gy, gx + 2, gy + 2, rgba("#d9a441"))
+    ellipse(im, 9, 9, 14, 14, rgba("#332014"))
+    px(im, 11, 11, rgba("#f3d179"))
+
+
+def icon_ui_save(im):
+    rect(im, 5, 4, 17, 19, rgba("#5a321b"))
+    rect(im, 7, 5, 16, 18, rgba("#844c28"))
+    rect(im, 9, 7, 14, 11, rgba("#f1e0b8"))
+    rect(im, 5, 4, 7, 19, rgba("#c89131"))
+    line(im, 13, 17, 20, 6, rgba("#f5e8cb"), 2)
+    px(im, 13, 17, rgba("#c89131"))
+
+
+def icon_ui_music(im):
+    rect(im, 9, 5, 18, 8, rgba("#d9a441"))
+    rect(im, 9, 5, 11, 16, rgba("#c89131"))
+    rect(im, 16, 5, 18, 15, rgba("#c89131"))
+    ellipse(im, 5, 14, 11, 19, rgba("#f1cf7a"))
+    ellipse(im, 12, 13, 18, 18, rgba("#f1cf7a"))
+
+
+def icon_ui_mute(im):
+    icon_ui_music(im)
+    line(im, 4, 4, 19, 19, rgba("#b52328"), 2)
+
+
+def icon_ui_sword(im):
+    line(im, 5, 18, 18, 5, rgba("#cbd5e1"), 2)
+    line(im, 18, 18, 5, 5, rgba("#e2e8f0"), 2)
+    line(im, 5, 15, 8, 18, rgba("#d9a441"), 2)
+    line(im, 18, 15, 15, 18, rgba("#d9a441"), 2)
+    px(im, 11, 11, rgba("#f8dc8c"))
+
+
+def icon_ui_dash(im):
+    poly(im, [(8, 6), (14, 6), (14, 14), (20, 15), (20, 19), (7, 19)], rgba("#7c4724"))
+    rect(im, 8, 16, 19, 18, rgba("#d9a441"))
+    poly(im, [(3, 7), (9, 9), (7, 13), (3, 11)], rgba("#f3e6c8"))
+    line(im, 4, 9, 8, 10, rgba("#c89131"))
+
+
+def icon_ui_door(im):
+    ellipse(im, 5, 4, 18, 12, rgba("#7a4a27"))
+    rect(im, 5, 8, 18, 20, rgba("#7a4a27"))
+    rect(im, 7, 8, 16, 19, rgba("#4d2c16"))
+    line(im, 11, 8, 11, 19, rgba("#2c180c"))
+    rect(im, 13, 13, 15, 15, rgba("#f1cf7a"))
+
+
+def icon_ui_lock(im):
+    rect(im, 8, 4, 15, 10, rgba("#b8842d"))
+    rect(im, 10, 6, 13, 10, rgba("#000000", 0))
+    rect(im, 6, 10, 17, 19, rgba("#c89131"))
+    rect(im, 7, 11, 16, 18, rgba("#e6bb60"))
+    rect(im, 11, 13, 12, 16, rgba("#3a2212"))
+
+
+def icon_ui_unlock(im):
+    rect(im, 10, 3, 17, 9, rgba("#b8842d"))
+    rect(im, 12, 5, 15, 9, rgba("#000000", 0))
+    rect(im, 6, 10, 17, 19, rgba("#c89131"))
+    rect(im, 7, 11, 16, 18, rgba("#e6bb60"))
+    rect(im, 11, 13, 12, 16, rgba("#3a2212"))
+
+
+def icon_ui_star(im):
+    poly(im, [(11, 2), (14, 9), (21, 11), (14, 14), (11, 21), (9, 14), (2, 11), (9, 9)], rgba("#c89131"))
+    poly(im, [(11, 5), (13, 10), (18, 11), (13, 13), (11, 18), (10, 13), (5, 11), (10, 10)], rgba("#f6dc8d"))
+
+
+def icon_ui_crown(im):
+    poly(im, [(4, 16), (4, 8), (8, 11), (11, 5), (15, 11), (19, 8), (19, 16)], rgba("#d9a441"))
+    rect(im, 4, 15, 19, 18, rgba("#9b2226"))
+    px(im, 11, 9, rgba("#f8dc8c"))
+    px(im, 7, 16, rgba("#f1cf7a"))
+    px(im, 11, 16, rgba("#f1cf7a"))
+    px(im, 15, 16, rgba("#f1cf7a"))
+
+
+def icon_ui_tower(im):
+    rect(im, 7, 5, 16, 20, rgba("#5a534c"))
+    rect(im, 9, 7, 14, 19, rgba("#8c8379"))
+    poly(im, [(6, 5), (11, 2), (17, 5)], rgba("#c89131"))
+    for wy in (9, 13, 17):
+        rect(im, 10, wy, 13, wy + 1, rgba("#f1cf7a"))
+
+
+def icon_ui_fullscreen(im):
+    c = rgba("#e6bb60")
+    rect(im, 4, 4, 9, 6, c); rect(im, 4, 4, 6, 9, c)
+    rect(im, 14, 4, 19, 6, c); rect(im, 17, 4, 19, 9, c)
+    rect(im, 4, 17, 9, 19, c); rect(im, 4, 14, 6, 19, c)
+    rect(im, 14, 17, 19, 19, c); rect(im, 17, 14, 19, 19, c)
+
+
+def icon_ui_check(im):
+    line(im, 5, 12, 10, 17, rgba("#257a49"), 3)
+    line(im, 10, 17, 19, 6, rgba("#36a664"), 3)
+
+
+def icon_ui_warn(im):
+    poly(im, [(11, 3), (20, 19), (3, 19)], rgba("#c89131"))
+    poly(im, [(11, 6), (17, 17), (6, 17)], rgba("#9b2226"))
+    rect(im, 11, 9, 12, 13, rgba("#f8dc8c"))
+    rect(im, 11, 15, 12, 16, rgba("#f8dc8c"))
+
+
+def icon_ui_wax_seal(im):
+    ellipse(im, 3, 3, 20, 20, rgba("#7a1519"))
+    ellipse(im, 5, 5, 18, 18, rgba("#a82328"))
+    ellipse(im, 7, 7, 16, 16, rgba("#8c1b20"))
+    poly(im, [(11, 7), (13, 10), (16, 11), (13, 13), (11, 16), (10, 13), (7, 11), (10, 10)], rgba("#f3d179"))
+
+
+def make_icon_ui_crest() -> Image.Image:
+    im = new_img(32, 32)
+    poly(im, [(5, 4), (26, 4), (26, 18), (15, 28), (5, 18)], rgba("#b5812b"))
+    poly(im, [(7, 6), (24, 6), (24, 17), (15, 25), (7, 17)], rgba("#e8be63"))
+    poly(im, [(8, 7), (23, 7), (23, 16), (15, 23), (8, 16)], rgba("#6e1920"))
+    rect(im, 8, 7, 15, 15, rgba("#1e2d52"))
+    rect(im, 16, 16, 22, 20, rgba("#1e2d52"))
+    rect(im, 10, 12, 15, 18, rgba("#f5e8cb"))
+    rect(im, 16, 12, 21, 18, rgba("#ebd6ad"))
+    line(im, 15, 12, 15, 18, rgba("#80571d"))
+    poly(im, [(15, 7), (17, 10), (20, 11), (17, 12), (15, 15), (14, 12), (11, 11), (14, 10)], rgba("#f8dc8c"))
+    for rx in (8, 15, 23):
+        rect(im, rx, 3, rx + 1, 5, rgba("#f8dc8c"))
+    return outline_img(im)
 
 
 # ==============================================================================
-# ATLAS PACKER
+# ATLAS PACKER (1024px wide power-of-two sheet)
 # ==============================================================================
 def build_atlas():
     sprites = {
-        # Hero
+        # Hero (48x48)
         "student_0": make_student(0),
         "student_1": make_student(1),
-        # NPCs
+        # NPCs (48x48)
         "npc_mentor_0": make_npc_mentor(0),
         "npc_mentor_1": make_npc_mentor(1),
         "npc_blacksmith_0": make_npc_blacksmith(0),
         "npc_blacksmith_1": make_npc_blacksmith(1),
         "npc_merchant_0": make_npc_merchant(0),
         "npc_merchant_1": make_npc_merchant(1),
-        # Pets
+        # Pets (32x32)
         "pet_cat_0": make_pet_cat(0),
         "pet_cat_1": make_pet_cat(1),
         "pet_owl_0": make_pet_owl(0),
         "pet_owl_1": make_pet_owl(1),
         "pet_plane_0": make_pet_plane(0),
         "pet_plane_1": make_pet_plane(1),
-        # Monsters
+        # Monsters (48x48)
         "origami_0": make_origami(0),
         "origami_1": make_origami(1),
         "ink_slime_0": make_ink_slime(0),
@@ -872,7 +1403,7 @@ def build_atlas():
         "dumbbell_golem_1": make_dumbbell_golem(1),
         "hourglass_wraith_0": make_hourglass_wraith(0),
         "hourglass_wraith_1": make_hourglass_wraith(1),
-        # Bosses
+        # Bosses (96x96)
         "boss_grimoire_0": make_boss_grimoire(0),
         "boss_grimoire_1": make_boss_grimoire(1),
         "boss_reactor_0": make_boss_reactor(0),
@@ -881,13 +1412,13 @@ def build_atlas():
         "boss_coach_1": make_boss_coach(1),
         "boss_clock_0": make_boss_clock(0),
         "boss_clock_1": make_boss_clock(1),
-        # Weapons
+        # Weapons (44x24)
         "wpn_pen_blade_0": make_wpn_pen_blade(),
         "wpn_cube_gun_0": make_wpn_cube_gun(0),
         "wpn_cube_gun_1": make_wpn_cube_gun(1),
         "wpn_alch_cannon_0": make_wpn_alch_cannon(),
         "wpn_star_staff_0": make_wpn_star_staff(),
-        # Props
+        # Interactive & Town Hall Props (48x48 / 24x40)
         "crate_0": make_crate(),
         "chest_0": make_chest(False),
         "chest_1": make_chest(True),
@@ -899,7 +1430,13 @@ def build_atlas():
         "portal_dungeon_0": make_portal_dungeon(0),
         "portal_dungeon_1": make_portal_dungeon(1),
         "portal_tower_0": make_portal_tower(),
-        # UI Icons (24x24)
+        "prop_bookshelf_0": make_prop_bookshelf(),
+        "prop_forge_hearth_0": make_prop_forge_hearth(0),
+        "prop_forge_hearth_1": make_prop_forge_hearth(1),
+        "prop_stall_0": make_prop_stall(),
+        "prop_banner_0": make_prop_banner(0),
+        "prop_banner_1": make_prop_banner(1),
+        # UI Icons (24x24 & 32x32 Crest)
         "icon_wpn_pen": make_icon_box(icon_wpn_pen),
         "icon_wpn_cube": make_icon_box(icon_wpn_cube),
         "icon_wpn_cannon": make_icon_box(icon_wpn_cannon),
@@ -916,20 +1453,44 @@ def build_atlas():
         "icon_mat_crystal": make_icon_box(make_mat_icon("#059669", "#a7f3d0")),
         "icon_mat_iron": make_icon_box(make_mat_icon("#b91c1c", "#fca5a5")),
         "icon_mat_stardust": make_icon_box(make_mat_icon("#6366f1", "#c7d2fe")),
-        "icon_core_ch1": make_icon_box(make_core_icon("#0284c7", "#7dd3fc")),
-        "icon_core_ch2": make_icon_box(make_core_icon("#059669", "#6ee7b7")),
-        "icon_core_ch3": make_icon_box(make_core_icon("#dc2626", "#fde047")),
-        "icon_core_ch4": make_icon_box(make_core_icon("#7c3aed", "#fef08a")),
-        "icon_gem_red": make_icon_box(make_gem_icon("#dc2626", "#fca5a5")),
-        "icon_gem_yellow": make_icon_box(make_gem_icon("#eab308", "#fef08a")),
-        "icon_gem_green": make_icon_box(make_gem_icon("#16a34a", "#86efac")),
-        "icon_gem_purple": make_icon_box(make_gem_icon("#9333ea", "#d8b4fe")),
+        "icon_core_ch1": make_icon_box(make_core_icon("#2775b8", "#8ee4fa")),
+        "icon_core_ch2": make_icon_box(make_core_icon("#1f7a4b", "#6ee7b7")),
+        "icon_core_ch3": make_icon_box(make_core_icon("#9b2226", "#f6dc8d")),
+        "icon_core_ch4": make_icon_box(make_core_icon("#5b2c86", "#f6dc8d")),
+        "icon_gem_red": make_icon_box(make_gem_icon("#c9383c", "#fca5a5")),
+        "icon_gem_yellow": make_icon_box(make_gem_icon("#d99a2b", "#fff0b5")),
+        "icon_gem_green": make_icon_box(make_gem_icon("#238c54", "#86efac")),
+        "icon_gem_purple": make_icon_box(make_gem_icon("#7b3ea8", "#d8b4fe")),
         "icon_rune": make_icon_box(icon_rune),
+        "icon_ui_bag": make_icon_box(icon_ui_bag),
+        "icon_ui_anvil": make_icon_box(icon_ui_anvil),
+        "icon_ui_scroll": make_icon_box(icon_ui_scroll),
+        "icon_ui_shop": make_icon_box(icon_ui_shop),
+        "icon_ui_portal": make_icon_box(icon_ui_portal),
+        "icon_ui_paw": make_icon_box(icon_ui_paw),
+        "icon_ui_trophy": make_icon_box(icon_ui_trophy),
+        "icon_ui_gear": make_icon_box(icon_ui_gear),
+        "icon_ui_save": make_icon_box(icon_ui_save),
+        "icon_ui_music": make_icon_box(icon_ui_music),
+        "icon_ui_mute": make_icon_box(icon_ui_mute),
+        "icon_ui_sword": make_icon_box(icon_ui_sword),
+        "icon_ui_dash": make_icon_box(icon_ui_dash),
+        "icon_ui_door": make_icon_box(icon_ui_door),
+        "icon_ui_lock": make_icon_box(icon_ui_lock),
+        "icon_ui_unlock": make_icon_box(icon_ui_unlock),
+        "icon_ui_star": make_icon_box(icon_ui_star),
+        "icon_ui_crown": make_icon_box(icon_ui_crown),
+        "icon_ui_tower": make_icon_box(icon_ui_tower),
+        "icon_ui_fullscreen": make_icon_box(icon_ui_fullscreen),
+        "icon_ui_check": make_icon_box(icon_ui_check),
+        "icon_ui_warn": make_icon_box(icon_ui_warn),
+        "icon_ui_wax_seal": make_icon_box(icon_ui_wax_seal),
+        "icon_ui_crest": make_icon_ui_crest(),
     }
 
-    # Shelf-pack into power-of-two friendly 512px wide sheet with 2px padding
+    # Shelf-pack into 1024px wide power-of-two friendly sheet with 2px padding
     pad = 2
-    atlas_w = 512
+    atlas_w = 1024
     items = sorted(sprites.items(), key=lambda kv: (-kv[1].height, kv[0]))
     x, y, row_h = pad, pad, 0
     frames = {}
@@ -942,9 +1503,7 @@ def build_atlas():
         frames[name] = {"x": x, "y": y, "w": w, "h": h}
         x += w + pad
         row_h = max(row_h, h)
-    atlas_h = y + row_h + pad
-    # Round height up to multiple of 16
-    atlas_h = ((atlas_h + 15) // 16) * 16
+    atlas_h = ((y + row_h + pad + 15) // 16) * 16
 
     atlas = new_img(atlas_w, atlas_h)
     for name, img in sprites.items():
@@ -957,7 +1516,7 @@ def build_atlas():
     with open(json_path, "w", encoding="utf-8") as fp:
         json.dump({"width": atlas_w, "height": atlas_h, "frames": frames}, fp, indent=2)
 
-    print(f"Packed {len(sprites)} sprites into {png_path} ({atlas_w}x{atlas_h}, {os.path.getsize(png_path)} bytes)")
+    print(f"Packed {len(sprites)} HD sprites into {png_path} ({atlas_w}x{atlas_h}, {os.path.getsize(png_path)} bytes)")
 
 
 if __name__ == "__main__":

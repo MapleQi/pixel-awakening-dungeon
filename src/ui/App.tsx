@@ -3,6 +3,7 @@ import { GameBridge } from './gameBridge';
 import { CharacterModal } from './components/CharacterModal';
 import { ForgeModal } from './components/ForgeModal';
 import { HudOverlay } from './components/HudOverlay';
+import { PxIcon } from './components/PxIcon';
 import { TitleScreen } from './components/TitleScreen';
 import {
   PetsTitlesModal,
@@ -40,7 +41,7 @@ export const App: React.FC<Props> = ({ bridge }) => {
 
   return (
     <>
-      {/* Animated WebGL2 + Shimmer Title Screen */}
+      {/* Illuminated Grimoire & Brass Orrery Title Screen */}
       {sim.sceneMode === 'title' && <TitleScreen bridge={bridge} />}
 
       {/* Active Game HUD */}
@@ -52,7 +53,7 @@ export const App: React.FC<Props> = ({ bridge }) => {
         bridge.modal === 'none' &&
         !bridge.settlement && <VirtualControls bridge={bridge} />}
 
-      {/* RPG Modals */}
+      {/* Open Grimoire RPG Modals */}
       {bridge.modal === 'character' && <CharacterModal bridge={bridge} />}
       {bridge.modal === 'forge' && <ForgeModal bridge={bridge} />}
       {bridge.modal === 'shop' && <ShopModal bridge={bridge} />}
@@ -69,11 +70,14 @@ export const App: React.FC<Props> = ({ bridge }) => {
       {bridge.isPortraitBlocked && (
         <div className="portrait-guard">
           <div className="pg-box">
-            <div className="pg-icon">📱↻</div>
+            <div className="pg-icon-frame">
+              <PxIcon bridge={bridge} name="icon_ui_portal" size="crest" />
+            </div>
             <h2>请将手机横屏游玩</h2>
             <p>《星辉异象录》专为宽屏与手机横屏双摇杆设计，当前战斗已自动安全暂停，旋转回横屏即可无缝继续！</p>
             <button className="act-btn primary" onClick={() => bridge.toggleFullscreen()}>
-              尝试全屏横屏
+              <PxIcon bridge={bridge} name="icon_ui_fullscreen" size="sm" />
+              <span>尝试全屏横屏</span>
             </button>
           </div>
         </div>

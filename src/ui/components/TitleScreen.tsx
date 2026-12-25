@@ -1,5 +1,6 @@
 import React from 'react';
 import { GameBridge } from '../gameBridge';
+import { PxIcon } from './PxIcon';
 
 interface Props {
   bridge: GameBridge;
@@ -25,29 +26,21 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
   return (
     <div className="title-overlay" onPointerDown={onBackdropClick}>
       <div className="title-stage" onPointerDown={(e) => e.stopPropagation()}>
-        {/* Left / Top Animated Hero & Weapons Showcase Pedestal */}
+        {/* Left: Engraved Brass Astrolabe Medallion Pedestal */}
         <div
           className="title-pedestal"
           onPointerDown={(e) => {
             renderer.spawnTitleBurst(e.clientX, e.clientY);
             audio.play('pickup');
           }}
-          title="点击触发星辉爆发特效！"
+          title="点击触发黄铜星盘金芒"
         >
           <div className="pedestal-ring ring-outer" />
           <div className="pedestal-ring ring-inner" />
-          <div className="pedestal-glow" />
+          <div className="pedestal-plinth" />
 
-          <img
-            src={renderer.assets.getIconUrl('student')}
-            alt="星辉见习生"
-            className="pedestal-hero"
-          />
-          <img
-            src={renderer.assets.getIconUrl('pet_cat')}
-            alt="流浪橘座校猫"
-            className="pedestal-cat"
-          />
+          <img src={renderer.assets.getIconUrl('student')} alt="星辉见习生" className="pedestal-hero" />
+          <img src={renderer.assets.getIconUrl('pet_cat')} alt="流浪橘座校猫" className="pedestal-cat" />
 
           <div className="pedestal-weapons">
             {SHOWCASE_WEAPONS.map((w, idx) => (
@@ -63,29 +56,44 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
           </div>
         </div>
 
-        {/* Right / Main Title Panel */}
+        {/* Right: Walnut-Bound Aged Parchment Academy Proclamation */}
         <div className="title-card">
-          <div className="title-act-pill">
-            <span className="sparkle-dot">✦</span> 第一幕 · 星辉魔导学院 ⟶ 第二幕 · 第 99 号异象大厦{' '}
-            <span className="sparkle-dot">✦</span>
+          <span className="title-rivet tl" />
+          <span className="title-rivet tr" />
+          <span className="title-rivet bl" />
+          <span className="title-rivet br" />
+
+          <div className="title-crest-bar">
+            <PxIcon bridge={bridge} name="icon_ui_crest" size="crest" alt="星辉魔导学院纹章" />
+            <div className="title-act-ribbon">
+              <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
+              <span>第一幕 · 星辉魔导学院 ⟶ 第二幕 · 第 99 号异象大厦</span>
+            </div>
           </div>
 
           <div className="logo-wrap">
-            <span className="logo-star s1">✦</span>
             <h1 className="game-logo">星辉异象录</h1>
-            <span className="logo-star s2">✦</span>
+            <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="lg" />
           </div>
-          <div className="logo-en">STARLIGHT ANOMALY CHRONICLES · PIXEL LOOT ARPG</div>
+          <div className="logo-en">STARLIGHT ANOMALY CHRONICLES · ARCANE PIXEL ARPG</div>
 
           <p className="title-desc">
-            逛可走动的像素魔法学院、刷 4 大生态秘境爆冲天光柱神装、自由加点 + 稳健保底强化 + 机制符文石镶嵌，带着橘座校猫从新生打到毕业，直指第 99 号异象大厦！
+            漫步像素魔导学院广场、清剿四大异象秘境爆冲天光柱神装；自由加点、稳健保底锻造与机制符文石镶嵌，携橘座校猫自新生试炼一路毕业，推开第 99 号异象大厦的封印之门。
           </p>
 
           <div className="title-feature-strip">
-            <span style={{ animationDelay: '0.06s' }}>🏛️ 像素主城自由逛</span>
-            <span style={{ animationDelay: '0.14s' }}>⚔️ 4类武器 · 光柱掉宝</span>
-            <span style={{ animationDelay: '0.22s' }}>🔨 保底强化 · 符文镶嵌</span>
-            <span style={{ animationDelay: '0.30s' }}>🐾 橘座校猫 · 套装称号</span>
+            <span style={{ animationDelay: '0.06s' }}>
+              <PxIcon bridge={bridge} name="icon_ui_scroll" size="xs" /> 像素学院主城
+            </span>
+            <span style={{ animationDelay: '0.14s' }}>
+              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" /> 四类兵器 · 光柱掉宝
+            </span>
+            <span style={{ animationDelay: '0.22s' }}>
+              <PxIcon bridge={bridge} name="icon_ui_anvil" size="xs" /> 保底强化 · 符文镶嵌
+            </span>
+            <span style={{ animationDelay: '0.30s' }}>
+              <PxIcon bridge={bridge} name="icon_ui_paw" size="xs" /> 校猫跟班 · 套装称号
+            </span>
           </div>
 
           <div className="title-actions">
@@ -97,20 +105,26 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
               }}
             >
               <span className="btn-sheen" />
-              {hasProgress
-                ? `▶ 继续冒险 · Lv.${p.level}（⚡ 战力 ${sim.build.combatPower}）`
-                : '✨ 踏入星辉魔导学院'}
+              <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="md" />
+              {hasProgress ? (
+                <span>
+                  继续冒险 · <b className="num-font">Lv.{p.level}</b>（战力{' '}
+                  <b className="num-font">{sim.build.combatPower}</b>）
+                </span>
+              ) : (
+                <span>启封入学 · 踏入星辉魔导学院</span>
+              )}
             </button>
-            <button className="act-btn glass-btn" onClick={() => bridge.toggleFullscreen()}>
-              ⛶ 全屏横屏
+            <button className="act-btn" onClick={() => bridge.toggleFullscreen()}>
+              <PxIcon bridge={bridge} name="icon_ui_fullscreen" size="sm" /> 全屏横屏
             </button>
-            <button className="act-btn glass-btn" onClick={() => bridge.openModal('save_settings')}>
-              💾 存档管理
+            <button className="act-btn" onClick={() => bridge.openModal('save_settings')}>
+              <PxIcon bridge={bridge} name="icon_ui_save" size="sm" /> 卷宗存档
             </button>
           </div>
 
           <div className="title-ctrl-hint">
-            PC：WASD 移动 · 左键/F 攻击 · Space 翻滚 · Q 喝药 · E 交互 · C 背包 ｜ 手机横屏双摇杆 · 点击星空放烟花 ✨
+            PC：WASD 移动 · 左键/F 攻击 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆 · 点击星图放金芒
           </div>
         </div>
       </div>

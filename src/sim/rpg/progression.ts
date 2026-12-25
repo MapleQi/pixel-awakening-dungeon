@@ -232,7 +232,7 @@ export function claimMainQuestReward(profile: RpgSaveProfile): {
     quest: q,
     graduatedNow,
     message: graduatedNow
-      ? '🎓 恭喜毕业！获得【星辉荣誉毕业生】与第 99 号异象大厦推荐函！'
+      ? '【毕业达成】恭喜获得【星辉荣誉毕业生】与第 99 号异象大厦推荐函！'
       : `已完成主线【${q.title}】，奖励已发放！`,
   };
 }

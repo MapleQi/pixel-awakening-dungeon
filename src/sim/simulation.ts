@@ -597,7 +597,7 @@ export class GameSimulation implements AIHost {
     this.emit({ type: 'bgm', mode: 'battle' });
     this.emit({
       type: 'notice',
-      text: `⚔️ 目标：深入清理异象并击败【${this.currentChapter.bossName}】`,
+      text: `目标：深入清理异象并击败【${this.currentChapter.bossName}】`,
       kind: 'wave',
     });
   }
@@ -1125,7 +1125,7 @@ export class GameSimulation implements AIHost {
         this.emit({ type: 'bgm', mode: 'boss' });
         this.emit({
           type: 'notice',
-          text: `⚠ ${this.currentChapter.bossName}：${this.currentChapter.bossIntroLine}`,
+          text: `警报 · ${this.currentChapter.bossName}：${this.currentChapter.bossIntroLine}`,
           kind: 'boss',
         });
         this.spawnBossForRoom(room);
@@ -1279,7 +1279,7 @@ export class GameSimulation implements AIHost {
         e.phase = 2;
         this.emit({ type: 'shake', mag: 8 });
         this.emit({ type: 'ring', x: e.x, y: e.y, radius: 180, color: 0xf43f5e, life: 0.4 });
-        this.emit({ type: 'notice', text: `🔥 ${e.name} 进入狂暴二阶段！`, kind: 'boss' });
+        this.emit({ type: 'notice', text: `【狂暴】${e.name} 进入二阶段！`, kind: 'boss' });
       }
 
       const prevX = e.x;
@@ -1527,7 +1527,7 @@ export class GameSimulation implements AIHost {
       this.profile.stats.bossKills += 1;
       this.emit({ type: 'shake', mag: 14 });
       this.emit({ type: 'hitstop', sec: 0.08 });
-      this.emit({ type: 'notice', text: `🏆 成功击败【${e.name}】！正在吸取首领战利品……`, kind: 'boss' });
+      this.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在吸取首领战利品……`, kind: 'boss' });
 
       // Boss loot fountain: guaranteed Boss Core + common materials + Enhance Stones + 2 Equipment drops + Gem/Rune!
       const coreQty = diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 1;
@@ -1738,7 +1738,7 @@ export class GameSimulation implements AIHost {
       this.emit({ type: 'sfx', name: 'loot_rare' });
       this.emit({
         type: 'notice',
-        text: item.rarity === 'legendary' ? `🌟 金光降临！掉落传说【${item.name}】！` : `✨ 紫光闪耀！掉落史诗【${item.name}】！`,
+        text: item.rarity === 'legendary' ? `【传说降临】掉落【${item.name}】！` : `【史诗闪耀】掉落【${item.name}】！`,
         kind: 'loot',
       });
     }
@@ -1817,7 +1817,7 @@ export class GameSimulation implements AIHost {
         this.emit({ type: 'ring', x: this.player.x, y: this.player.y, radius: 130, color: 0xfde047, life: 0.4 });
         this.emit({
           type: 'notice',
-          text: `🎉 升级至 Lv.${this.profile.level}！获得 +${res.levelsGained * 5} 自由属性点（生命已补满）`,
+          text: `【晋升】升级至 Lv.${this.profile.level}！获得 +${res.levelsGained * 5} 自由属性点（生命已补满）`,
           kind: 'levelup',
         });
         this.onProfileMutated?.();
@@ -1903,7 +1903,7 @@ export class GameSimulation implements AIHost {
         this.player.shield = Math.min(this.build.stats.maxHp * 0.5, this.player.shield + this.build.stats.maxHp * 0.35);
         this.emit({ type: 'sfx', name: 'heal' });
         this.emit({ type: 'ring', x: sh.x, y: sh.y, radius: 110, color: 0x38bdf8, life: 0.35 });
-        this.emit({ type: 'notice', text: '✨ 饮用学院星泉：生命已完全恢复并获 35% 护盾！', kind: 'room' });
+        this.emit({ type: 'notice', text: '饮用学院星泉：生命已完全恢复并获 35% 护盾！', kind: 'room' });
       }
     }
   }

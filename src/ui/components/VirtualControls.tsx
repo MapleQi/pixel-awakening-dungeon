@@ -1,14 +1,15 @@
 import React, { useRef, useState } from 'react';
 import { GameBridge } from '../gameBridge';
+import { PxIcon } from './PxIcon';
 
 interface Props {
   bridge: GameBridge;
 }
 
 /**
- * First-Class Mobile Landscape Virtual Dual-Stick Controls:
+ * First-Class Mobile Landscape Virtual Dual-Stick Controls (Leather & Brass Compass Style):
  * - Left: Floating analog movement stick (spawns where thumb lands)
- * - Right: Smart Auto-Aim Attack pad (drag to manually aim), Dash, Potion, Auto-Fire & Contextual Interact
+ * - Right: Smart Auto-Aim Attack seal (drag to manually aim), Dash, Potion, Auto-Fire & Contextual Interact
  */
 export const VirtualControls: React.FC<Props> = ({ bridge }) => {
   const { sim, input } = bridge;
@@ -94,7 +95,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
 
   return (
     <div className="vctrl-layer">
-      {/* Left Floating Movement Stick Zone */}
+      {/* Left Floating Brass-Compass Movement Stick Zone */}
       <div
         className="vctrl-move-zone"
         onPointerDown={onMoveDown}
@@ -113,7 +114,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
         </div>
       </div>
 
-      {/* Right Action Cluster */}
+      {/* Right Action Medallion Cluster */}
       <div className="vctrl-right-cluster">
         {interactLabel && (
           <button
@@ -124,7 +125,8 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
               input.triggerVirtualInteract();
             }}
           >
-            ✨ {interactLabel.slice(0, 6)}
+            <PxIcon bridge={bridge} name="icon_ui_star" size="sm" />
+            <span>{interactLabel.slice(0, 6)}</span>
           </button>
         )}
 
@@ -148,7 +150,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
                 input.triggerVirtualPotion();
               }}
             >
-              <span>🧪</span>
+              <PxIcon bridge={bridge} name="icon_potion" size="md" />
               <small>{potionCd > 0 ? `${potionCd.toFixed(1)}s` : `×${sim.profile.potions}`}</small>
             </button>
 
@@ -159,7 +161,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
                 input.triggerVirtualDash();
               }}
             >
-              <span>💨</span>
+              <PxIcon bridge={bridge} name="icon_ui_dash" size="md" />
               <small>{dashCd > 0 ? `${dashCd.toFixed(1)}s` : '翻滚'}</small>
             </button>
 
@@ -170,7 +172,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
               onPointerUp={onFireUp}
               onPointerCancel={onFireUp}
             >
-              <span>⚔️</span>
+              <PxIcon bridge={bridge} name="icon_ui_sword" size="lg" />
               <small>攻击/拖瞄</small>
             </button>
           </>

@@ -7,6 +7,7 @@ import { getSalvageValue, statDisplayName } from '../../sim/rpg/itemFactory';
 import { xpRequiredForNextLevel } from '../../sim/rpg/progression';
 import { AttributeKey, ItemInstance } from '../../sim/rpg/types';
 import { GameBridge } from '../gameBridge';
+import { PxIcon } from './PxIcon';
 
 interface Props {
   bridge: GameBridge;
@@ -44,25 +45,32 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
       <div className="modal-box wide-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div className="mh-title">
-            🎒 角色成长与装备背包
+            <PxIcon bridge={bridge} name="icon_ui_bag" size="md" />
+            <span>见习生档案与装备行囊</span>
             <span className="mh-sub">
-              Lv.{p.level} ({p.xp}/{xpRequiredForNextLevel(p.level)} XP) · ⚡ 综合战力 <b>{b.combatPower}</b>
+              <span className="num-font">
+                Lv.{p.level} ({p.xp}/{xpRequiredForNextLevel(p.level)} XP)
+              </span>
+              <span className="inline-pair">
+                <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
+                综合战力 <b className="num-font">{b.combatPower}</b>
+              </span>
             </span>
           </div>
-          <button className="close-btn" onClick={() => bridge.closeModal()}>
+          <button className="close-btn" onClick={() => bridge.closeModal()} aria-label="关闭">
             ✕
           </button>
         </div>
 
         <div className="modal-cols">
-          {/* LEFT COLUMN: 6-Slot Paperdoll + Free Attribute Points + Live Stats */}
+          {/* LEFT PAGE: 6-Slot Leather Paperdoll + Free Attribute Points + Live Stats */}
           <div className="modal-pane left-pane">
-            <div className="sec-label">当前穿戴（6 槽位）</div>
+            <div className="sec-label">当前穿戴（六处栏位）</div>
             <div className="paperdoll-grid">
               {SLOTS.map((slot) => {
                 const it = p.equipped[slot];
                 const tpl = it ? getItemTemplate(it.templateId) : null;
-                const rCol = it ? RARITY_META[it.rarity].color : '#475569';
+                const rCol = it ? RARITY_META[it.rarity].color : '#6a442b';
                 const active = it && selectedItem?.uid === it.uid;
                 return (
                   <button
@@ -90,7 +98,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
 
             <div className="sec-label row-between">
               <span>
-                自由属性加点（剩余 <b className="gold-txt">{p.statPoints}</b> 点）
+                自由属性加点（剩余 <b className="gold-txt num-font">{p.statPoints}</b> 点）
               </span>
               {sim.sceneMode === 'town' && (
                 <button className="mini-btn" onClick={() => bridge.respecStats()}>
@@ -142,19 +150,25 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
               <div className="active-synergy-box">
                 {b.activeSets.map((s) => (
                   <div key={s.setId} className="syn-row">
-                    🧩 {s.name} ({s.count}/4) {s.activeTiers.length > 0 ? `已激活 ${s.activeTiers.join('/')}件套` : ''}
+                    <PxIcon bridge={bridge} name="icon_ui_crest" size="xs" />
+                    <span>
+                      {s.name} ({s.count}/4) {s.activeTiers.length > 0 ? `已激活 ${s.activeTiers.join('/')}件套` : ''}
+                    </span>
                   </div>
                 ))}
                 {b.activeMechanics.map((m) => (
                   <div key={m} className="syn-row mech">
-                    ⚡ 激活机制：{MECHANIC_RUNES[m]?.name}（{MECHANIC_RUNES[m]?.shortTag}）
+                    <PxIcon bridge={bridge} name="icon_rune" size="xs" />
+                    <span>
+                      激活机制：{MECHANIC_RUNES[m]?.name}（{MECHANIC_RUNES[m]?.shortTag}）
+                    </span>
                   </div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* RIGHT COLUMN: Bag Grid + Live Stat/CP Comparison Card */}
+          {/* RIGHT PAGE: Recessed Leather Bag Grid + Parchment Ledger Compare Card */}
           <div className="modal-pane right-pane">
             <div className="row-between bag-toolbar">
               <div className="filter-tabs">
@@ -178,7 +192,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
 
             <div className="bag-grid">
               {filteredBag.length === 0 ? (
-                <div className="empty-hint">背包暂无该类装备，快去副本刷宝或炼金工坊打造吧！</div>
+                <div className="empty-hint">行囊暂无该类装备，快去副本刷宝或炼金工坊锻造吧！</div>
               ) : (
                 filteredBag.map((it) => {
                   const tpl = getItemTemplate(it.templateId);
@@ -192,7 +206,11 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                     >
                       <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt={it.name} className="item-px-icon" />
                       {it.enhanceLevel > 0 && <span className="enh-badge">+{it.enhanceLevel}</span>}
-                      {it.locked && <span className="lock-badge">🔒</span>}
+                      {it.locked && (
+                        <span className="lock-badge">
+                          <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />
+                        </span>
+                      )}
                       {it.socketCount > 0 && (
                         <span className="sock-dots">
                           {it.sockets.map((g, idx) => (
@@ -209,7 +227,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
               )}
             </div>
 
-            {/* Selected Item Detail + CP Diff Card */}
+            {/* Selected Item Detail + CP Diff Ledger Card */}
             {selectedItem && (
               <div className="item-detail-card">
                 {(() => {
@@ -221,9 +239,11 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                   return (
                     <>
                       <div className="idc-head">
-                        <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon lg" />
+                        <div className="idc-icon-well" style={{ borderColor: rMeta.color }}>
+                          <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon lg" />
+                        </div>
                         <div className="idc-title-wrap">
-                          <div className="idc-name" style={{ color: rMeta.color }}>
+                          <div className="idc-name" style={{ color: rMeta.inkColor }}>
                             [{rMeta.name}] {selectedItem.name}
                             {selectedItem.enhanceLevel > 0 ? ` +${selectedItem.enhanceLevel}` : ''}
                           </div>
@@ -249,21 +269,34 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
 
                       {selectedItem.legendaryTrait && (
                         <div className="idc-trait">
-                          🌟 传说特效 · {MECHANIC_RUNES[selectedItem.legendaryTrait].name}：
-                          {MECHANIC_RUNES[selectedItem.legendaryTrait].desc}
+                          <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
+                          <span>
+                            传说铭文 · {MECHANIC_RUNES[selectedItem.legendaryTrait].name}：
+                            {MECHANIC_RUNES[selectedItem.legendaryTrait].desc}
+                          </span>
                         </div>
                       )}
 
                       {selectedItem.socketCount > 0 && (
                         <div className="idc-sockets">
-                          孔位：
+                          <span>孔位：</span>
                           {selectedItem.sockets.map((g, i) => (
                             <span key={i} className="sock-chip">
-                              {g
-                                ? g.kind === 'rune' && g.runeId
-                                  ? `⚡${MECHANIC_RUNES[g.runeId].name}`
-                                  : `💎Lv.${g.tier} ${GEM_SPECS[g.gemColor ?? 'red'].name}`
-                                : '○ 空孔'}
+                              {g ? (
+                                g.kind === 'rune' && g.runeId ? (
+                                  <>
+                                    <PxIcon bridge={bridge} name="icon_rune" size="xs" />
+                                    {MECHANIC_RUNES[g.runeId].name}
+                                  </>
+                                ) : (
+                                  <>
+                                    <PxIcon bridge={bridge} name={GEM_SPECS[g.gemColor ?? 'red'].iconKey} size="xs" />
+                                    Lv.{g.tier} {GEM_SPECS[g.gemColor ?? 'red'].name}
+                                  </>
+                                )
+                              ) : (
+                                '○ 空孔'
+                              )}
                             </span>
                           ))}
                         </div>
@@ -271,11 +304,18 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
 
                       {delta && Object.keys(delta.statDiffs).length > 0 && (
                         <div className="idc-diffs">
-                          换装对比：
+                          <span>换装对比：</span>
                           {Object.entries(delta.statDiffs).map(([k, v]) => {
                             if (v === undefined) return null;
-                            const isPct = k === 'attackSpeed' || k === 'critChance' || k === 'critMult' || k === 'armor' || k === 'lifesteal';
-                            const txt = isPct ? `${v > 0 ? '+' : ''}${Math.round(v * 100)}%` : `${v > 0 ? '+' : ''}${Math.round(v)}`;
+                            const isPct =
+                              k === 'attackSpeed' ||
+                              k === 'critChance' ||
+                              k === 'critMult' ||
+                              k === 'armor' ||
+                              k === 'lifesteal';
+                            const txt = isPct
+                              ? `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`
+                              : `${v > 0 ? '+' : ''}${Math.round(v)}`;
                             return (
                               <span key={k} className={v > 0 ? 'diff-up' : 'diff-dn'}>
                                 {statDisplayName(k)} {txt}
@@ -292,7 +332,12 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                               穿戴装备
                             </button>
                             <button className="act-btn" onClick={() => bridge.toggleLockItem(selectedItem.uid)}>
-                              {selectedItem.locked ? '🔓 解锁' : '🔒 锁定'}
+                              <PxIcon
+                                bridge={bridge}
+                                name={selectedItem.locked ? 'icon_ui_unlock' : 'icon_ui_lock'}
+                                size="xs"
+                              />
+                              <span>{selectedItem.locked ? '解锁' : '锁定'}</span>
                             </button>
                             <button
                               className="act-btn danger"
@@ -304,7 +349,8 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                           </>
                         ) : (
                           <button className="act-btn primary" onClick={() => bridge.openModal('forge')}>
-                            🔨 前往工坊强化 / 镶嵌
+                            <PxIcon bridge={bridge} name="icon_ui_anvil" size="sm" />
+                            <span>前往工坊强化 / 镶嵌</span>
                           </button>
                         )}
                       </div>

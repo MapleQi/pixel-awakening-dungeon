@@ -1,9 +1,9 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 
-interface StarNode {
-  nx: number; // 0..1
-  ny: number; // 0..1
-  depth: number; // 0.3..1.0 parallax weight
+interface ChartStar {
+  nx: number;
+  ny: number;
+  depth: number;
   size: number;
   color: number;
   phase: number;
@@ -11,7 +11,7 @@ interface StarNode {
   cross: boolean;
 }
 
-interface Meteor {
+interface GoldComet {
   x: number;
   y: number;
   vx: number;
@@ -22,7 +22,7 @@ interface Meteor {
   maxLife: number;
 }
 
-interface RisingMote {
+interface CandleMote {
   x: number;
   y: number;
   vy: number;
@@ -53,88 +53,100 @@ interface BurstRing {
 }
 
 /**
- * 60fps WebGL2 Animated Title Stage for 《星辉异象录》:
- * Deep drifting starlight nebulae, 140 parallax twinkling stars, sweeping aurora ribbons,
- * giant rotating celestial astrolabe magic circle, periodic shooting meteors, rising embers,
- * and interactive click/tap starbursts.
+ * 60fps WebGL2 Candlelit Arcane Observatory & Engraved Brass Orrery Title Stage:
+ * Warm mahogany candlelight clouds, antique parchment star-chart meridian lines,
+ * golden-ink constellation stars, counter-rotating brass astrolabe & compass rose,
+ * drifting candle embers, golden comets, and interactive brass-spark bursts.
  */
 export class TitleBackdrop {
   readonly container = new Container();
 
-  private nebulaLayer = new Container();
-  private skyGfx = new Graphics();
-  private astrolabeGfx = new Graphics();
+  private glowLayer = new Container();
+  private chartGfx = new Graphics();
+  private orreryGfx = new Graphics();
   private fxAddGfx = new Graphics();
 
-  private nebulae: Array<{ sp: Sprite; baseNx: number; baseNy: number; phase: number; scale: number }> = [];
-  private stars: StarNode[] = [];
-  private meteors: Meteor[] = [];
-  private motes: RisingMote[] = [];
+  private clouds: Array<{ sp: Sprite; baseNx: number; baseNy: number; phase: number; scale: number }> = [];
+  private stars: ChartStar[] = [];
+  private constellationPairs: Array<[number, number]> = [];
+  private comets: GoldComet[] = [];
+  private motes: CandleMote[] = [];
   private sparks: BurstSpark[] = [];
   private rings: BurstRing[] = [];
 
   private time = 0;
-  private meteorCd = 0.6;
+  private cometCd = 0.9;
   private smoothPx = 0;
   private smoothPy = 0;
   private initializedMotes = false;
 
   constructor(glowTexture: Texture) {
-    this.astrolabeGfx.blendMode = 'add';
     this.fxAddGfx.blendMode = 'add';
 
-    this.container.addChild(this.nebulaLayer);
-    this.container.addChild(this.skyGfx);
-    this.container.addChild(this.astrolabeGfx);
+    this.container.addChild(this.glowLayer);
+    this.container.addChild(this.chartGfx);
+    this.container.addChild(this.orreryGfx);
     this.container.addChild(this.fxAddGfx);
 
-    // 4 layered drifting nebula clouds
-    const nebulaSpecs = [
-      { nx: 0.22, ny: 0.28, color: 0x3b82f6, alpha: 0.24, scale: 6.2 },
-      { nx: 0.78, ny: 0.34, color: 0x7c3aed, alpha: 0.24, scale: 6.8 },
-      { nx: 0.5, ny: 0.52, color: 0x0ea5e9, alpha: 0.18, scale: 5.5 },
-      { nx: 0.52, ny: 0.85, color: 0xf59e0b, alpha: 0.15, scale: 5.8 },
+    // 4 warm candlelit library & antique parchment washes (zero neon cyber hues!)
+    const cloudSpecs = [
+      { nx: 0.2, ny: 0.26, color: 0x9c5a22, alpha: 0.24, scale: 6.4 },
+      { nx: 0.8, ny: 0.3, color: 0x7a3418, alpha: 0.22, scale: 6.8 },
+      { nx: 0.5, ny: 0.52, color: 0xc8923a, alpha: 0.16, scale: 5.8 },
+      { nx: 0.52, ny: 0.88, color: 0xb86b24, alpha: 0.2, scale: 6.2 },
     ];
-    nebulaSpecs.forEach((ns, idx) => {
+    cloudSpecs.forEach((cs, idx) => {
       const sp = new Sprite(glowTexture);
       sp.anchor.set(0.5);
-      sp.tint = ns.color;
-      sp.alpha = ns.alpha;
+      sp.tint = cs.color;
+      sp.alpha = cs.alpha;
       sp.blendMode = 'add';
-      this.nebulaLayer.addChild(sp);
-      this.nebulae.push({ sp, baseNx: ns.nx, baseNy: ns.ny, phase: idx * 1.6, scale: ns.scale });
+      this.glowLayer.addChild(sp);
+      this.clouds.push({ sp, baseNx: cs.nx, baseNy: cs.ny, phase: idx * 1.7, scale: cs.scale });
     });
 
-    // 140 twinkling stars in 3 parallax layers
-    const palette = [0xe0f2fe, 0x7dd3fc, 0xfde047, 0xc4b5fd, 0xffffff, 0x93c5fd];
-    for (let i = 0; i < 140; i++) {
-      const depth = 0.3 + Math.random() * 0.75;
+    // 115 gold-leaf & warm ivory stars
+    const palette = [0xf7ebd2, 0xf1cf7a, 0xe4b252, 0xfff7e2, 0xd8a148, 0xf5d68c];
+    for (let i = 0; i < 115; i++) {
+      const depth = 0.3 + Math.random() * 0.72;
       this.stars.push({
         nx: Math.random(),
         ny: Math.random(),
         depth,
-        size: depth > 0.82 ? 2.4 + Math.random() * 1.4 : 1.0 + Math.random() * 1.5,
+        size: depth > 0.82 ? 2.1 + Math.random() * 1.2 : 0.9 + Math.random() * 1.3,
         color: palette[i % palette.length],
         phase: Math.random() * Math.PI * 2,
-        twinkleSpd: 1.4 + Math.random() * 3.4,
-        cross: depth > 0.85 && i % 2 === 0,
+        twinkleSpd: 1.2 + Math.random() * 2.6,
+        cross: depth > 0.84 && i % 2 === 0,
       });
+    }
+
+    // Precompute delicate gold-ink constellation lines between nearby bright stars
+    for (let i = 0; i < this.stars.length; i++) {
+      if (this.stars[i].depth < 0.72) continue;
+      for (let j = i + 1; j < this.stars.length; j++) {
+        if (this.stars[j].depth < 0.72) continue;
+        const d = Math.hypot(this.stars[i].nx - this.stars[j].nx, this.stars[i].ny - this.stars[j].ny);
+        if (d > 0.05 && d < 0.145 && this.constellationPairs.length < 22) {
+          this.constellationPairs.push([i, j]);
+        }
+      }
     }
   }
 
   spawnClickBurst(x: number, y: number): void {
-    const colors = [0x38bdf8, 0xfde047, 0xc084fc, 0x67e8f9, 0xffffff];
-    this.rings.push({ x, y, radius: 68, color: 0x38bdf8, life: 0.38, maxLife: 0.38 });
-    this.rings.push({ x, y, radius: 42, color: 0xfde047, life: 0.28, maxLife: 0.28 });
-    for (let i = 0; i < 20; i++) {
-      const ang = (i / 20) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-      const spd = 75 + Math.random() * 185;
+    const colors = [0xf1cf7a, 0xd99b38, 0xf8e7be, 0xc9423a, 0xfff5d6];
+    this.rings.push({ x, y, radius: 64, color: 0xd9a441, life: 0.42, maxLife: 0.42 });
+    this.rings.push({ x, y, radius: 38, color: 0xf8dc8c, life: 0.3, maxLife: 0.3 });
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const spd = 65 + Math.random() * 165;
       this.sparks.push({
         x,
         y,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        size: 2.2 + Math.random() * 3.2,
+        size: 2.0 + Math.random() * 2.8,
         color: colors[i % colors.length],
         life: 0.4 + Math.random() * 0.35,
         maxLife: 0.75,
@@ -145,16 +157,16 @@ export class TitleBackdrop {
   private ensureMotes(w: number, h: number): void {
     if (this.initializedMotes) return;
     this.initializedMotes = true;
-    const cols = [0x38bdf8, 0xfde047, 0x818cf8, 0x67e8f9];
-    for (let i = 0; i < 42; i++) {
+    const cols = [0xf1cf7a, 0xd99b38, 0xf5e2b5, 0xe07a32];
+    for (let i = 0; i < 40; i++) {
       this.motes.push({
         x: Math.random() * w,
         y: Math.random() * h,
-        vy: 18 + Math.random() * 36,
+        vy: 14 + Math.random() * 28,
         driftPhase: Math.random() * Math.PI * 2,
-        size: 1.5 + Math.random() * 2.5,
+        size: 1.4 + Math.random() * 2.2,
         color: cols[i % cols.length],
-        alpha: 0.35 + Math.random() * 0.5,
+        alpha: 0.32 + Math.random() * 0.46,
       });
     }
   }
@@ -163,156 +175,190 @@ export class TitleBackdrop {
     this.time += dt;
     this.ensureMotes(w, h);
 
-    // Smooth pointer parallax (-1..+1)
-    const lerp = 1 - Math.exp(-dt * 4.5);
+    const lerp = 1 - Math.exp(-dt * 4.2);
     this.smoothPx += (normMouseX - this.smoothPx) * lerp;
     this.smoothPy += (normMouseY - this.smoothPy) * lerp;
 
-    // 1. Drifting nebula clouds
+    // 1. Warm candlelight atmosphere clouds
     const minDim = Math.min(w, h);
-    for (const n of this.nebulae) {
-      const swayX = Math.sin(this.time * 0.28 + n.phase) * 32 - this.smoothPx * 18;
-      const swayY = Math.cos(this.time * 0.22 + n.phase) * 22 - this.smoothPy * 12;
-      n.sp.position.set(n.baseNx * w + swayX, n.baseNy * h + swayY);
-      const pulse = 1 + Math.sin(this.time * 0.65 + n.phase) * 0.08;
-      n.sp.scale.set((minDim / 640) * n.scale * pulse);
+    for (const c of this.clouds) {
+      const swayX = Math.sin(this.time * 0.25 + c.phase) * 26 - this.smoothPx * 14;
+      const swayY = Math.cos(this.time * 0.2 + c.phase) * 18 - this.smoothPy * 10;
+      c.sp.position.set(c.baseNx * w + swayX, c.baseNy * h + swayY);
+      const breathe = 1 + Math.sin(this.time * 0.6 + c.phase) * 0.06;
+      c.sp.scale.set((minDim / 640) * c.scale * breathe);
     }
 
-    this.skyGfx.clear();
-    this.astrolabeGfx.clear();
+    this.chartGfx.clear();
+    this.orreryGfx.clear();
     this.fxAddGfx.clear();
 
-    // 2. Sweeping celestial aurora ribbons in upper sky
-    for (let band = 0; band < 2; band++) {
-      const col = band === 0 ? 0x38bdf8 : 0x818cf8;
-      const baseY = h * (0.2 + band * 0.14);
-      const amp = h * 0.055;
-      this.fxAddGfx.moveTo(0, baseY + Math.sin(this.time * 0.7 + band) * amp);
-      for (let x = 0; x <= w; x += 48) {
-        const y =
-          baseY +
-          Math.sin(x * 0.0045 + this.time * (0.75 + band * 0.2) + band * 2.1) * amp +
-          Math.cos(x * 0.0022 - this.time * 0.45) * (amp * 0.55);
-        this.fxAddGfx.lineTo(x, y);
-      }
-      this.fxAddGfx.stroke({ color: col, width: 22 - band * 6, alpha: 0.07 });
+    // 2. Antique star-chart border rules & celestial latitude/longitude arcs
+    const margin = Math.max(14, Math.min(w, h) * 0.025);
+    this.chartGfx
+      .rect(margin, margin, w - margin * 2, h - margin * 2)
+      .stroke({ color: 0xc8963e, width: 1.2, alpha: 0.24 });
+    this.chartGfx
+      .rect(margin + 5, margin + 5, w - (margin + 5) * 2, h - (margin + 5) * 2)
+      .stroke({ color: 0x9c6e29, width: 1, alpha: 0.16 });
+
+    // Subtle brass corner ornaments on outer viewport frame
+    const cornerSize = 18;
+    const corners = [
+      [margin, margin, 1, 1],
+      [w - margin, margin, -1, 1],
+      [margin, h - margin, 1, -1],
+      [w - margin, h - margin, -1, -1],
+    ];
+    for (const [cx0, cy0, dx, dy] of corners) {
+      this.chartGfx
+        .moveTo(cx0, cy0 + dy * cornerSize)
+        .lineTo(cx0, cy0)
+        .lineTo(cx0 + dx * cornerSize, cy0)
+        .stroke({ color: 0xf1cf7a, width: 2.2, alpha: 0.45 });
+      this.chartGfx.circle(cx0 + dx * 6, cy0 + dy * 6, 2).fill({ color: 0xf1cf7a, alpha: 0.45 });
     }
 
-    // 3. Parallax twinkling starfield
+    // 3. Constellation lines & warm gold-leaf starfield
+    const starCoords: Array<{ x: number; y: number }> = [];
     for (const s of this.stars) {
-      const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.time * s.twinkleSpd + s.phase));
-      const sx = ((s.nx * w - this.smoothPx * 28 * s.depth + this.time * 4 * s.depth) % (w + 20) + (w + 20)) % (w + 20) - 10;
-      const sy = s.ny * h - this.smoothPy * 18 * s.depth;
-      this.skyGfx.circle(sx, sy, s.size).fill({ color: s.color, alpha: tw * 0.9 });
+      const sx =
+        (((s.nx * w - this.smoothPx * 22 * s.depth + this.time * 2.5 * s.depth) % (w + 20)) + (w + 20)) % (w + 20) -
+        10;
+      const sy = s.ny * h - this.smoothPy * 14 * s.depth;
+      starCoords.push({ x: sx, y: sy });
+    }
+
+    for (const [i, j] of this.constellationPairs) {
+      const a = starCoords[i];
+      const b = starCoords[j];
+      if (Math.hypot(a.x - b.x, a.y - b.y) < w * 0.25) {
+        this.chartGfx.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ color: 0xc8963e, width: 1, alpha: 0.14 });
+      }
+    }
+
+    for (let i = 0; i < this.stars.length; i++) {
+      const s = this.stars[i];
+      const { x: sx, y: sy } = starCoords[i];
+      const tw = 0.38 + 0.62 * (0.5 + 0.5 * Math.sin(this.time * s.twinkleSpd + s.phase));
+      this.chartGfx.circle(sx, sy, s.size).fill({ color: s.color, alpha: tw * 0.85 });
       if (s.cross) {
-        const arm = s.size * (2.2 + tw * 1.4);
+        const arm = s.size * (2.2 + tw * 1.1);
         this.fxAddGfx
           .moveTo(sx - arm, sy)
           .lineTo(sx + arm, sy)
           .moveTo(sx, sy - arm)
           .lineTo(sx, sy + arm)
-          .stroke({ color: s.color, width: 1.2, alpha: tw * 0.6 });
+          .stroke({ color: 0xf1cf7a, width: 1.1, alpha: tw * 0.45 });
       }
     }
 
-    // 4. Giant Rotating Celestial Astrolabe / Starlight Magic Circle
-    const cx = w * 0.5 - this.smoothPx * 14;
-    const cy = h * 0.5 - this.smoothPy * 10;
+    // 4. Grand Rotating Burnished Brass Celestial Orrery / Astrolabe
+    const cx = w * 0.5 - this.smoothPx * 12;
+    const cy = h * 0.5 - this.smoothPy * 9;
     const R = Math.min(w * 0.44, h * 0.58);
-    const pulse = 1 + Math.sin(this.time * 1.6) * 0.025;
 
-    // Outer celestial ring + 24 clock/astrolabe ticks
-    const outerR = R * 1.02 * pulse;
-    this.astrolabeGfx.circle(cx, cy, outerR).stroke({ color: 0xfacc15, width: 2, alpha: 0.28 });
-    this.astrolabeGfx.circle(cx, cy, outerR * 0.92).stroke({ color: 0x38bdf8, width: 1.4, alpha: 0.25 });
+    // Outer engraved brass rings
+    this.orreryGfx.circle(cx, cy, R * 1.04).stroke({ color: 0xc8963e, width: 2.2, alpha: 0.34 });
+    this.orreryGfx.circle(cx, cy, R * 0.96).stroke({ color: 0x9c6e29, width: 1.2, alpha: 0.28 });
+    this.orreryGfx.circle(cx, cy, R * 0.72).stroke({ color: 0xc8963e, width: 1.6, alpha: 0.24 });
+    this.orreryGfx.circle(cx, cy, R * 0.48).stroke({ color: 0x9c6e29, width: 1.2, alpha: 0.2 });
 
-    const rotA = this.time * 0.14;
-    for (let i = 0; i < 24; i++) {
-      const a = rotA + (i / 24) * Math.PI * 2;
-      const inner = i % 3 === 0 ? outerR * 0.87 : outerR * 0.93;
-      this.astrolabeGfx
-        .moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner)
-        .lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR)
-        .stroke({ color: i % 3 === 0 ? 0xfde047 : 0x7dd3fc, width: i % 3 === 0 ? 2 : 1, alpha: 0.32 });
+    // 36 Astrolabe graduation ticks on outer brass bezel
+    const rotOuter = this.time * 0.1;
+    for (let i = 0; i < 36; i++) {
+      const a = rotOuter + (i / 36) * Math.PI * 2;
+      const major = i % 3 === 0;
+      const rIn = major ? R * 0.91 : R * 0.97;
+      this.orreryGfx
+        .moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn)
+        .lineTo(cx + Math.cos(a) * R * 1.04, cy + Math.sin(a) * R * 1.04)
+        .stroke({ color: major ? 0xf1cf7a : 0xb5812b, width: major ? 2 : 1, alpha: major ? 0.42 : 0.25 });
     }
 
-    // Dual counter-rotating arcane hexagram triangles
-    const rotB = -this.time * 0.22;
-    const triR = outerR * 0.84;
-    for (let set = 0; set < 2; set++) {
-      const off = rotB + (set * Math.PI) / 3;
-      for (let k = 0; k < 3; k++) {
-        const a1 = off + (k * Math.PI * 2) / 3;
-        const a2 = off + ((k + 1) * Math.PI * 2) / 3;
-        this.astrolabeGfx
-          .moveTo(cx + Math.cos(a1) * triR, cy + Math.sin(a1) * triR)
-          .lineTo(cx + Math.cos(a2) * triR, cy + Math.sin(a2) * triR)
-          .stroke({ color: set === 0 ? 0x38bdf8 : 0x818cf8, width: 1.6, alpha: 0.22 });
-      }
+    // Counter-rotating brass compass rose & geometric inscribed octagon
+    const rotMid = -this.time * 0.16;
+    const octR = R * 0.72;
+    for (let k = 0; k < 8; k++) {
+      const a1 = rotMid + (k * Math.PI) / 4;
+      const a2 = rotMid + ((k + 3) * Math.PI) / 4;
+      this.orreryGfx
+        .moveTo(cx + Math.cos(a1) * octR, cy + Math.sin(a1) * octR)
+        .lineTo(cx + Math.cos(a2) * octR, cy + Math.sin(a2) * octR)
+        .stroke({ color: 0xd9a441, width: 1.1, alpha: 0.18 });
     }
 
-    // Inner rune ring + 6 orbiting star orbs
-    const midR = outerR * 0.62;
-    this.astrolabeGfx.circle(cx, cy, midR).stroke({ color: 0xc084fc, width: 1.5, alpha: 0.22 });
-    for (let i = 0; i < 6; i++) {
-      const a = this.time * 0.42 + (i / 6) * Math.PI * 2;
-      const ox = cx + Math.cos(a) * outerR * 0.92;
-      const oy = cy + Math.sin(a) * outerR * 0.92;
-      this.astrolabeGfx.circle(ox, oy, 5.5).fill({ color: i % 2 === 0 ? 0x38bdf8 : 0xfde047, alpha: 0.42 });
-      this.astrolabeGfx.circle(ox, oy, 2.4).fill({ color: 0xffffff, alpha: 0.85 });
+    // 5 Orbiting brass & crimson planetary spheres along ecliptic rings
+    const planets = [
+      { r: R * 0.96, spd: 0.28, off: 0.4, sz: 5.5, col: 0xf1cf7a },
+      { r: R * 0.96, spd: 0.28, off: 3.54, sz: 4.5, col: 0xd98a32 },
+      { r: R * 0.72, spd: -0.36, off: 1.2, sz: 5.2, col: 0xb83236 },
+      { r: R * 0.72, spd: -0.36, off: 4.35, sz: 4.2, col: 0xf5e2b5 },
+      { r: R * 0.48, spd: 0.5, off: 2.1, sz: 4.0, col: 0xf1cf7a },
+    ];
+    for (const pl of planets) {
+      const a = this.time * pl.spd + pl.off;
+      const ox = cx + Math.cos(a) * pl.r;
+      const oy = cy + Math.sin(a) * pl.r;
+      this.orreryGfx.circle(ox, oy, pl.sz + 3).stroke({ color: 0xc8963e, width: 1, alpha: 0.32 });
+      this.orreryGfx.circle(ox, oy, pl.sz).fill({ color: pl.col, alpha: 0.72 });
+      this.orreryGfx.circle(ox - 1, oy - 1, pl.sz * 0.42).fill({ color: 0xfff7e2, alpha: 0.85 });
     }
 
-    // 5. Periodic Shooting Meteors / Comets
-    this.meteorCd -= dt;
-    if (this.meteorCd <= 0) {
-      this.meteorCd = 1.1 + Math.random() * 1.6;
-      const startX = w * (0.15 + Math.random() * 0.85);
+    // 5. Periodic Warm Gold Ink Comets
+    this.cometCd -= dt;
+    if (this.cometCd <= 0) {
+      this.cometCd = 1.6 + Math.random() * 2.2;
+      const startX = w * (0.2 + Math.random() * 0.8);
       const startY = -12;
-      const ang = Math.PI * (0.64 + Math.random() * 0.14);
-      const spd = 460 + Math.random() * 340;
-      this.meteors.push({
+      const ang = Math.PI * (0.65 + Math.random() * 0.12);
+      const spd = 410 + Math.random() * 280;
+      this.comets.push({
         x: startX,
         y: startY,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        len: 70 + Math.random() * 85,
-        color: Math.random() < 0.5 ? 0x38bdf8 : 0xfde047,
-        life: 0.95,
-        maxLife: 0.95,
+        len: 65 + Math.random() * 75,
+        color: Math.random() < 0.7 ? 0xf1cf7a : 0xe08a38,
+        life: 0.9,
+        maxLife: 0.9,
       });
     }
-    for (let i = this.meteors.length - 1; i >= 0; i--) {
-      const m = this.meteors[i];
+    for (let i = this.comets.length - 1; i >= 0; i--) {
+      const m = this.comets[i];
       m.life -= dt;
       m.x += m.vx * dt;
       m.y += m.vy * dt;
       if (m.life <= 0 || m.y > h + 90 || m.x < -120) {
-        this.meteors.splice(i, 1);
+        this.comets.splice(i, 1);
         continue;
       }
       const a = Math.min(1, m.life / m.maxLife);
       const mag = Math.hypot(m.vx, m.vy);
       const tx = m.x - (m.vx / mag) * m.len;
       const ty = m.y - (m.vy / mag) * m.len;
-      this.fxAddGfx.moveTo(tx, ty).lineTo(m.x, m.y).stroke({ color: m.color, width: 3.5, alpha: 0.65 * a });
-      this.fxAddGfx.moveTo((tx + m.x) * 0.5, (ty + m.y) * 0.5).lineTo(m.x, m.y).stroke({ color: 0xffffff, width: 1.6, alpha: 0.95 * a });
-      this.fxAddGfx.circle(m.x, m.y, 4).fill({ color: 0xffffff, alpha: 0.9 * a });
+      this.fxAddGfx.moveTo(tx, ty).lineTo(m.x, m.y).stroke({ color: m.color, width: 2.8, alpha: 0.55 * a });
+      this.fxAddGfx
+        .moveTo((tx + m.x) * 0.5, (ty + m.y) * 0.5)
+        .lineTo(m.x, m.y)
+        .stroke({ color: 0xfff5d6, width: 1.4, alpha: 0.85 * a });
+      this.fxAddGfx.circle(m.x, m.y, 3.2).fill({ color: 0xfff7e2, alpha: 0.9 * a });
     }
 
-    // 6. Rising Starlight Embers
+    // 6. Floating Candle Embers & Gold Dust Motes
     for (const mt of this.motes) {
       mt.y -= mt.vy * dt;
-      mt.x += Math.sin(this.time * 1.4 + mt.driftPhase) * 18 * dt;
+      mt.x += Math.sin(this.time * 1.2 + mt.driftPhase) * 14 * dt;
       if (mt.y < -12) {
         mt.y = h + 12;
         mt.x = Math.random() * w;
       }
-      const fade = Math.min(1, mt.y / (h * 0.25)) * Math.min(1, (h - mt.y) / (h * 0.12));
-      this.fxAddGfx.circle(mt.x, mt.y, mt.size * 1.8).fill({ color: mt.color, alpha: mt.alpha * 0.32 * fade });
-      this.fxAddGfx.circle(mt.x, mt.y, mt.size).fill({ color: 0xffffff, alpha: mt.alpha * 0.85 * fade });
+      const fade = Math.min(1, mt.y / (h * 0.25)) * Math.min(1, (h - mt.y) / (h * 0.14));
+      this.fxAddGfx.circle(mt.x, mt.y, mt.size * 1.8).fill({ color: mt.color, alpha: mt.alpha * 0.28 * fade });
+      this.fxAddGfx.circle(mt.x, mt.y, mt.size).fill({ color: 0xfff4d6, alpha: mt.alpha * 0.78 * fade });
     }
 
-    // 7. Interactive Click/Tap Starbursts
+    // 7. Interactive Click/Tap Brass Compass Bursts
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       r.life -= dt;
@@ -323,7 +369,7 @@ export class TitleBackdrop {
       const p = 1 - r.life / r.maxLife;
       this.fxAddGfx
         .circle(r.x, r.y, r.radius * (0.25 + p * 0.85))
-        .stroke({ color: r.color, width: 3.5 * (1 - p), alpha: 0.85 * (1 - p) });
+        .stroke({ color: r.color, width: 2.8 * (1 - p), alpha: 0.82 * (1 - p) });
     }
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const sp = this.sparks[i];
@@ -334,10 +380,10 @@ export class TitleBackdrop {
       }
       sp.x += sp.vx * dt;
       sp.y += sp.vy * dt;
-      sp.vx *= Math.pow(0.12, dt);
-      sp.vy *= Math.pow(0.12, dt);
+      sp.vx *= Math.pow(0.14, dt);
+      sp.vy *= Math.pow(0.14, dt);
       const a = sp.life / sp.maxLife;
-      this.fxAddGfx.circle(sp.x, sp.y, sp.size * a).fill({ color: sp.color, alpha: 0.92 * a });
+      this.fxAddGfx.circle(sp.x, sp.y, sp.size * a).fill({ color: sp.color, alpha: 0.9 * a });
     }
   }
 }
