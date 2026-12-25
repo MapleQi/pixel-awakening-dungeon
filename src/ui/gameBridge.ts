@@ -121,12 +121,15 @@ export class GameBridge {
 
   openModal(m: ModalId): void {
     this.audio.init();
+    this.input.clearBuffers();
     this.modal = m;
     this.notify();
   }
 
   closeModal(): void {
     if (this.modal !== 'none') {
+      this.input.clearBuffers();
+      this.sim.setInteractCooldown(0.28);
       this.modal = 'none';
       this.notify();
     }

@@ -119,6 +119,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
           <button
             className="vctrl-btn vctrl-interact"
             onPointerDown={(e) => {
+              e.preventDefault();
               e.stopPropagation();
               input.triggerVirtualInteract();
             }}

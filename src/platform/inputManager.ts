@@ -84,6 +84,16 @@ export class InputManager {
     this.interactBufferSec = 0.18;
   }
 
+  clearBuffers(): void {
+    this.dashBufferSec = 0;
+    this.interactBufferSec = 0;
+    this.potionBufferSec = 0;
+    this.mouseDown = false;
+    this.vMoveX = 0;
+    this.vMoveY = 0;
+    this.vFireHeld = false;
+  }
+
   private bind(): void {
     window.addEventListener('keydown', (e) => {
       // Ignore keyboard shortcuts while typing inside an input/textarea (e.g. Save Import box)
@@ -94,11 +104,13 @@ export class InputManager {
       this.cb.onUserGesture();
 
       if (e.code === 'Escape') {
+        if (e.repeat) return;
         e.preventDefault();
         this.cb.onEscapePressed();
         return;
       }
       if (e.code === 'KeyC' || e.code === 'KeyB' || e.code === 'Tab') {
+        if (e.repeat) return;
         e.preventDefault();
         this.cb.onToggleCharacterModal();
         return;
@@ -106,6 +118,7 @@ export class InputManager {
 
       if (this.cb.isModalOpen()) return;
       this.keys.add(e.code);
+      if (e.repeat) return;
 
       if (e.code === 'Space' || e.code === 'ShiftLeft') {
         e.preventDefault();
@@ -160,7 +173,7 @@ export class InputManager {
 
   sample(dt: number, aimWorldX: number, aimWorldY: number): InputState {
     if (this.cb.isModalOpen()) {
-      this.mouseDown = false;
+      this.clearBuffers();
       return {
         moveX: 0,
         moveY: 0,
@@ -189,7 +202,8 @@ export class InputManager {
     const interactPressed = this.interactBufferSec > 0;
     const potionPressed = this.potionBufferSec > 0;
     this.dashBufferSec = Math.max(0, this.dashBufferSec - dt);
-    this.interactBufferSec = Math.max(0, this.interactBufferSec - dt);
+    // One-shot consume on interact so buffered E / touch tap can never fire twice
+    this.interactBufferSec = 0;
     this.potionBufferSec = Math.max(0, this.potionBufferSec - dt);
 
     return {

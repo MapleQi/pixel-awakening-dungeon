@@ -237,6 +237,11 @@ export class GameSimulation implements AIHost {
   private toastSeq = 1;
   private activeMechanics = new Set<MechanicId>();
   private soulOrbCount = 0;
+  private townInteractCd = 0;
+
+  setInteractCooldown(sec: number): void {
+    this.townInteractCd = Math.max(this.townInteractCd, sec);
+  }
 
   constructor(profile: RpgSaveProfile, seed = 20261225) {
     this.rng = new SeededRNG(seed);
@@ -753,7 +758,10 @@ export class GameSimulation implements AIHost {
       }
     }
     this.nearbyTownNpc = closest;
-    if (closest && input.interactPressed) {
+    if (this.townInteractCd > 0) {
+      this.townInteractCd = Math.max(0, this.townInteractCd - dt);
+    } else if (closest && input.interactPressed) {
+      this.townInteractCd = 0.28;
       this.emit({ type: 'sfx', name: 'pickup' });
       this.onTownNpcInteract?.(closest.id);
     }

@@ -40,14 +40,20 @@ describe('Headless Dual-Scene ARPG Simulation', () => {
     const mentor = sim.town!.npcs.find((n) => n.id === 'mentor')!;
     sim.player.x = (mentor.tileX + 0.5) * 40;
     sim.player.y = (mentor.tileY + 0.5) * 40;
+    let interactCount = 0;
     let interacted = '';
     sim.onTownNpcInteract = (id) => {
+      interactCount += 1;
       interacted = id;
     };
     const inp = emptyInput();
     inp.interactPressed = true;
     sim.step(1 / 60, inp);
     expect(interacted).toBe('mentor');
+    expect(interactCount).toBe(1);
+    // Regression check: immediate subsequent ticks with stale interactPressed must NOT re-trigger modal!
+    sim.step(1 / 60, inp);
+    expect(interactCount).toBe(1);
 
     // 2. Equip Legendary Weapon + All 6 Mechanism Runes -> Chaos Stress Test inside Ch.1 Dungeon!
     profile.level = 15;
