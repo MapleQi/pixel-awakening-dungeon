@@ -41,7 +41,8 @@ export class PixiRenderer {
       width: window.innerWidth,
       height: window.innerHeight,
       backgroundColor: 0x17100a,
-      antialias: true,
+      antialias: false,
+      roundPixels: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
     });
@@ -130,12 +131,10 @@ export class PixiRenderer {
     this.camY = sim.player.y;
     const isSpire = sim.sceneMode === 'dungeon' && Boolean(sim.floor?.isSpireArena);
     this.zoom = this.app.screen.height < 460
-      ? (isSpire ? 0.72 : 0.78)
+      ? (isSpire ? 0.75 : 0.75)
       : this.app.screen.height < 640
-        ? (isSpire ? 0.85 : 0.9)
-        : isSpire
-          ? 0.94
-          : 1.0;
+        ? 0.85
+        : 1.0;
 
     if (sim.sceneMode === 'town' && sim.town) {
       this.bakedChunkTextures = bakeSceneTilemap(this.floorLayer, sim.town.grid, sim.town.def.theme, sim.town.def);
@@ -179,16 +178,10 @@ export class PixiRenderer {
     const isSpire = sim.sceneMode === 'dungeon' && Boolean(sim.floor?.isSpireArena);
     const targetBaseZoom =
       this.app.screen.height < 460
-        ? isSpire
-          ? 0.72
-          : 0.78
+        ? 0.75
         : this.app.screen.height < 640
-          ? isSpire
-            ? 0.85
-            : 0.9
-          : isSpire
-            ? 0.94
-            : 1.0;
+          ? 0.85
+          : 1.0;
     this.zoom += (targetBaseZoom - this.zoom) * Math.min(1, dt * 8);
 
     let targetCamX = sim.player.x;

@@ -133,11 +133,14 @@ export class LightingSystem {
         if (tile !== TileType.FLOOR && tile !== TileType.GATE) continue;
       }
       const tw = 0.28 + 0.54 * (0.5 + 0.5 * Math.sin(sim.simTime * 2.5 + m.phase));
+      const mx = Math.round(wx * 0.5) * 2;
+      const my = Math.round(wy * 0.5) * 2;
       if (isLibrary && m.rect) {
-        vfxAddGfx.rect(wx - 2, wy - 2.5, 4, 5).fill({ color: 0xf5e8cb, alpha: tw * 0.44 });
+        vfxAddGfx.rect(mx - 2, my - 2, 4, 6).fill({ color: 0xf5e8cb, alpha: tw * 0.46 });
       } else {
-        vfxAddGfx.circle(wx, wy, m.size * 2.1).fill({ color: moteColor, alpha: tw * 0.26 });
-        vfxAddGfx.circle(wx, wy, m.size).fill({ color: 0xfff7dc, alpha: tw * 0.74 });
+        const ms = m.size > 2.4 ? 4 : 2;
+        vfxAddGfx.rect(mx - ms, my - ms, ms * 2, ms * 2).fill({ color: moteColor, alpha: tw * 0.28 });
+        vfxAddGfx.rect(mx - ms * 0.5, my - ms * 0.5, ms, ms).fill({ color: 0xfff7dc, alpha: tw * 0.82 });
       }
     }
   }

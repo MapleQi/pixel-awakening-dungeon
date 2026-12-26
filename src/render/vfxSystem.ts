@@ -236,26 +236,25 @@ export class VfxSystem {
         isBig,
       });
     } else if (ev.type === 'afterimage') {
-      const heroSet = this.assets.get('student');
+      const heroSet = this.assets.get('hero_dash');
       const sp = new Sprite(heroSet.frames[1] ?? heroSet.frames[0]);
-      sp.anchor.set(0.5, 0.94);
-      sp.position.set(ev.x, ev.y + 14);
-      const s = heroSet.baseScale * 0.96;
+      sp.anchor.set(heroSet.anchorX, heroSet.anchorY);
+      sp.position.set(Math.round(ev.x * 0.5) * 2, Math.round((ev.y + 14) * 0.5) * 2);
+      const s = heroSet.baseScale;
       sp.scale.set(ev.flipX ? -s : s, s);
-      sp.rotation = ev.flipX ? -0.2 : 0.2;
       sp.tint = 0x8ee4fa;
-      sp.alpha = 0.38;
+      sp.alpha = 0.44;
       this.entityLayer.addChild(sp);
-      this.afterimages.push({ sprite: sp, life: 0.2, maxLife: 0.2 });
+      this.afterimages.push({ sprite: sp, life: 0.18, maxLife: 0.18 });
       this.particles.push({
         x: ev.x + (Math.random() - 0.5) * 14,
         y: ev.y + (Math.random() - 0.5) * 14,
         vx: (Math.random() - 0.5) * 45,
         vy: -25 - Math.random() * 35,
-        size: 3,
+        size: 4,
         color: 0xf6dc8d,
-        life: 0.3,
-        maxLife: 0.3,
+        life: 0.28,
+        maxLife: 0.28,
         star: true,
       });
     }
@@ -324,15 +323,23 @@ export class VfxSystem {
     for (const pk of sim.pickups) {
       const bob = Math.sin(sim.simTime * 5.5 + pk.id) * 3.5;
       if (pk.kind === 'xp') {
-        this.lootBeamGfx.circle(pk.x, pk.y + bob, 6).fill({ color: 0x66c7e8, alpha: 0.35 });
-        this.lootBeamGfx.circle(pk.x, pk.y + bob, 4).fill({ color: 0x93e4ff, alpha: 0.95 });
+        const px = Math.round(pk.x * 0.5) * 2;
+        const py = Math.round((pk.y + bob) * 0.5) * 2;
+        this.lootBeamGfx.rect(px - 6, py - 6, 12, 12).fill({ color: 0x66c7e8, alpha: 0.34 });
+        this.lootBeamGfx.rect(px - 4, py - 4, 8, 8).fill({ color: 0x93e4ff, alpha: 0.96 });
+        this.lootBeamGfx.rect(px - 2, py - 2, 4, 4).fill({ color: 0xffffff });
       } else if (pk.kind === 'credits') {
-        this.lootBeamGfx.circle(pk.x, pk.y + bob, 7.5).fill({ color: 0xd9a441, alpha: 0.35 });
-        this.lootBeamGfx.circle(pk.x, pk.y + bob, 5.2).fill({ color: 0xf1cf7a, alpha: 0.98 });
-        this.lootBeamGfx.circle(pk.x, pk.y + bob, 2.2).fill({ color: 0xfff8dc });
+        const px = Math.round(pk.x * 0.5) * 2;
+        const py = Math.round((pk.y + bob) * 0.5) * 2;
+        this.lootBeamGfx.rect(px - 6, py - 6, 12, 12).fill({ color: 0x191224, alpha: 0.72 });
+        this.lootBeamGfx.rect(px - 4, py - 4, 8, 8).fill({ color: 0xf1cf7a });
+        this.lootBeamGfx.rect(px - 2, py - 2, 4, 4).fill({ color: 0xfff8dc });
       } else if (pk.kind === 'heart') {
-        this.lootBeamGfx.circle(pk.x, pk.y + bob, 8.5).fill({ color: 0x36a664, alpha: 0.32 });
-        this.lootBeamGfx.circle(pk.x, pk.y + bob, 5.8).fill({ color: 0x6be094, alpha: 0.95 });
+        const px = Math.round(pk.x * 0.5) * 2;
+        const py = Math.round((pk.y + bob) * 0.5) * 2;
+        this.lootBeamGfx.rect(px - 6, py - 6, 12, 12).fill({ color: 0x191224, alpha: 0.72 });
+        this.lootBeamGfx.rect(px - 4, py - 4, 8, 8).fill({ color: 0x6be094 });
+        this.lootBeamGfx.rect(px - 2, py - 2, 4, 4).fill({ color: 0xdcfce7 });
       } else {
         const rarity = pk.rarity ?? 'common';
         const rMeta = RARITY_META[rarity];
@@ -394,17 +401,21 @@ export class VfxSystem {
       }
     }
 
-    // 4. Enemy Bullets ALWAYS on Top
+    // 4. Enemy Bullets ALWAYS on Top (Crisp 2x Pixel-Snapped Orbs with #191224 Ink Rim!)
     for (const ep of sim.enemyProjs.activeList) {
+      const px = Math.round(ep.x * 0.5) * 2;
+      const py = Math.round(ep.y * 0.5) * 2;
+      const rr = Math.max(4, Math.round(ep.radius * 0.5) * 2);
       const spd = Math.hypot(ep.vx, ep.vy);
       if (spd > 10) {
-        const tx = ep.x - (ep.vx / spd) * (ep.radius * 2.1);
-        const ty = ep.y - (ep.vy / spd) * (ep.radius * 2.1);
-        this.enemyBulletGfx.moveTo(tx, ty).lineTo(ep.x, ep.y).stroke({ color: ep.color, width: ep.radius * 1.1, alpha: 0.35 });
+        const tx = Math.round((ep.x - (ep.vx / spd) * (rr * 1.8)) * 0.5) * 2;
+        const ty = Math.round((ep.y - (ep.vy / spd) * (rr * 1.8)) * 0.5) * 2;
+        this.enemyBulletGfx.rect(tx - rr * 0.5, ty - rr * 0.5, rr, rr).fill({ color: ep.color, alpha: 0.42 });
       }
-      this.enemyBulletGfx.circle(ep.x, ep.y, ep.radius + 2.6).fill({ color: 0x160e09, alpha: 0.94 });
-      this.enemyBulletGfx.circle(ep.x, ep.y, ep.radius).fill({ color: ep.color });
-      this.enemyBulletGfx.circle(ep.x - ep.radius * 0.2, ep.y - ep.radius * 0.2, ep.radius * 0.45).fill({ color: 0xfff8e6 });
+      this.enemyBulletGfx.rect(px - rr - 2, py - rr, (rr + 2) * 2, rr * 2).fill({ color: 0x191224, alpha: 0.96 });
+      this.enemyBulletGfx.rect(px - rr, py - rr - 2, rr * 2, (rr + 2) * 2).fill({ color: 0x191224, alpha: 0.96 });
+      this.enemyBulletGfx.rect(px - rr, py - rr, rr * 2, rr * 2).fill({ color: ep.color });
+      this.enemyBulletGfx.rect(px - rr + 2, py - rr + 2, Math.max(4, rr - 2), Math.max(4, rr - 2)).fill({ color: 0xfff8e6 });
     }
   }
 
@@ -450,19 +461,17 @@ export class VfxSystem {
       pt.vx *= Math.pow(0.08, dt);
       pt.vy *= Math.pow(0.08, dt);
       const a = pt.life / pt.maxLife;
-      const sz = pt.size * a;
+      const px = Math.round(pt.x * 0.5) * 2;
+      const py = Math.round(pt.y * 0.5) * 2;
+      const sz = Math.max(2, Math.round((pt.size * a) * 0.5) * 2);
       if (pt.star) {
-        const arm = sz * 2.4;
-        this.vfxAddGfx
-          .moveTo(pt.x - arm, pt.y)
-          .lineTo(pt.x + arm, pt.y)
-          .moveTo(pt.x, pt.y - arm)
-          .lineTo(pt.x, pt.y + arm)
-          .stroke({ color: pt.color, width: Math.max(1, sz * 0.55), alpha: 0.92 * a });
-        this.vfxAddGfx.circle(pt.x, pt.y, sz * 0.6).fill({ color: 0xffffff, alpha: 0.95 * a });
+        const arm = Math.max(4, sz * 2);
+        this.vfxAddGfx.rect(px - arm, py - 1, arm * 2 + 2, 2).fill({ color: pt.color, alpha: 0.92 * a });
+        this.vfxAddGfx.rect(px - 1, py - arm, 2, arm * 2 + 2).fill({ color: pt.color, alpha: 0.92 * a });
+        this.vfxAddGfx.rect(px - 2, py - 2, 4, 4).fill({ color: 0xffffff, alpha: 0.98 * a });
       } else {
-        this.vfxAddGfx.circle(pt.x, pt.y, sz * 1.5).fill({ color: pt.color, alpha: 0.35 * a });
-        this.vfxAddGfx.circle(pt.x, pt.y, sz).fill({ color: pt.color, alpha: 0.95 * a });
+        this.vfxAddGfx.rect(px - sz, py - sz, sz * 2, sz * 2).fill({ color: pt.color, alpha: 0.34 * a });
+        this.vfxAddGfx.rect(px - sz * 0.5, py - sz * 0.5, sz, sz).fill({ color: pt.color, alpha: 0.96 * a });
       }
     }
 

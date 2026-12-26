@@ -185,8 +185,8 @@ export class EntitySync {
     for (const lp of sim.floor.torches) {
       const sp = new Sprite(lampSet.frames[0]);
       sp.anchor.set(0.5, 0.86);
-      sp.position.set(lp.x, lp.y);
-      sp.scale.set(lampSet.baseScale * 0.92);
+      sp.position.set(Math.round(lp.x * 0.5) * 2, Math.round(lp.y * 0.5) * 2);
+      sp.scale.set(lampSet.baseScale);
       sp.zIndex = lp.y;
       this.entityLayer.addChild(sp);
       this.lampSprites.push(sp);
@@ -223,7 +223,7 @@ export class EntitySync {
       this.playerTitleText.visible = true;
       this.playerTitleText.text = `【${title.name}】`;
       this.playerTitleText.style.fill = title.color;
-      this.playerTitleText.position.set(sim.player.x, sim.player.y - 54);
+      this.playerTitleText.position.set(Math.round(sim.player.x * 0.5) * 2, Math.round((sim.player.y - 68) * 0.5) * 2);
     } else {
       this.playerTitleText.visible = false;
     }
@@ -283,10 +283,11 @@ export class EntitySync {
 
       if (isPortal) {
         const set = this.assets.get(npc.spriteKey);
-        const pulse = 1 + Math.sin(sim.simTime * 2.8) * 0.015;
-        rig.root.position.set(wx, wy + 18);
+        const fIdx = Math.floor(sim.simTime * 5.5) % set.frames.length;
+        rig.sprite.texture = set.frames[fIdx];
+        rig.root.position.set(Math.round(wx * 0.5) * 2, Math.round((wy + 18) * 0.5) * 2);
         rig.root.zIndex = wy;
-        rig.sprite.scale.set(set.baseScale * (isNearby ? 1.04 : 1) * pulse);
+        rig.sprite.scale.set(set.baseScale);
         rig.sprite.rotation = 0;
         rig.sprite.y = 0;
         this.groundFxLayer.ellipse(wx, wy + 16, 42, 13).fill({ color: 0x160e09, alpha: 0.42 });
@@ -395,18 +396,21 @@ export class EntitySync {
       this.groundFxLayer.circle(os.x, os.y, os.radius).stroke({ color: 0xf6dc8d, width: 2.4, alpha: 0.92 });
     }
 
-    // 1.5 Interactive Event-Horizon Black Hole Spire Portal (Painted 60fps floating vortex!)
+    // 1.5 Interactive Event-Horizon Black Hole Spire Portal (4-Frame HD-Pixel Swirling Vortex!)
     const spPortal = sim.spire?.spirePortal;
     if (spPortal?.active) {
       const isWinPortal = spPortal.kind === 'victory';
       const pSet = this.assets.get('portal_blackhole');
+      const fIdx = Math.floor(sim.simTime * 7.0) % pSet.frames.length;
       this.spirePortalSprite.visible = true;
-      this.spirePortalSprite.texture = pSet.frames[0];
+      this.spirePortalSprite.texture = pSet.frames[fIdx];
       this.spirePortalSprite.tint = isWinPortal ? 0xffe49e : 0xffffff;
-      this.spirePortalSprite.position.set(spPortal.x, spPortal.y + Math.sin(sim.simTime * 3.2) * 3.5);
-      const scalePulse = 1 + Math.sin(sim.simTime * 4.2) * 0.045;
-      this.spirePortalSprite.scale.set(pSet.baseScale * (isWinPortal ? 1.15 : 1.0) * scalePulse);
-      this.spirePortalSprite.rotation = Math.sin(sim.simTime * 1.6) * 0.08;
+      this.spirePortalSprite.position.set(
+        Math.round(spPortal.x * 0.5) * 2,
+        Math.round((spPortal.y + Math.sin(sim.simTime * 3.2) * 3.0) * 0.5) * 2
+      );
+      this.spirePortalSprite.scale.set(pSet.baseScale);
+      this.spirePortalSprite.rotation = 0;
       this.spirePortalSprite.zIndex = spPortal.y - 6;
 
       const glowCol = isWinPortal ? 0xf6dc8d : 0xa855f7;

@@ -45,68 +45,70 @@ interface AtlasJson {
  * - V5 High-Res Hand-Painted 2D sprites (128px entities, 256px Bosses) render at ~0.46-0.56 scale
  *   so they display with ultra-crisp 2x Retina painterly brushwork at exact gameplay hitbox proportions!
  */
+const PIXEL_SCALE = 2.0;
+
 const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
-  // Cohesive Full-Body Hand-Painted Protagonist & Surgical 11-Part 2D Skeletal Rig (2-Bone Arms + 2-Bone Legs!)
-  student: { baseScale: 0.52 },
-  rig_hero_head: { baseScale: 1.0 },
-  rig_hero_torso: { baseScale: 1.0 },
-  rig_hero_upperarm_f: { baseScale: 1.0 },
-  rig_hero_forearm_f: { baseScale: 1.0 },
-  rig_hero_upperarm_b: { baseScale: 1.0 },
-  rig_hero_forearm_b: { baseScale: 1.0 },
-  rig_hero_thigh_f: { baseScale: 1.0 },
-  rig_hero_boot_f: { baseScale: 1.0 },
-  rig_hero_thigh_b: { baseScale: 1.0 },
-  rig_hero_boot_b: { baseScale: 1.0 },
-  rig_hero_cape: { baseScale: 1.0 },
+  // Hand-Crafted 41-Frame 3-Head-Tall JRPG HD-Pixel Protagonist (exact 2x integer pixel scale!)
+  student: { baseScale: PIXEL_SCALE },
+  hero_idle: { baseScale: PIXEL_SCALE },
+  hero_run: { baseScale: PIXEL_SCALE },
+  hero_run_sword: { baseScale: PIXEL_SCALE },
+  hero_guard: { baseScale: PIXEL_SCALE },
+  hero_dash: { baseScale: PIXEL_SCALE },
+  hero_dash_u: { baseScale: PIXEL_SCALE },
+  hero_atk1: { baseScale: PIXEL_SCALE },
+  hero_atk2: { baseScale: PIXEL_SCALE },
+  hero_atk3: { baseScale: PIXEL_SCALE },
+  hero_cast: { baseScale: PIXEL_SCALE },
+  hero_hurt: { baseScale: PIXEL_SCALE },
 
-  // Town NPCs (tall charismatic hand-painted 148px -> ~74px world height)
-  npc_mentor: { baseScale: 0.52 },
-  npc_blacksmith: { baseScale: 0.54 },
-  npc_merchant: { baseScale: 0.5 },
-  npc_armorer: { baseScale: 0.52 },
+  // 4-Frame HD-Pixel Town NPCs (41-43px native -> 82-86px at exact 2x!)
+  npc_mentor: { baseScale: PIXEL_SCALE },
+  npc_blacksmith: { baseScale: PIXEL_SCALE },
+  npc_merchant: { baseScale: PIXEL_SCALE },
+  npc_armorer: { baseScale: PIXEL_SCALE },
 
-  // Pets (96px -> ~42px world height)
-  pet_cat: { baseScale: 0.44 },
-  pet_owl: { baseScale: 0.44 },
-  pet_plane: { baseScale: 0.42 },
+  // 4-Frame HD-Pixel Companion Pets (22-26px native -> 44-52px at exact 2x!)
+  pet_cat: { baseScale: PIXEL_SCALE },
+  pet_owl: { baseScale: PIXEL_SCALE },
+  pet_plane: { baseScale: PIXEL_SCALE },
 
-  // Monsters (124-146px -> scaled by enemy.scale * scaleNorm ~ 0.34 -> ~62-84px crisp painted presence!)
-  origami: { baseScale: 0.48, scaleNorm: 0.34 },
-  ink_slime: { baseScale: 0.48, scaleNorm: 0.33 },
-  type_golem: { baseScale: 0.52, scaleNorm: 0.35 },
-  flask_imp: { baseScale: 0.48, scaleNorm: 0.34 },
-  coil_sentinel: { baseScale: 0.52, scaleNorm: 0.35 },
-  condenser: { baseScale: 0.52, scaleNorm: 0.35 },
-  ball_turret: { baseScale: 0.52, scaleNorm: 0.35 },
-  dumbbell_golem: { baseScale: 0.56, scaleNorm: 0.37 },
-  hourglass_wraith: { baseScale: 0.54, scaleNorm: 0.35 },
+  // 4-Frame HD-Pixel Dungeon Monsters (32-42px native -> 64-84px at exact 2x!)
+  origami: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  ink_slime: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  type_golem: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  flask_imp: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  coil_sentinel: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  condenser: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  ball_turret: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  dumbbell_golem: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  hourglass_wraith: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
 
-  // Sculpted High-Res Chapter Bosses (240-264px -> scaled by boss.scale * 0.36 ~ 0.70 -> ~175px epic Boss!)
-  boss_grimoire: { baseScale: 0.68, scaleNorm: 0.36 },
-  boss_reactor: { baseScale: 0.72, scaleNorm: 0.37 },
-  boss_coach: { baseScale: 0.74, scaleNorm: 0.37 },
-  boss_clock: { baseScale: 0.78, scaleNorm: 0.38 },
+  // 4-Frame Epic Octopath-Tier HD-Pixel Chapter Bosses (82-92px native -> 164-184px at exact 2x!)
+  boss_grimoire: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  boss_reactor: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  boss_coach: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
+  boss_clock: { baseScale: PIXEL_SCALE, scaleNorm: 1.0 },
 
-  // Hand-painted Held Weapons (132px -> ~56px crisp weapon!)
-  wpn_pen_blade: { baseScale: 0.44 },
-  wpn_cube_gun: { baseScale: 0.4 },
-  wpn_alch_cannon: { baseScale: 0.44 },
-  wpn_star_staff: { baseScale: 0.46 },
+  // Crisp HD-Pixel Held Weapons (28-34px native -> 56-68px at exact 2x!)
+  wpn_pen_blade: { baseScale: PIXEL_SCALE },
+  wpn_cube_gun: { baseScale: PIXEL_SCALE },
+  wpn_alch_cannon: { baseScale: PIXEL_SCALE },
+  wpn_star_staff: { baseScale: PIXEL_SCALE },
 
-  // Hand-painted World Props & Portals
-  crate: { baseScale: 0.48 },
-  chest: { baseScale: 0.52 },
-  shrine: { baseScale: 0.56 },
-  lamp: { baseScale: 0.56 },
-  portal_dungeon: { baseScale: 0.66 },
-  portal_blackhole: { baseScale: 0.66 },
-  portal_tower: { baseScale: 0.64 },
-  prop_bookshelf: { baseScale: 0.62 },
-  prop_forge_hearth: { baseScale: 0.66 },
-  prop_stall: { baseScale: 0.64 },
-  prop_weapon_rack: { baseScale: 0.64 },
-  prop_banner: { baseScale: 1.15 },
+  // HD-Pixel World Props & Animated Portals (exact 2x integer pixel scale!)
+  crate: { baseScale: PIXEL_SCALE },
+  chest: { baseScale: PIXEL_SCALE },
+  shrine: { baseScale: PIXEL_SCALE },
+  lamp: { baseScale: PIXEL_SCALE },
+  portal_dungeon: { baseScale: PIXEL_SCALE },
+  portal_blackhole: { baseScale: PIXEL_SCALE },
+  portal_tower: { baseScale: PIXEL_SCALE },
+  prop_bookshelf: { baseScale: PIXEL_SCALE },
+  prop_forge_hearth: { baseScale: PIXEL_SCALE },
+  prop_stall: { baseScale: PIXEL_SCALE },
+  prop_weapon_rack: { baseScale: PIXEL_SCALE },
+  prop_banner: { baseScale: 1.0 },
 };
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -133,21 +135,48 @@ function sliceCanvas(img: HTMLImageElement, rect: AtlasFrameRect, flashWhite: bo
   return c;
 }
 
-function createSoftGlowTexture(size = 128): Texture {
+/**
+ * Stepped pixel-art warm lantern halo texture (64x64 quantized bands with checkerboard dither edge!)
+ * Upscaled strictly nearest-neighbor so lighting integrates organically into our 2x HD-Pixel world!
+ */
+function createSteppedPixelGlowTexture(size = 64): Texture {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
+  const imgData = ctx.createImageData(size, size);
+  const d = imgData.data;
   const half = size / 2;
-  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.56)');
-  grad.addColorStop(0.62, 'rgba(255, 255, 255, 0.14)');
-  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  const bands = [
+    { r: 0.16, a: 1.0 },
+    { r: 0.32, a: 0.68 },
+    { r: 0.5, a: 0.42 },
+    { r: 0.68, a: 0.22 },
+    { r: 0.85, a: 0.1 },
+    { r: 0.96, a: 0.04 },
+  ];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const distNorm = Math.hypot(x + 0.5 - half, y + 0.5 - half) / half;
+      let alpha = 0;
+      for (const b of bands) {
+        if (distNorm <= b.r) {
+          alpha = b.a;
+          // Delicate Bayer checkerboard dither at the outer 2px rim of each light band
+          if (distNorm > b.r - 0.06 && (x + y) % 2 === 0) alpha *= 0.62;
+          break;
+        }
+      }
+      const idx = (y * size + x) * 4;
+      d[idx] = 255;
+      d[idx + 1] = 255;
+      d[idx + 2] = 255;
+      d[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
   const tex = Texture.from(c);
-  tex.source.scaleMode = 'linear';
+  tex.source.scaleMode = 'nearest';
   return tex;
 }
 
@@ -158,11 +187,11 @@ function canvasToTexture(c: HTMLCanvasElement, painted: boolean): Texture {
 }
 
 /**
- * Multi-Atlas Versioned Asset Registry (V5 Route A Hand-Painted 2D + Pixel UI Icons):
+ * Multi-Atlas Versioned Asset Registry (Unified 2x Integer HD-Pixel World + Pixel UI Icons):
  * - `ui_atlas`: crisp nearest-neighbor pixel icons for parchment/brass React HUD & modals.
- * - `act1_atlas`: fallback base props (e.g. banners).
- * - `painted_entities_atlas` + `painted_bosses_atlas`: high-res hand-painted 2D sprites
- *   with smooth linear sampling, overriding base world entities seamlessly!
+ * - `act1_atlas`: fallback architectural banners.
+ * - `hd_pixel_entities_atlas` + `hd_pixel_bosses_atlas`: 152 crisp nearest-neighbor HD-Pixel
+ *   animated sprites (41-frame 3-head JRPG Hero, 4-frame NPCs, Pets, Monsters, Bosses & Portals)!
  */
 export class AssetRegistry {
   private readonly sprites = new Map<string, CompiledSpriteTextures>();
@@ -171,8 +200,8 @@ export class AssetRegistry {
   readonly glowTexture: Texture;
 
   constructor() {
-    TextureSource.defaultOptions.scaleMode = 'linear';
-    this.glowTexture = createSoftGlowTexture(128);
+    TextureSource.defaultOptions.scaleMode = 'nearest';
+    this.glowTexture = createSteppedPixelGlowTexture(64);
   }
 
   async loadAll(): Promise<void> {
@@ -187,18 +216,18 @@ export class AssetRegistry {
     const [act1Img, act1Meta, entImg, entMeta, bossImg, bossMeta] = await Promise.all([
       import('../assets/act1_atlas.png'),
       import('../assets/act1_atlas.json'),
-      import('../assets/painted_entities_atlas.png'),
-      import('../assets/painted_entities_atlas.json'),
-      import('../assets/painted_bosses_atlas.png'),
-      import('../assets/painted_bosses_atlas.json'),
+      import('../assets/hd_pixel_entities_atlas.png'),
+      import('../assets/hd_pixel_entities_atlas.json'),
+      import('../assets/hd_pixel_bosses_atlas.png'),
+      import('../assets/hd_pixel_bosses_atlas.json'),
     ]);
 
-    // Load base fallback atlas first, then override with high-res hand-painted atlases!
+    // Load fallback base banners first, then override with unified 2x HD-Pixel atlases!
     await this.ingestAtlas(atlasKey, act1Img.default, act1Meta.default as AtlasJson, false);
-    await this.ingestAtlas('painted_entities', entImg.default, entMeta.default as AtlasJson, true);
-    await this.ingestAtlas('painted_bosses', bossImg.default, bossMeta.default as AtlasJson, true);
+    await this.ingestAtlas('hd_pixel_entities', entImg.default, entMeta.default as AtlasJson, false);
+    await this.ingestAtlas('hd_pixel_bosses', bossImg.default, bossMeta.default as AtlasJson, false);
 
-    // Alias prop_weapon_rack cleanly to the hand-painted merchant weapon/potion rack!
+    // Alias prop_weapon_rack cleanly to our HD-Pixel weapon/potion stall!
     const stall = this.sprites.get('prop_stall');
     if (stall) {
       this.sprites.set('prop_weapon_rack', stall);
@@ -220,7 +249,10 @@ export class AssetRegistry {
         continue;
       }
 
-      const clipMatch = frameName.match(/^(.+)_(idle|walk|attack)_(\d+)$/);
+      // Keep dedicated hero_* animation clips (`hero_idle_0..3`, `hero_run_0..7`, `hero_atk1_0..3`...) as first-class baseGroups!
+      const clipMatch = frameName.startsWith('hero_')
+        ? null
+        : frameName.match(/^(.+)_(idle|walk|attack)_(\d+)$/);
       if (clipMatch) {
         const [, key, clip, idxStr] = clipMatch;
         const clipName = clip as AnimClipName;
