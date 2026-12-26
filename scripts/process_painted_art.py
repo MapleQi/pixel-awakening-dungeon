@@ -305,23 +305,21 @@ def main():
     entities: dict[str, Image.Image] = {}
     bosses: dict[str, Image.Image] = {}
 
-    # 1. Hero Modular Puppet Parts (1x5 horizontal row)
-    hero_parts = slice_grid_sheet(
-        "hero_parts.jpg",
+    # 1. Cohesive Full-Body Hero 3-State Sheet (Idle / Run / Battle Stance — matching Town NPCs 100%!)
+    hero_full = slice_grid_sheet(
+        "hero_full.jpg",
         1,
-        5,
-        [["hero_head", "hero_torso", "hero_cape", "hero_boot", "hero_hand"]],
+        4,
+        [["hero_idle", "hero_run", None, "hero_combat"]],
         {
-            "hero_head": (104, 104),
-            "hero_torso": (104, 112),
-            "hero_cape": (124, 116),
-            "hero_boot": (68, 84),
-            "hero_hand": (68, 74),
+            "hero_idle": (132, 152),
+            "hero_run": (146, 152),
+            "hero_combat": (148, 152),
         },
     )
-    entities.update(hero_parts)
-    if hero_parts:
-        entities["student"] = compose_hero_preview(hero_parts)
+    entities.update(hero_full)
+    if "hero_idle" in hero_full:
+        entities["student"] = hero_full["hero_idle"]
 
     # 2. 4 Hand-Painted Weapons (2x2 grid)
     entities.update(

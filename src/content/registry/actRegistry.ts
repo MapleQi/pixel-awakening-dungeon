@@ -127,11 +127,11 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       lightOffsetY: -14,
     },
     { spriteKey: 'prop_weapon_rack', tileX: 19.8, tileY: 4.85, zOffset: -12 },
-    // Blacksmith Blazing Forge Hearth (Lower-Left)
+    // Blacksmith Blazing Forge Hearth (Lower-Left — clear of Hawk's label)
     {
       spriteKey: 'prop_forge_hearth',
-      tileX: 3.9,
-      tileY: 12.6,
+      tileX: 3.35,
+      tileY: 12.85,
       zOffset: -6,
       fps: 6.0,
       lightColor: 0xff8c2b,
@@ -139,11 +139,11 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       lightAlpha: 0.34,
       lightOffsetY: -16,
     },
-    // Merchant Apothecary Supply Stall (Lower-Right)
+    // Merchant Apothecary Supply Stall (Lower-Right — clear of Lina's label)
     {
       spriteKey: 'prop_stall',
-      tileX: 24.3,
-      tileY: 12.6,
+      tileX: 24.75,
+      tileY: 12.85,
       zOffset: -6,
       lightColor: 0xf6dc8d,
       lightScale: 2.1,

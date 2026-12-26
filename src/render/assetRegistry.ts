@@ -41,13 +41,11 @@ interface AtlasJson {
  *   so they display with ultra-crisp 2x Retina painterly brushwork at exact gameplay hitbox proportions!
  */
 const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
-  // Hero & Modular Puppet Parts
+  // Cohesive Full-Body Hand-Painted Protagonist (152px tall -> ~76px world height matching NPCs!)
   student: { baseScale: 0.52 },
-  hero_head: { baseScale: 0.44 },
-  hero_torso: { baseScale: 0.44 },
-  hero_cape: { baseScale: 0.46 },
-  hero_boot: { baseScale: 0.42 },
-  hero_hand: { baseScale: 0.4 },
+  hero_idle: { baseScale: 0.52 },
+  hero_run: { baseScale: 0.52 },
+  hero_combat: { baseScale: 0.52 },
 
   // Town NPCs (tall charismatic hand-painted 148px -> ~74px world height)
   npc_mentor: { baseScale: 0.52 },

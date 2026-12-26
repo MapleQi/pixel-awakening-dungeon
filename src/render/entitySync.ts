@@ -199,10 +199,8 @@ export class EntitySync {
     if (lampSet.frames.length > 1) {
       const lampIdx = Math.floor(sim.simTime * 7) % lampSet.frames.length;
       for (const ls of this.lampSprites) ls.texture = lampSet.frames[lampIdx];
-    } else {
-      const flick = 1 + Math.sin(sim.simTime * 8.5) * 0.015;
-      for (const ls of this.lampSprites) ls.scale.set(lampSet.baseScale * 0.96, lampSet.baseScale * flick);
     }
+    // Wrought-iron streetlamps stay 100% rigid & stationary; only the fire halo in LightingSystem flickers!
 
     for (const dp of this.decorProps) {
       if (dp.fps <= 0) continue;
