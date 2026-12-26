@@ -46,12 +46,14 @@ interface AtlasJson {
  *   so they display with ultra-crisp 2x Retina painterly brushwork at exact gameplay hitbox proportions!
  */
 const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
-  // Cohesive Full-Body Hand-Painted Protagonist & Surgical 2D Skeletal Rig Parts
+  // Cohesive Full-Body Hand-Painted Protagonist & Surgical 11-Part 2D Skeletal Rig (2-Bone Arms + 2-Bone Legs!)
   student: { baseScale: 0.52 },
   rig_hero_head: { baseScale: 1.0 },
   rig_hero_torso: { baseScale: 1.0 },
-  rig_hero_arm_front: { baseScale: 1.0 },
-  rig_hero_arm_back: { baseScale: 1.0 },
+  rig_hero_upperarm_f: { baseScale: 1.0 },
+  rig_hero_forearm_f: { baseScale: 1.0 },
+  rig_hero_upperarm_b: { baseScale: 1.0 },
+  rig_hero_forearm_b: { baseScale: 1.0 },
   rig_hero_thigh_f: { baseScale: 1.0 },
   rig_hero_boot_f: { baseScale: 1.0 },
   rig_hero_thigh_b: { baseScale: 1.0 },

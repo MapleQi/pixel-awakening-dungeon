@@ -213,43 +213,71 @@ def segment_hero_rig(
     torso_raw = _paint_joint_cap(torso_raw, 196, 228, 15, 17, NAVY_SHADOW, OUTLINE, 3, behind=True)
     torso_raw = _paint_joint_cap(torso_raw, 152, 330, 38, 20, TROUSER_SHADOW, OUTLINE, 2, behind=True)
 
-    # 3. FRONT ARM (Near viewer-left sleeved arm + gold cuff + leather glove; strip any touching crimson cape!)
-    arm_f_poly = _polygon_mask(
+    # 3. FRONT ARM — 2-BONE ARTICULATED (Pure Navy Upper Sleeve -> Elbow Ball Joint at y=274 -> Gold Cuff + Leather Glove!)
+    arm_f_upper_poly = _polygon_mask(
         h,
         w,
         [
             (84, 216),
             (118, 216),
             (116, 248),
-            (102, 284),
-            (108, 346),
-            (94, 362),
-            (64, 358),
-            (61, 284),
+            (104, 280),
+            (63, 280),
             (72, 232),
         ],
     )
-    arm_f_mask = arm_f_poly & (~is_crimson_cloth)
-    arm_f_raw = _extract_masked(arr, arm_f_mask)
-    arm_f_raw = _paint_joint_cap(arm_f_raw, 100, 228, 17, 17, NAVY_FILL, OUTLINE, 3, behind=True)
+    arm_f_upper_mask = arm_f_upper_poly & (~is_crimson_cloth)
+    arm_f_upper_raw = _extract_masked(arr, arm_f_upper_mask)
+    arm_f_upper_raw = _paint_joint_cap(arm_f_upper_raw, 100, 228, 17, 17, NAVY_FILL, OUTLINE, 3, behind=True)
+    arm_f_upper_raw = _paint_joint_cap(arm_f_upper_raw, 87, 274, 15, 13, NAVY_FILL, OUTLINE, 3, behind=True)
 
-    # 4. BACK ARM (Far viewer-right sleeved arm + leather glove; strip any touching crimson cloth!)
-    arm_b_poly = _polygon_mask(
+    arm_f_fore_poly = _polygon_mask(
+        h,
+        w,
+        [
+            (61, 266),
+            (105, 266),
+            (108, 346),
+            (94, 362),
+            (64, 358),
+            (61, 286),
+        ],
+    )
+    arm_f_fore_mask = arm_f_fore_poly & (~is_crimson_cloth)
+    arm_f_fore_raw = _extract_masked(arr, arm_f_fore_mask)
+    arm_f_fore_raw = _paint_joint_cap(arm_f_fore_raw, 87, 274, 15, 13, NAVY_FILL, OUTLINE, 3, behind=True)
+
+    # 4. BACK ARM — 2-BONE ARTICULATED (Pure Navy Upper Sleeve -> Elbow Ball Joint at y=274 -> Forearm + Leather Glove!)
+    arm_b_upper_poly = _polygon_mask(
         h,
         w,
         [
             (192, 214),
             (218, 214),
-            (238, 290),
-            (244, 352),
-            (204, 356),
-            (198, 290),
+            (235, 280),
+            (196, 280),
             (194, 240),
         ],
     )
-    arm_b_mask = arm_b_poly & (~is_crimson_cloth)
-    arm_b_raw = _extract_masked(arr, arm_b_mask)
-    arm_b_raw = _paint_joint_cap(arm_b_raw, 204, 228, 15, 16, NAVY_SHADOW, OUTLINE, 3, behind=True)
+    arm_b_upper_mask = arm_b_upper_poly & (~is_crimson_cloth)
+    arm_b_upper_raw = _extract_masked(arr, arm_b_upper_mask)
+    arm_b_upper_raw = _paint_joint_cap(arm_b_upper_raw, 204, 228, 15, 16, NAVY_SHADOW, OUTLINE, 3, behind=True)
+    arm_b_upper_raw = _paint_joint_cap(arm_b_upper_raw, 215, 274, 14, 13, NAVY_SHADOW, OUTLINE, 3, behind=True)
+
+    arm_b_fore_poly = _polygon_mask(
+        h,
+        w,
+        [
+            (196, 266),
+            (236, 266),
+            (244, 352),
+            (204, 356),
+            (198, 286),
+        ],
+    )
+    arm_b_fore_mask = arm_b_fore_poly & (~is_crimson_cloth)
+    arm_b_fore_raw = _extract_masked(arr, arm_b_fore_mask)
+    arm_b_fore_raw = _paint_joint_cap(arm_b_fore_raw, 215, 274, 14, 13, NAVY_SHADOW, OUTLINE, 3, behind=True)
 
     # 5. FRONT LEG — 2-BONE ARTICULATED (Pure dark trousers below coat hem y>=342 + rounded hip cap!)
     thigh_f_poly = _polygon_mask(
@@ -321,8 +349,10 @@ def segment_hero_rig(
     specs = [
         ("rig_hero_head", head_raw, 152.0, 164.0),
         ("rig_hero_torso", torso_raw, 152.0, 326.0),
-        ("rig_hero_arm_front", arm_f_raw, 100.0, 228.0),
-        ("rig_hero_arm_back", arm_b_raw, 204.0, 228.0),
+        ("rig_hero_upperarm_f", arm_f_upper_raw, 100.0, 228.0),
+        ("rig_hero_forearm_f", arm_f_fore_raw, 87.0, 274.0),
+        ("rig_hero_upperarm_b", arm_b_upper_raw, 204.0, 228.0),
+        ("rig_hero_forearm_b", arm_b_fore_raw, 215.0, 274.0),
         ("rig_hero_thigh_f", thigh_f_raw, 126.0, 338.0),
         ("rig_hero_boot_f", boot_f_raw, 112.0, 408.0),
         ("rig_hero_thigh_b", thigh_b_raw, 176.0, 338.0),
@@ -365,8 +395,10 @@ def render_pose_proof(
     for key in [
         "rig_hero_head",
         "rig_hero_torso",
-        "rig_hero_arm_front",
-        "rig_hero_arm_back",
+        "rig_hero_upperarm_f",
+        "rig_hero_forearm_f",
+        "rig_hero_upperarm_b",
+        "rig_hero_forearm_b",
         "rig_hero_thigh_f",
         "rig_hero_boot_f",
         "rig_hero_thigh_b",
@@ -403,29 +435,34 @@ def render_pose_proof(
     s = 220.0 / 506.0
     torso_y = 326.0
     # Angles are PixiJS-style clockwise degrees (Y-down):
-    #   Negative deg = swings FORWARD (right, +X)
+    #   Negative deg = swings FORWARD (right, +X) / elbow bends naturally FORWARD!
     #   Positive deg = swings BACKWARD (left, -X) / knee bends backward!
     poses = [
-        # (label, torso_rot, head_rot, af_rot, ab_rot, tf_rot, bf_rot, tb_rot, bb_rot, cape_deg)
-        ("IDLE", 0, 0, 0, 0, 0, 0, 0, 0, 128),
-        ("RUN_A", 8, -5, 42, -38, -32, 10, 34, 52, 174),
-        ("RUN_B", 8, -5, -40, 42, 34, 52, -32, 10, 168),
-        ("WINDUP", -12, 6, 148, -32, -16, 12, 22, 16, 152),
-        ("SLASH", 15, -9, -68, 56, -30, 10, 34, 30, 182),
+        # (label, torso, head, uaf, ef, uab, eb, tf, bf, tb, bb, cape_deg)
+        ("IDLE", 0, 0, 2, -16, -2, -14, 0, 0, 0, 0, 128),
+        ("RUN_A", 12, -8, 38, -72, -46, -82, -38, 8, 38, 56, 176),
+        ("RUN_B", 12, -8, -46, -82, 38, -72, 38, 56, -38, 8, 172),
+        ("WINDUP", -22, 10, -138, -56, -32, -55, -20, 16, 26, 24, 148),
+        ("SLASH", 24, -14, -46, -4, 58, -48, -42, 10, 44, 34, 184),
     ]
 
-    for idx, (_lbl, tr, hr, afr, abr, tfr, bfr, tbr, bbr, cdeg) in enumerate(poses):
+    for idx, (_lbl, tr, hr, uafr, efr, uabr, ebr, tfr, bfr, tbr, bbr, cdeg) in enumerate(poses):
         cx = 138 + idx * 245
         cy = 420
         rad_tr = math.radians(tr)
         # Cape trailing BEHIND back collar!
         draw_rotated("rig_hero_cape", cx - 10, cy - 48, cdeg, scale_x=0.68, scale_y=0.72)
 
-        # Back arm
+        # Back arm (2-bone shoulder -> elbow -> forearm)
         ab_dx, ab_dy = (204 - 152) * s, (228 - torso_y) * s
         ab_x = cx + ab_dx * math.cos(rad_tr) - ab_dy * math.sin(rad_tr)
         ab_y = cy + ab_dx * math.sin(rad_tr) + ab_dy * math.cos(rad_tr)
-        draw_rotated("rig_hero_arm_back", ab_x, ab_y, tr + abr)
+        draw_rotated("rig_hero_upperarm_b", ab_x, ab_y, tr + uabr)
+        eb_dx, eb_dy = (215 - 204) * s, (274 - 228) * s
+        rad_uab = math.radians(tr + uabr)
+        eb_x = ab_x + eb_dx * math.cos(rad_uab) - eb_dy * math.sin(rad_uab)
+        eb_y = ab_y + eb_dx * math.sin(rad_uab) + eb_dy * math.cos(rad_uab)
+        draw_rotated("rig_hero_forearm_b", eb_x, eb_y, tr + uabr + ebr)
 
         # Back leg (2-bone thigh -> knee -> boot)
         hb_x = cx + (176 - 152) * s
@@ -456,11 +493,16 @@ def render_pose_proof(
         hy = cy + n_dy * math.cos(rad_tr)
         draw_rotated("rig_hero_head", hx, hy, tr + hr)
 
-        # Front arm
+        # Front arm (2-bone shoulder -> elbow -> forearm)
         af_dx, af_dy = (100 - 152) * s, (228 - torso_y) * s
         af_x = cx + af_dx * math.cos(rad_tr) - af_dy * math.sin(rad_tr)
         af_y = cy + af_dx * math.sin(rad_tr) + af_dy * math.cos(rad_tr)
-        draw_rotated("rig_hero_arm_front", af_x, af_y, tr + afr)
+        draw_rotated("rig_hero_upperarm_f", af_x, af_y, tr + uafr)
+        ef_dx, ef_dy = (87 - 100) * s, (274 - 228) * s
+        rad_uaf = math.radians(tr + uafr)
+        ef_x = af_x + ef_dx * math.cos(rad_uaf) - ef_dy * math.sin(rad_uaf)
+        ef_y = af_y + ef_dx * math.sin(rad_uaf) + ef_dy * math.cos(rad_uaf)
+        draw_rotated("rig_hero_forearm_f", ef_x, ef_y, tr + uafr + efr)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     canvas.save(out_path)
