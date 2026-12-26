@@ -159,7 +159,8 @@ button {
   width: 44px;
   height: 44px;
   object-fit: contain;
-  image-rendering: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
   border-radius: 2px;
   background: var(--leather-well);
   border: 2px solid var(--brass-mid);
@@ -1009,24 +1010,26 @@ button {
 .pedestal-hero {
   position: relative;
   z-index: 3;
-  width: 118px;
-  height: 118px;
+  width: 110px;
+  height: 110px;
   object-fit: contain;
-  image-rendering: auto;
-  filter: drop-shadow(0 8px 6px rgba(16, 10, 6, 0.8));
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 6px 3px rgba(16, 10, 6, 0.85));
   animation: heroFloat 3.2s ease-in-out infinite;
 }
 
 .pedestal-cat {
   position: absolute;
   z-index: 4;
-  right: 22px;
-  bottom: 30px;
-  width: 60px;
-  height: 60px;
+  right: 18px;
+  bottom: 28px;
+  width: 62px;
+  height: 62px;
   object-fit: contain;
-  image-rendering: auto;
-  filter: drop-shadow(0 5px 4px rgba(16, 10, 6, 0.8));
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 4px 2px rgba(16, 10, 6, 0.85));
   animation: catHop 2.2s ease-in-out infinite;
 }
 
@@ -1037,8 +1040,8 @@ button {
 }
 .orbit-wpn {
   position: absolute;
-  width: 38px;
-  height: 38px;
+  width: 46px;
+  height: 46px;
   border-radius: 3px;
   background: var(--leather-well);
   border: 2px solid var(--ink-void);
@@ -1049,20 +1052,20 @@ button {
   animation: weaponHover 3s ease-in-out infinite;
 }
 .orbit-wpn.orbit-0 {
-  top: 8px;
-  left: 20px;
+  top: 4px;
+  left: 16px;
 }
 .orbit-wpn.orbit-1 {
-  top: 8px;
-  right: 20px;
+  top: 4px;
+  right: 16px;
 }
 .orbit-wpn.orbit-2 {
-  bottom: 24px;
-  left: 10px;
+  bottom: 20px;
+  left: 6px;
 }
 .orbit-wpn.orbit-3 {
-  top: 88px;
-  left: -10px;
+  top: 86px;
+  left: -14px;
 }
 
 /* Walnut-Bound Aged Parchment Proclamation Plaque */
@@ -2555,8 +2558,8 @@ button {
   50% { transform: translateY(-7px); }
 }
 @keyframes catHop {
-  0%, 100% { transform: translateY(0px) rotate(0deg); }
-  50% { transform: translateY(-5px) rotate(-3deg); }
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
 }
 @keyframes weaponHover {
   0%, 100% { transform: translateY(0px); }

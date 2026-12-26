@@ -167,6 +167,7 @@ export class EntitySync {
         style: new TextStyle({
           fontFamily: '"Noto Serif SC", "Songti SC", Georgia, serif',
           fontSize: 11.5,
+          lineHeight: 15,
           fontWeight: '900',
           fill: '#f8ecd3',
           align: 'center',
@@ -174,7 +175,7 @@ export class EntitySync {
         }),
       });
       lbl.anchor.set(0.5, 1);
-      lbl.position.set(wx, wy - (isPortal ? 104 : 76));
+      lbl.position.set(wx, wy - (isPortal ? 114 : 88));
       this.labelLayer.addChild(lbl);
       this.activeNpcLabels.set(npc.id, lbl);
     });
@@ -224,7 +225,7 @@ export class EntitySync {
       this.playerTitleText.visible = true;
       this.playerTitleText.text = `【${title.name}】`;
       this.playerTitleText.style.fill = title.color;
-      this.playerTitleText.position.set(Math.round(sim.player.x * 0.5) * 2, Math.round((sim.player.y - 68) * 0.5) * 2);
+      this.playerTitleText.position.set(Math.round(sim.player.x * 0.5) * 2, Math.round((sim.player.y - 76) * 0.5) * 2);
     } else {
       this.playerTitleText.visible = false;
     }
@@ -321,9 +322,17 @@ export class EntitySync {
       const pulse = 1 + Math.sin(sim.simTime * 5.5) * 0.08;
       this.groundFxLayer.circle(wx, wy + 8, (isPortal ? 50 : 36) * pulse).stroke({ color: 0xf6dc8d, width: 2.5, alpha: 0.88 });
       this.groundFxLayer.circle(wx, wy + 8, (isPortal ? 42 : 30) * pulse).stroke({ color: 0xc89131, width: 1.4, alpha: 0.65 });
+      const promptBob = Math.round(Math.sin(sim.simTime * 5) * 2);
+      const actionLabel =
+        sim.nearbyTownNpc.id === 'portal_dungeon'
+          ? '[E] 进入试炼塔'
+          : sim.nearbyTownNpc.id === 'portal_tower'
+            ? '[E] 查验推荐门'
+            : '[E] 交谈';
       this.npcInteractPrompt.visible = true;
-      this.npcInteractPrompt.text = `[E] 交谈 · ${sim.nearbyTownNpc.name}`;
-      this.npcInteractPrompt.position.set(wx, wy - (isPortal ? 108 : 96));
+      this.npcInteractPrompt.text = actionLabel;
+      // Clear 12px vertical gap strictly ABOVE the 2-line NPC/portal name label (zero overlap!)
+      this.npcInteractPrompt.position.set(wx, wy - (isPortal ? 156 : 130) + promptBob);
     } else {
       this.npcInteractPrompt.visible = false;
     }

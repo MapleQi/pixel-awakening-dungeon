@@ -40,12 +40,14 @@ interface AtlasJson {
 
 /**
  * V6 Production HD-Pixel Scale Calibration (TILE_SIZE = 40px):
- * - Protagonist native 110px pixel grid -> 0.80x scale = crisp 88px upright / 80px sprint (matches 88px NPCs 1:1!).
- * - All World Entities (NPCs, Pets, Monsters, Monumental Bosses, Portals, Props, Weapons) are compiled
- *   strictly at 1:1 gameplay dimensions (`baseScale = 1.0`) for razor-sharp nearest-neighbor rendering!
+ * - Protagonist native 110px pixel grid -> 0.74x scale = crisp 81px nimble Academy apprentice.
+ * - All World Entities (NPCs 108-118px -> 82-90px, Monsters, Giant Bosses, Portals, Props, Weapons)
+ *   are compiled at the EXACT same ~110px-class HD-pixel density (`WORLD_SCALE = 0.76`) so Hero,
+ *   NPCs, Pets, and Props share IDENTICAL razor-sharp 32-bit pixel clarity AND natural proportions!
  */
-const HERO_SCALE = 0.8;
-const WORLD_SCALE = 1.0;
+const HERO_SCALE = 0.74;
+const WORLD_SCALE = 0.76;
+const PET_SCALE = 0.74;
 
 const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
   // V6 20-Frame Midnight-Navy Starlight Spellsword Protagonist
@@ -62,16 +64,16 @@ const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
   hero_cast: { baseScale: HERO_SCALE },
   hero_hurt: { baseScale: HERO_SCALE },
 
-  // Town NPCs (86-90px native 1:1)
+  // Town NPCs (108-118px native -> 82-90px world, naturally matching/slightly taller than 81px Hero!)
   npc_mentor: { baseScale: WORLD_SCALE },
   npc_blacksmith: { baseScale: WORLD_SCALE },
   npc_merchant: { baseScale: WORLD_SCALE },
   npc_armorer: { baseScale: WORLD_SCALE },
 
-  // Companion Pets (42-52px native 1:1)
-  pet_cat: { baseScale: WORLD_SCALE },
-  pet_owl: { baseScale: WORLD_SCALE },
-  pet_plane: { baseScale: WORLD_SCALE },
+  // Companion Pets (52-66px native -> 38-49px world AND razor-sharp 1:1 62px on TitleScreen!)
+  pet_cat: { baseScale: PET_SCALE },
+  pet_owl: { baseScale: PET_SCALE },
+  pet_plane: { baseScale: PET_SCALE },
 
   // 9 Dungeon Monsters (66-96px native 1:1)
   origami: { baseScale: WORLD_SCALE, scaleNorm: 1.0 },

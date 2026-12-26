@@ -68,7 +68,7 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
   it('validates complete referential integrity across Acts, Town, Chapters, Items, Recipes, Enemies, Quests, and V6 Split Atlases', () => {
     const uiFrames = new Set(Object.keys(uiAtlas.frames));
     const act1Sprites = collectBaseSpriteKeys({ ...v6HeroAtlas.frames, ...v6WorldAtlas.frames });
-    expect(Object.keys(v6TilesetAtlas.frames).length).toBe(16);
+    expect(Object.keys(v6TilesetAtlas.frames).length).toBe(18);
     const allMaterials = getAllMaterials();
     const itemById = new Map(ITEM_TEMPLATES.map((t) => [t.id, t]));
     const petById = new Set(PETS.map((p) => p.id));

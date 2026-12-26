@@ -14,7 +14,7 @@ import json
 import math
 import os
 from collections import deque
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 from scipy.ndimage import binary_fill_holes
 
@@ -259,9 +259,13 @@ def slice_grid_cells(img_path, n_rows, n_cols, mask_br_watermark=False):
     return cells
 
 
-def resize_pixel_crisp(rgba_arr, target_h=None, target_w=None, max_box=None, wipe_pink=True):
-    im = Image.fromarray(rgba_arr)
-    w, h = im.size
+def resize_pixel_crisp(rgba_arr, target_h=None, target_w=None, max_box=None, wipe_pink=True, enhance_ink=True):
+    # ALWAYS trim empty transparent borders FIRST so target_h/target_w/max_box reflect true visible art size!
+    rgba_arr = trim_rgba(rgba_arr)
+    h, w, _ = rgba_arr.shape
+    if w == 0 or h == 0:
+        return rgba_arr
+
     if max_box is not None:
         bw, bh = max_box
         scale = min(bw / w, bh / h)
@@ -286,11 +290,57 @@ def resize_pixel_crisp(rgba_arr, target_h=None, target_w=None, max_box=None, wip
     alpha = resized[:, :, 3]
     out = np.zeros((nh, nw, 4), dtype=np.uint8)
     keep = alpha >= 105
-    safe_a = np.maximum(alpha[keep] / 255.0, 0.35)
+    safe_a = np.maximum(alpha[keep] / 255.0, 0.38)
     out[keep, 0] = np.clip(resized[keep, 0] / safe_a, 0, 255).astype(np.uint8)
     out[keep, 1] = np.clip(resized[keep, 1] / safe_a, 0, 255).astype(np.uint8)
     out[keep, 2] = np.clip(resized[keep, 2] / safe_a, 0, 255).astype(np.uint8)
     out[keep, 3] = 255
+
+    # Crisp pixel-art edge sharpening inside opaque region (prevents Lanczos softness!)
+    rgb_im = Image.fromarray(out[:, :, :3]).filter(ImageFilter.UnsharpMask(radius=1.0, percent=165, threshold=2))
+    sharp_rgb = np.array(rgb_im, dtype=np.float32)
+    out[keep, :3] = np.clip(sharp_rgb[keep], 0, 255).astype(np.uint8)
+
+    # Preserve crisp dark-indigo (#141024) 32-bit pixel-art ink outlines from the full-res source
+    if enhance_ink and (nw < w or nh < h):
+        orig_lum = (
+            0.299 * rgba_arr[:, :, 0].astype(np.float32)
+            + 0.587 * rgba_arr[:, :, 1].astype(np.float32)
+            + 0.114 * rgba_arr[:, :, 2].astype(np.float32)
+        )
+        orig_ink = ((rgba_arr[:, :, 3] > 140) & (orig_lum < 54)).astype(np.uint8) * 255
+        ink_im = Image.fromarray(orig_ink)
+        if min(nw / w, nh / h) < 0.42:
+            ink_im = ink_im.filter(ImageFilter.MaxFilter(3))
+        ink_map = np.array(ink_im.resize((nw, nh), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+
+        cur_lum = (
+            0.299 * out[:, :, 0].astype(np.float32)
+            + 0.587 * out[:, :, 1].astype(np.float32)
+            + 0.114 * out[:, :, 2].astype(np.float32)
+        )
+        ink_sel = keep & (ink_map > 0.36) & (cur_lum < 118.0)
+        if np.any(ink_sel):
+            strength = np.clip((ink_map[ink_sel] - 0.28) * 1.15, 0.0, 0.78)[:, None]
+            ink_col = np.array([20.0, 16.0, 36.0], dtype=np.float32)
+            blended = out[ink_sel, :3].astype(np.float32) * (1.0 - strength) + ink_col * strength
+            out[ink_sel, :3] = np.clip(blended, 0, 255).astype(np.uint8)
+
+        # Clean 1px outer silhouette contour consolidation matching Hero's exact #141024 ink rim
+        a_bool = out[:, :, 3] > 0
+        outer = np.zeros_like(a_bool)
+        outer[1:, :] |= a_bool[1:, :] & (~a_bool[:-1, :])
+        outer[:-1, :] |= a_bool[:-1, :] & (~a_bool[1:, :])
+        outer[:, 1:] |= a_bool[:, 1:] & (~a_bool[:, :-1])
+        outer[:, :-1] |= a_bool[:, :-1] & (~a_bool[:, 1:])
+        outer[0, :] |= a_bool[0, :]
+        outer[-1, :] |= a_bool[-1, :]
+        outer[:, 0] |= a_bool[:, 0]
+        outer[:, -1] |= a_bool[:, -1]
+        rim_sel = outer & (cur_lum < 135.0) & (ink_map > 0.16)
+        if np.any(rim_sel):
+            ink_col = np.array([22.0, 17.0, 38.0], dtype=np.float32)
+            out[rim_sel, :3] = np.clip(out[rim_sel, :3].astype(np.float32) * 0.42 + ink_col * 0.58, 0, 255).astype(np.uint8)
 
     if wipe_pink:
         r, g, b = out[:, :, 0].astype(int), out[:, :, 1].astype(int), out[:, :, 2].astype(int)
@@ -456,35 +506,38 @@ def build_v6_hero_atlas():
 
 # ---------------------------------------------------------------------------
 # 2. PRODUCTION WORLD ATLAS (`v6_world_atlas.png` / `.json`)
-# Calibrated strictly to 1:1 gameplay TILE_SIZE=40px scale (baseScale = 1.0!)
+# Unified 110px-class 32-bit HD-Pixel density matching Hero (`v6_hero_atlas`) 1:1!
+# Rendered in PixiJS at `WORLD_SCALE = 0.76` (matching `HERO_SCALE = 0.74`) so Hero,
+# NPCs, Pets, Props, Monsters & Bosses share IDENTICAL razor-sharp pixel clarity,
+# AND Title Screen / Portraits render crisp native 62px-118px art with zero blur!
 # ---------------------------------------------------------------------------
 def build_v6_world_atlas():
     specs = []
 
-    # 4 Town NPCs + 3 Companion Pets (matching Hero ~86px standing height!)
+    # 4 Town NPCs (108-118px native -> 82-90px world vs Hero 81px!) + 3 Companion Pets (52-66px native -> crisp 1:1 on TitleScreen!)
     npc_cells = slice_grid_cells(os.path.join(RAW_DIR, "npcs_pets.jpg"), 2, 4)
     npc_defs = [
-        ("npc_mentor_0", 88, False, 0.44, 0.94),
-        ("npc_blacksmith_0", 90, False, 0.50, 0.94),
-        ("npc_armorer_0", 90, False, 0.48, 0.94),
-        ("npc_merchant_0", 86, False, 0.50, 0.94),
-        ("pet_cat_0", 46, False, 0.52, 0.94),
-        ("pet_owl_0", 52, False, 0.50, 0.90),
-        ("pet_plane_0", 42, False, 0.50, 0.80),
+        ("npc_mentor_0", 114, False, 0.44, 0.96),
+        ("npc_blacksmith_0", 118, False, 0.50, 0.96),
+        ("npc_armorer_0", 116, False, 0.48, 0.96),
+        ("npc_merchant_0", 108, False, 0.50, 0.96),
+        ("pet_cat_0", 62, False, 0.52, 0.96),
+        ("pet_owl_0", 66, False, 0.50, 0.90),
+        ("pet_plane_0", 52, False, 0.50, 0.80),
     ]
     for cell, (name, th, vglow, ax, ay) in zip(npc_cells[:7], npc_defs):
         rgba = resize_pixel_crisp(chroma_key_hd(cell, keep_violet_glow=vglow), target_h=th)
         specs.append((name, rgba, ax, ay))
 
-    # 6 Ch.1-2 Monsters (exact spriteKeys from src/content/enemies.ts!)
+    # 6 Ch.1-2 Monsters (exact spriteKeys from src/content/enemies.ts, matched to 110px pixel density!)
     m12_cells = slice_grid_cells(os.path.join(RAW_DIR, "monsters_1_2.jpg"), 2, 3)
     m12_defs = [
-        ("origami_0", 78, False, 0.50, 0.86),
-        ("ink_slime_0", 66, False, 0.50, 0.92),
-        ("type_golem_0", 76, False, 0.50, 0.92),
-        ("flask_imp_0", 74, False, 0.50, 0.94),
-        ("coil_sentinel_0", 82, False, 0.50, 0.90),
-        ("condenser_0", 86, False, 0.50, 0.94),
+        ("origami_0", 96, False, 0.50, 0.86),
+        ("ink_slime_0", 78, False, 0.50, 0.94),
+        ("type_golem_0", 96, False, 0.50, 0.94),
+        ("flask_imp_0", 90, False, 0.50, 0.95),
+        ("coil_sentinel_0", 104, False, 0.50, 0.90),
+        ("condenser_0", 108, False, 0.50, 0.95),
     ]
     for cell, (name, th, vglow, ax, ay) in zip(m12_cells, m12_defs):
         rgba = resize_pixel_crisp(chroma_key_hd(cell, keep_violet_glow=vglow), target_h=th)
@@ -493,25 +546,25 @@ def build_v6_world_atlas():
     # 3 Ch.3-4 Monsters + 3 Portals
     m34_cells = slice_grid_cells(os.path.join(RAW_DIR, "monsters_3_4_portals.jpg"), 2, 3)
     m34_defs = [
-        ("ball_turret_0", 76, False, 0.50, 0.92),
-        ("dumbbell_golem_0", 96, False, 0.50, 0.94),
-        ("hourglass_wraith_0", 86, True, 0.50, 0.90),
-        ("portal_dungeon_0", 122, False, 0.50, 0.94),
-        ("portal_blackhole_0", 116, True, 0.50, 0.52),
-        ("portal_tower_0", 128, False, 0.50, 0.94),
+        ("ball_turret_0", 94, False, 0.50, 0.94),
+        ("dumbbell_golem_0", 120, False, 0.50, 0.95),
+        ("hourglass_wraith_0", 110, True, 0.50, 0.90),
+        ("portal_dungeon_0", 160, False, 0.50, 0.95),
+        ("portal_blackhole_0", 148, True, 0.50, 0.52),
+        ("portal_tower_0", 166, False, 0.50, 0.95),
     ]
     for cell, (name, th, vglow, ax, ay) in zip(m34_cells, m34_defs):
         rgba = resize_pixel_crisp(chroma_key_hd(cell, keep_violet_glow=vglow), target_h=th)
         specs.append((name, rgba, ax, ay))
 
-    # 4 Monumental Giant Chapter Bosses (~180-196px = >2x Hero height!)
+    # 4 Monumental Giant Chapter Bosses (224-248px native -> 170-188px world = >2x Hero height!)
     b12_cells = slice_grid_cells(os.path.join(RAW_DIR, "bosses_1_2.jpg"), 1, 2)
     b34_cells = slice_grid_cells(os.path.join(RAW_DIR, "bosses_3_4.jpg"), 1, 2)
     boss_defs = [
-        (b12_cells[0], "boss_grimoire_0", 180, False, 0.50, 0.82),
-        (b12_cells[1], "boss_reactor_0", 184, False, 0.50, 0.88),
-        (b34_cells[0], "boss_coach_0", 184, False, 0.48, 0.88),
-        (b34_cells[1], "boss_clock_0", 196, False, 0.50, 0.84),
+        (b12_cells[0], "boss_grimoire_0", 224, False, 0.50, 0.82),
+        (b12_cells[1], "boss_reactor_0", 236, False, 0.50, 0.88),
+        (b34_cells[0], "boss_coach_0", 236, False, 0.48, 0.88),
+        (b34_cells[1], "boss_clock_0", 248, False, 0.50, 0.84),
     ]
     for cell, name, th, vglow, ax, ay in boss_defs:
         rgba = resize_pixel_crisp(chroma_key_hd(cell, keep_violet_glow=vglow), target_h=th)
@@ -520,14 +573,14 @@ def build_v6_world_atlas():
     # 8 Town & Dungeon Props (matching exact spriteKeys in actRegistry.ts & entitySync.ts!)
     prop_cells = slice_grid_cells(os.path.join(RAW_DIR, "props.jpg"), 2, 4)
     prop_defs = [
-        ("prop_bookshelf_0", 104, 0.50, 0.88),
-        ("prop_forge_hearth_0", 108, 0.50, 0.88),
-        ("prop_stall_0", 104, 0.50, 0.88),
-        ("lamp_0", 104, 0.50, 0.94),
-        ("chest_0", 58, 0.50, 0.82),
-        ("crate_0", 54, 0.50, 0.82),
-        ("shrine_0", 76, 0.50, 0.86),
-        ("prop_banner_0", 66, 0.50, 0.72),
+        ("prop_bookshelf_0", 132, 0.50, 0.90),
+        ("prop_forge_hearth_0", 138, 0.50, 0.90),
+        ("prop_stall_0", 132, 0.50, 0.90),
+        ("lamp_0", 136, 0.50, 0.95),
+        ("chest_0", 72, 0.50, 0.84),
+        ("crate_0", 68, 0.50, 0.84),
+        ("shrine_0", 96, 0.50, 0.88),
+        ("prop_banner_0", 84, 0.50, 0.72),
     ]
     for cell, (name, th, ax, ay) in zip(prop_cells, prop_defs):
         rgba = resize_pixel_crisp(chroma_key_hd(cell), target_h=th)
@@ -536,10 +589,10 @@ def build_v6_world_atlas():
     # 4 Core Arcane Weapons (crisp held weapon overlay scale!)
     wpn_cells = slice_grid_cells(os.path.join(RAW_DIR, "weapons.jpg"), 2, 2)
     wpn_defs = [
-        ("wpn_pen_blade_0", 70, 0.24, 0.50),
-        ("wpn_cube_gun_0", 58, 0.28, 0.54),
-        ("wpn_alch_cannon_0", 66, 0.34, 0.54),
-        ("wpn_star_staff_0", 76, 0.32, 0.50),
+        ("wpn_pen_blade_0", 88, 0.24, 0.50),
+        ("wpn_cube_gun_0", 72, 0.28, 0.54),
+        ("wpn_alch_cannon_0", 84, 0.34, 0.54),
+        ("wpn_star_staff_0", 96, 0.32, 0.50),
     ]
     for cell, (name, tw, ax, ay) in zip(wpn_cells, wpn_defs):
         rgba = resize_pixel_crisp(chroma_key_hd(cell), target_w=tw)
@@ -547,7 +600,7 @@ def build_v6_world_atlas():
 
     specs_sorted = sorted(specs, key=lambda item: item[1].shape[0], reverse=True)
     pad = 4
-    atlas_w = 1400
+    atlas_w = 1600
     cx, cy, row_h = pad, pad, 0
     placements = []
     for name, rgba, ax, ay in specs_sorted:
@@ -579,14 +632,17 @@ def build_v6_world_atlas():
 
 
 # ---------------------------------------------------------------------------
-# 3. PRODUCTION 4x4 SEAMLESS TILESET (`v6_tileset_atlas.png` / `.json`)
-# Exact 40x40 native pixel tiles matching TILE_SIZE = 40px 1:1!
+# 3. PRODUCTION 4x4 SEAMLESS TILESET + HI-RES CENTERPIECE MEDALLIONS (`v6_tileset_atlas.png`)
+# Exact 40x40 native pixel tiles matching TILE_SIZE=40px 1:1 + crisp 160x160 medallions!
 # ---------------------------------------------------------------------------
 def build_v6_tileset_atlas():
     src = Image.open(os.path.join(RAW_DIR, "tileset_4x4.jpg")).convert("RGB")
     W, H = src.size
     tile_sz = 40  # Exact 1:1 match to sim/world/tileGrid.ts TILE_SIZE = 40!
-    atlas = Image.new("RGBA", (tile_sz * 4, tile_sz * 4), (0, 0, 0, 255))
+    med_sz = 160  # Crisp 1:1 medallion resolution for Plaza Astrolabe & Trial Spire Center Seal!
+    atlas_w = tile_sz * 4 + med_sz * 2  # 480x160 compact strip!
+    atlas_h = tile_sz * 4               # 160px tall
+    atlas = Image.new("RGBA", (atlas_w, atlas_h), (0, 0, 0, 255))
     tile_names = [
         "tile_plaza_sandstone", "tile_plaza_marble", "tile_plaza_carpet", "tile_plaza_astrolabe",
         "tile_ch1_mossy", "tile_ch1_pages", "tile_ch1_wall", "tile_ch1_window",
@@ -594,22 +650,38 @@ def build_v6_tileset_atlas():
         "tile_ch4_starstone", "tile_ch4_gears", "tile_ch4_wall", "tile_ch4_compass",
     ]
     frames = {}
+    hi_crops = {}
     for idx, name in enumerate(tile_names):
         r, c = idx // 4, idx % 4
         x0 = int(round(c * W / 4)) + 4
         y0 = int(round(r * H / 4)) + 4
         x1 = int(round((c + 1) * W / 4)) - 4
         y1 = int(round((r + 1) * H / 4)) - 4
-        crop = src.crop((x0, y0, x1, y1)).resize((tile_sz, tile_sz), Image.Resampling.LANCZOS)
+        raw_crop = src.crop((x0, y0, x1, y1))
+        if name in ("tile_plaza_astrolabe", "tile_ch4_compass"):
+            hi_crops[name] = raw_crop
+        crop = raw_crop.resize((tile_sz, tile_sz), Image.Resampling.LANCZOS)
+        crop = crop.filter(ImageFilter.UnsharpMask(radius=0.8, percent=120, threshold=2))
         atlas.paste(crop, (c * tile_sz, r * tile_sz))
         frames[name] = {"x": c * tile_sz, "y": r * tile_sz, "w": tile_sz, "h": tile_sz}
+
+    # Pack razor-sharp 160x160 centerpiece medallions directly beside the 4x4 grid!
+    for mi, (base_name, hi_name) in enumerate([
+        ("tile_plaza_astrolabe", "tile_plaza_astrolabe_hi"),
+        ("tile_ch4_compass", "tile_ch4_compass_hi"),
+    ]):
+        med = hi_crops[base_name].resize((med_sz, med_sz), Image.Resampling.LANCZOS)
+        med = med.filter(ImageFilter.UnsharpMask(radius=1.0, percent=140, threshold=2))
+        gx = tile_sz * 4 + mi * med_sz
+        atlas.paste(med, (gx, 0))
+        frames[hi_name] = {"x": gx, "y": 0, "w": med_sz, "h": med_sz}
 
     out_png = os.path.join(ASSETS_DIR, "v6_tileset_atlas.png")
     out_json = os.path.join(ASSETS_DIR, "v6_tileset_atlas.json")
     atlas.save(out_png)
     with open(out_json, "w", encoding="utf-8") as f:
-        json.dump({"atlas": "v6_tileset_atlas.png", "mode": "pixel", "width": tile_sz * 4, "height": tile_sz * 4, "frames": frames}, f, indent=2)
-    print(f"Compiled v6_tileset_atlas: {tile_sz*4}x{tile_sz*4} (16 tiles @ {tile_sz}x{tile_sz})")
+        json.dump({"atlas": "v6_tileset_atlas.png", "mode": "pixel", "width": atlas_w, "height": atlas_h, "frames": frames}, f, indent=2)
+    print(f"Compiled v6_tileset_atlas: {atlas_w}x{atlas_h} ({len(frames)} tiles/medallions)")
 
 
 # ---------------------------------------------------------------------------
