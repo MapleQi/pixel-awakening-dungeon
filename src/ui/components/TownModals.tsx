@@ -751,8 +751,8 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
               </span>
               <input
                 type="range"
-                min={65}
-                max={145}
+                min={70}
+                max={130}
                 step={5}
                 value={Math.round(bridge.renderer.cameraViewSize * 100)}
                 onChange={(e) => bridge.setCameraViewSize(Number(e.target.value) / 100)}
@@ -765,10 +765,10 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
             </div>
             <div className="view-preset-row">
               {[
-                { label: '特写 75%', val: 0.75 },
+                { label: '特写 70%', val: 0.7 },
                 { label: '标准 100%', val: 1.0 },
-                { label: '宽广 125%', val: 1.25 },
-                { label: '全景 145%', val: 1.45 },
+                { label: '宽广 115%', val: 1.15 },
+                { label: '全景 130%', val: 1.3 },
               ].map((preset) => {
                 const isActive = Math.abs(bridge.renderer.cameraViewSize - preset.val) < 0.025;
                 return (

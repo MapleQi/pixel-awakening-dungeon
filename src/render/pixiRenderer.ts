@@ -8,9 +8,10 @@ import { bakeSceneTilemap } from './tilemapBaker';
 import { TitleBackdrop } from './titleBackdrop';
 import { VfxSystem } from './vfxSystem';
 
-const CAMERA_PREFS_KEY = 'starlight_camera_prefs_v1';
-export const CAMERA_VIEW_MIN = 0.65;
-export const CAMERA_VIEW_MAX = 1.45;
+const CAMERA_PREFS_KEY = 'starlight_camera_prefs_v2';
+const CAMERA_VIEW_BASE_REF = 0.65;
+export const CAMERA_VIEW_MIN = 0.7;
+export const CAMERA_VIEW_MAX = 1.3;
 export const CAMERA_VIEW_DEFAULT = 1.0;
 
 /**
@@ -78,7 +79,7 @@ export class PixiRenderer {
   getTargetZoom(): number {
     const screenH = this.app?.screen?.height ?? 800;
     const baseZoom = screenH < 460 ? 0.75 : screenH < 640 ? 0.85 : 1.0;
-    return baseZoom / this.cameraViewSize;
+    return baseZoom / (CAMERA_VIEW_BASE_REF * this.cameraViewSize);
   }
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
