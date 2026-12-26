@@ -39,8 +39,8 @@ export const TITLES: TitleDef[] = [
     conditionDesc: '任意装备强化达到 +5',
     condition: { type: 'enhance_any', targetLevel: 5 },
     passiveBonuses: [
-      { stat: 'damage', kind: 'pct', value: 0.04 },
-      { stat: 'armor', kind: 'flat', value: 0.02 },
+      { stat: 'damage', kind: 'pct', value: 0.03 },
+      { stat: 'armor', kind: 'flat', value: 14 },
     ],
   },
   {

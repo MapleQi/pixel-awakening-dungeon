@@ -158,6 +158,8 @@ button {
 .pixel-avatar {
   width: 44px;
   height: 44px;
+  object-fit: contain;
+  image-rendering: auto;
   border-radius: 2px;
   background: var(--leather-well);
   border: 2px solid var(--brass-mid);
@@ -817,10 +819,10 @@ button {
 
 .vctrl-right-cluster {
   position: fixed;
-  right: calc(16px + env(safe-area-inset-right));
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  width: 186px;
-  height: 170px;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  width: 230px;
+  height: 210px;
   pointer-events: none;
 }
 
@@ -864,16 +866,46 @@ button {
 
 .vctrl-dash {
   right: 92px;
-  bottom: 6px;
-  width: 58px;
-  height: 58px;
+  bottom: 4px;
+  width: 56px;
+  height: 56px;
+}
+
+.vctrl-skill {
+  right: 88px;
+  bottom: 68px;
+  width: 60px;
+  height: 60px;
+  background: radial-gradient(circle at 35% 30%, #2b5b84, #183652 70%, #0f2236 100%);
+  box-shadow: inset 0 0 0 1.8px #78c6ff, 0 4px 0 rgba(16, 10, 6, 0.8);
+}
+
+.vctrl-ult {
+  right: 152px;
+  bottom: 42px;
+  width: 56px;
+  height: 56px;
+  background: radial-gradient(circle at 35% 30%, #5b3b12, #2b1a09 80%);
+  box-shadow: inset 0 0 0 1.8px var(--brass-mid), 0 4px 0 rgba(16, 10, 6, 0.8);
+}
+.vctrl-ult.ready {
+  opacity: 1;
+  background: radial-gradient(circle at 35% 30%, #f6dc8d, #b87c24 65%, #73480d 100%);
+  color: var(--ink-void);
+  box-shadow: inset 0 0 0 2px #fff5d6, 0 4px 0 rgba(48, 28, 4, 0.9);
+  animation: brassHighlight 1.4s ease-in-out infinite;
+}
+.vctrl-ult.ready small {
+  color: var(--ink-void);
+  text-shadow: none;
+  font-weight: 900;
 }
 
 .vctrl-potion {
-  right: 68px;
-  bottom: 78px;
-  width: 54px;
-  height: 54px;
+  right: 154px;
+  bottom: 108px;
+  width: 50px;
+  height: 50px;
   box-shadow: inset 0 0 0 1.5px var(--emerald-hi), 0 4px 0 rgba(16, 10, 6, 0.75);
 }
 
@@ -977,9 +1009,10 @@ button {
 .pedestal-hero {
   position: relative;
   z-index: 3;
-  width: 108px;
-  height: 108px;
-  image-rendering: pixelated;
+  width: 118px;
+  height: 118px;
+  object-fit: contain;
+  image-rendering: auto;
   filter: drop-shadow(0 8px 6px rgba(16, 10, 6, 0.8));
   animation: heroFloat 3.2s ease-in-out infinite;
 }
@@ -987,11 +1020,12 @@ button {
 .pedestal-cat {
   position: absolute;
   z-index: 4;
-  right: 26px;
-  bottom: 34px;
-  width: 54px;
-  height: 54px;
-  image-rendering: pixelated;
+  right: 22px;
+  bottom: 30px;
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  image-rendering: auto;
   filter: drop-shadow(0 5px 4px rgba(16, 10, 6, 0.8));
   animation: catHop 2.2s ease-in-out infinite;
 }
@@ -3478,4 +3512,166 @@ button {
   22% { transform: scale(1) translateY(0); opacity: 1; }
   78% { transform: scale(1) translateY(0); opacity: 1; }
   100% { transform: scale(1.06) translateY(-6px); opacity: 0; }
+}
+
+/* ==================== V5 ACTIVE SKILLS, BOSS WARD, FORGE REFORGE & ABYSS UI ==================== */
+.boss-ward-track {
+  position: relative;
+  margin-top: 4px;
+  height: 12px;
+  background: #17100b;
+  border: 1.5px solid var(--ink-void);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8);
+  overflow: hidden;
+}
+.boss-ward-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2563eb, #66c7e8 70%, #d9f3ff);
+  transition: width 0.08s linear;
+}
+.boss-ward-track.broken .boss-ward-fill {
+  background: linear-gradient(90deg, #b88128, #f6dc8d);
+}
+.boss-ward-txt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--ink-cream);
+  text-shadow: 0 1px 2px #000;
+}
+.phase-badge.stagger {
+  background: linear-gradient(180deg, #f6dc8d, #c89131);
+  color: var(--ink-void);
+  border-color: var(--ink-void);
+  animation: brassHighlight 0.7s ease-in-out infinite;
+}
+
+.pc-slot.skill-slot.ready {
+  border-color: #66c7e8;
+  box-shadow: inset 0 0 0 1px rgba(102, 199, 232, 0.55), 0 3px 0 rgba(16, 10, 6, 0.8);
+}
+.pc-slot.ult-slot {
+  position: relative;
+  overflow: hidden;
+  min-width: 112px;
+}
+.ult-mini-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(212, 162, 70, 0.28);
+  pointer-events: none;
+  transition: width 0.1s linear;
+}
+.pc-slot.ult-slot.ult-ready {
+  border-color: var(--brass-hi);
+  background: linear-gradient(180deg, #a67222, #6e4710);
+  color: var(--ink-cream);
+  animation: brassHighlight 1.1s ease-in-out infinite;
+}
+.pc-slot.ult-slot > kbd,
+.pc-slot.ult-slot > span {
+  position: relative;
+  z-index: 1;
+}
+
+.skill-loadout-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 2px;
+  background: rgba(255, 249, 234, 0.65);
+  border: 1.5px solid var(--parch-edge);
+}
+.skill-row-group {
+  display: flex;
+  gap: 5px;
+}
+.skill-pick-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--parch-dark);
+  border: 1.5px solid var(--parch-edge);
+  color: var(--ink-main);
+}
+.skill-pick-btn.on {
+  background: linear-gradient(180deg, var(--wood-light), var(--wood-dark));
+  color: var(--brass-hi);
+  border-color: var(--ink-void);
+  box-shadow: inset 0 0 0 1px var(--brass-mid);
+}
+.skill-pick-btn.ult.on {
+  background: linear-gradient(180deg, #9b2226, #661316);
+  color: var(--brass-hi);
+}
+.syn-cap-note {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: var(--wood-dark);
+  border-bottom: 1px dashed var(--parch-rule);
+  padding-bottom: 3px;
+  margin-bottom: 2px;
+}
+.syn-row.overflow {
+  color: #9b2226;
+  opacity: 0.85;
+  text-decoration: line-through;
+}
+
+.reforge-affix-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0;
+}
+.reforge-affix-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 2px;
+  background: rgba(255, 250, 238, 0.82);
+  border: 1.5px solid var(--parch-edge);
+  font-size: 12px;
+  color: var(--ink-main);
+}
+.reforge-affix-row.locked {
+  border-color: var(--brass-mid);
+  background: rgba(241, 207, 122, 0.22);
+}
+
+.abyss-tier-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0;
+}
+.abyss-tier-badge {
+  padding: 5px 12px;
+  border-radius: 2px;
+  background: var(--wood-dark);
+  color: var(--brass-hi);
+  border: 1.5px solid var(--brass-mid);
+  font-size: 12px;
+  font-weight: 900;
+}
+.abyss-affix-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { GEM_SPECS } from '../../content/crafting/crafting';
 import { getItemTemplate, ITEM_SETS, MECHANIC_RUNES, RARITY_META, SLOT_LABELS } from '../../content/items/items';
+import { TACTICAL_SKILL_LIST, ULTIMATE_SKILL_LIST } from '../../content/skills/skills';
 import { EquipSlot } from '../../sim/core/types';
-import { formatItemSummaryStats, previewEquipDelta } from '../../sim/rpg/buildCalculator';
+import { formatItemSummaryStats, MAX_ACTIVE_MECHANICS, previewEquipDelta } from '../../sim/rpg/buildCalculator';
 import { getSalvageValue, statDisplayName } from '../../sim/rpg/itemFactory';
 import { xpRequiredForNextLevel } from '../../sim/rpg/progression';
 import { AttributeKey, ItemInstance } from '../../sim/rpg/types';
@@ -17,8 +18,8 @@ const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'accessor
 const ATTRS: Array<{ key: AttributeKey; name: string; desc: string }> = [
   { key: 'log', name: '逻辑 LOG', desc: '+攻击 / 暴伤' },
   { key: 'foc', name: '专注 FOC', desc: '+攻速 / 暴击 / 移速' },
-  { key: 'vit', name: '体力 VIT', desc: '+生命 / 护甲' },
-  { key: 'ins', name: '灵感 INS', desc: '+攻% / 吸血 / 减翻滚CD' },
+  { key: 'vit', name: '体力 VIT', desc: '+生命 / 护甲值' },
+  { key: 'ins', name: '灵感 INS', desc: '+攻% / 战技伤害 / 吸血' },
 ];
 
 export const CharacterModal: React.FC<Props> = ({ bridge }) => {
@@ -133,19 +134,59 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
               ))}
             </div>
 
-            <div className="sec-label">实战汇总属性（单一可信数据源）</div>
+            <div className="sec-label">主动战技 [右键/1] 与终极奥义 [R]</div>
+            <div className="skill-loadout-box">
+              <div className="skill-row-group">
+                {TACTICAL_SKILL_LIST.map((sk) => {
+                  const active = (p.activeSkillId ?? 'starfall_cleave') === sk.id;
+                  return (
+                    <button
+                      key={sk.id}
+                      className={`skill-pick-btn ${active ? 'on' : ''}`}
+                      onClick={() => bridge.setActiveSkill(sk.id)}
+                      title={sk.desc}
+                    >
+                      <PxIcon bridge={bridge} name={sk.iconKey} size="xs" />
+                      <span>{sk.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="skill-row-group">
+                {ULTIMATE_SKILL_LIST.map((u) => {
+                  const active = (p.activeUltimateId ?? 'astral_judgment') === u.id;
+                  return (
+                    <button
+                      key={u.id}
+                      className={`skill-pick-btn ult ${active ? 'on' : ''}`}
+                      onClick={() => bridge.setActiveUltimate(u.id)}
+                      title={u.desc}
+                    >
+                      <PxIcon bridge={bridge} name={u.iconKey} size="xs" />
+                      <span>{u.name.split('·')[0]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="sec-label">实战汇总属性（V5 抗崩坏曲线）</div>
             <div className="stat-chips">
               <span>攻击 {Math.round(b.stats.damage)}</span>
               <span>生命 {Math.round(b.stats.maxHp)}</span>
               <span>攻速 {b.stats.attackSpeed.toFixed(2)}x</span>
               <span>暴击 {Math.round(b.stats.critChance * 100)}%</span>
               <span>暴伤 {Math.round(b.stats.critMult * 100)}%</span>
-              <span>减伤 {Math.round(b.stats.armor * 100)}%</span>
-              <span>吸血 {Math.round(b.stats.lifesteal * 100)}%</span>
+              <span title="双曲线递减护甲减伤，硬上限 65%">
+                护甲 {Math.round(b.stats.armor)} ({Math.round(b.armorDrPreview * 100)}%)
+              </span>
+              <span title={`每秒吸血上限为最大生命的 12%（${b.leechCapPerSec}/秒）`}>
+                吸血 {Math.round(b.stats.lifesteal * 100)}% ({b.leechCapPerSec}/s)
+              </span>
               <span>移速 {Math.round(b.stats.moveSpeed)}</span>
             </div>
 
-            {(b.activeSets.length > 0 || b.activeMechanics.length > 0) && (
+            {(b.activeSets.length > 0 || b.activeMechanics.length > 0 || b.overflowMechanics.length > 0) && (
               <div className="active-synergy-box">
                 {b.activeSets.map((s) => (
                   <div key={s.setId} className="syn-row">
@@ -155,12 +196,21 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                     </span>
                   </div>
                 ))}
+                <div className="syn-cap-note">
+                  核心机制位：{b.activeMechanics.length} / {MAX_ACTIVE_MECHANICS}（每枚均附带构筑代价）
+                </div>
                 {b.activeMechanics.map((m) => (
-                  <div key={m} className="syn-row mech">
+                  <div key={m} className="syn-row mech" title={MECHANIC_RUNES[m]?.tradeoffDesc}>
                     <PxIcon bridge={bridge} name="icon_rune" size="xs" />
                     <span>
-                      激活机制：{MECHANIC_RUNES[m]?.name}（{MECHANIC_RUNES[m]?.shortTag}）
+                      {MECHANIC_RUNES[m]?.name}（{MECHANIC_RUNES[m]?.shortTag}）
                     </span>
+                  </div>
+                ))}
+                {b.overflowMechanics.map((m) => (
+                  <div key={m} className="syn-row overflow">
+                    <PxIcon bridge={bridge} name="icon_ui_warn" size="xs" />
+                    <span>超出 3 核上限未生效：{MECHANIC_RUNES[m]?.name}</span>
                   </div>
                 ))}
               </div>
@@ -310,7 +360,6 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                               k === 'attackSpeed' ||
                               k === 'critChance' ||
                               k === 'critMult' ||
-                              k === 'armor' ||
                               k === 'lifesteal';
                             const txt = isPct
                               ? `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`

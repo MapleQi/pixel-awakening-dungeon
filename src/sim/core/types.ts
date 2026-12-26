@@ -27,6 +27,8 @@ export type RoomState = 'unvisited' | 'locked' | 'cleared';
 export type DamageTag =
   | 'primary'
   | 'slash'
+  | 'skill'
+  | 'ultimate'
   | 'orb'
   | 'lightning'
   | 'laser'
@@ -91,6 +93,8 @@ export interface InputState {
   fireHeld: boolean;
   autoFire: boolean;
   dashPressed: boolean;
+  skillPressed?: boolean;
+  ultPressed?: boolean;
   interactPressed: boolean;
   potionPressed: boolean;
 }

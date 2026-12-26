@@ -41,7 +41,7 @@ export class PixiRenderer {
       width: window.innerWidth,
       height: window.innerHeight,
       backgroundColor: 0x17100a,
-      antialias: false,
+      antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
     });
@@ -191,8 +191,24 @@ export class PixiRenderer {
             : 1.0;
     this.zoom += (targetBaseZoom - this.zoom) * Math.min(1, dt * 8);
 
-    const targetCamX = sim.player.x;
-    const targetCamY = sim.player.y;
+    let targetCamX = sim.player.x;
+    let targetCamY = sim.player.y;
+    if (sim.sceneMode === 'town' && sim.town) {
+      const worldW = sim.town.grid.cols * 40;
+      const worldH = sim.town.grid.rows * 40;
+      const viewW = this.app.screen.width / this.zoom;
+      const viewH = this.app.screen.height / this.zoom;
+      if (viewW >= worldW) {
+        targetCamX = worldW * 0.5;
+      } else {
+        targetCamX = Math.max(viewW * 0.5 - 24, Math.min(worldW - viewW * 0.5 + 24, targetCamX));
+      }
+      if (viewH >= worldH) {
+        targetCamY = worldH * 0.5;
+      } else {
+        targetCamY = Math.max(viewH * 0.5 - 24, Math.min(worldH - viewH * 0.5 + 24, targetCamY));
+      }
+    }
     if (this.camX === 0 && this.camY === 0) {
       this.camX = targetCamX;
       this.camY = targetCamY;
@@ -217,7 +233,7 @@ export class PixiRenderer {
     );
 
     this.vfx.clearFrame();
-    this.entities.syncFrame(sim);
+    this.entities.syncFrame(sim, dt);
     if (sim.sceneMode === 'dungeon') {
       this.vfx.renderDungeonProjectilesAndLoot(sim);
     } else {

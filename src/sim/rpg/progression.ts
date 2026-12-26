@@ -13,11 +13,11 @@ import { AttributeKey, QuestDef, RpgSaveProfile } from './types';
 export { isChapterCleared } from './conditionEngine';
 
 /**
- * Hardcore slow-burn XP curve: steady early leveling (Lv.1->5 in ~3-5 runs),
- * deeper long-term RPG progression up to Lv.30+.
+ * V5 Hardcore Slow-Burn XP curve (5-10 hour Act I pacing):
+ * Steady early leveling (Lv.1->6 in Ch.1), deep RPG progression across Lv.1->30+.
  */
 export function xpRequiredForNextLevel(level: number): number {
-  return Math.round(95 + (level - 1) * 65 + Math.pow(level - 1, 2) * 16);
+  return Math.round(120 + (level - 1) * 95 + Math.pow(level - 1, 2) * 32);
 }
 
 export function grantProfileXp(profile: RpgSaveProfile, amount: number): { levelsGained: number } {
@@ -26,7 +26,7 @@ export function grantProfileXp(profile: RpgSaveProfile, amount: number): { level
   while (profile.xp >= xpRequiredForNextLevel(profile.level) && profile.level < 60) {
     profile.xp -= xpRequiredForNextLevel(profile.level);
     profile.level += 1;
-    profile.statPoints += 5;
+    profile.statPoints += 4;
     levelsGained += 1;
   }
   return { levelsGained };
@@ -218,17 +218,17 @@ export function claimMainQuestReward(profile: RpgSaveProfile): {
 }
 
 export function claimBountyReward(profile: RpgSaveProfile): { ok: boolean; message: string } {
-  const target = 25;
+  const target = 30;
   if (profile.bountyKills < target) {
     return { ok: false, message: `还需击败 ${target - profile.bountyKills} 只异象怪物` };
   }
   profile.bountyKills -= target;
   const maxCh = Math.max(1, getHighestClearedChapter(profile));
-  const credits = 85 + maxCh * 55;
-  const stones = 2 + maxCh;
+  const credits = 70 + maxCh * 45;
+  const stones = 2 + Math.floor(maxCh * 0.75);
   profile.credits += credits;
   profile.materials.enhance_stone = (profile.materials.enhance_stone ?? 0) + stones;
-  grantProfileXp(profile, 70 + maxCh * 45);
+  grantProfileXp(profile, 65 + maxCh * 40);
   return { ok: true, message: `悬赏交付成功！+${credits} 学分币，+${stones} 星辉强化石` };
 }
 

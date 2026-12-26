@@ -27,12 +27,12 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
     expect(base.combatPower).toBeGreaterThan(80);
     expect(base.weaponArchetype).toBe('pen_blade');
 
-    const lvlRes = grantProfileXp(profile, 500);
+    const lvlRes = grantProfileXp(profile, 600);
     expect(lvlRes.levelsGained).toBeGreaterThanOrEqual(2);
-    expect(profile.statPoints).toBe(lvlRes.levelsGained * 5);
+    expect(profile.statPoints).toBe(lvlRes.levelsGained * 4);
 
-    allocateAttribute(profile, 'log', 5);
-    allocateAttribute(profile, 'vit', 5);
+    allocateAttribute(profile, 'log', 4);
+    allocateAttribute(profile, 'vit', 4);
     const upgraded = computeCharacterBuild(profile);
     expect(upgraded.combatPower).toBeGreaterThan(base.combatPower);
     expect(upgraded.stats.damage).toBeGreaterThan(base.stats.damage);
@@ -40,14 +40,14 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
 
     expect(respecAttributes(profile)).toBe(true);
     expect(profile.allocated.log).toBe(0);
-    expect(profile.statPoints).toBe(lvlRes.levelsGained * 5);
+    expect(profile.statPoints).toBe(lvlRes.levelsGained * 4);
   });
 
   it('enforces steady pity enhancement (+1..+15 never breaks or downgrades) and crafts recipes cleanly', () => {
     const rng = new SeededRNG(42);
     const profile = createFreshRpgProfile(42);
-    profile.credits = 50000;
-    profile.materials.enhance_stone = 500;
+    profile.credits = 150000;
+    profile.materials.enhance_stone = 2000;
     profile.materials.mat_paper = 20;
     profile.materials.core_ch1 = 3;
 
@@ -84,7 +84,7 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
   it('supports lossless gem/rune socketing, 3-to-1 gem merge, set bonuses, and quest graduation', () => {
     const rng = new SeededRNG(77);
     const profile = createFreshRpgProfile(77);
-    profile.level = 16;
+    profile.level = 20;
     profile.credits = 5000;
 
     // Equip 4 pieces of Chronos set -> must activate 2pc and 4pc (mech_dash_echo)
@@ -95,7 +95,7 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
     profile.inventory.push(wpn, head, body, feet);
 
     const preview = previewEquipDelta(profile, wpn);
-    expect(preview.cpDelta).toBeGreaterThan(200);
+    expect(preview.cpDelta).toBeGreaterThan(100);
 
     for (const it of [wpn, head, body, feet]) {
       expect(equipInventoryItem(profile, it.uid).ok).toBe(true);
@@ -127,12 +127,12 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
     expect(profile.unlockedPets).toContain('pet_cat');
   });
 
-  it('round-trips SaveManager SLAC4 save codes cleanly', () => {
+  it('round-trips SaveManager SLAC5 save codes cleanly', () => {
     const save = new SaveManager();
     save.profile.credits = 9876;
     save.profile.level = 12;
     const code = save.exportCode();
-    expect(code.startsWith('SLAC4:')).toBe(true);
+    expect(code.startsWith('SLAC5:')).toBe(true);
 
     const save2 = new SaveManager();
     const res = save2.importFromText(code);

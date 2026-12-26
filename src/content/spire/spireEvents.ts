@@ -240,115 +240,151 @@ export const SPIRE_BLESSINGS: SpireBlessingDef[] = [
     id: 'bless_overcharge',
     name: '星辉过载',
     iconKey: 'icon_ui_sword',
-    shortDesc: '本局攻击力 +26%，暴击率 +8%',
+    shortDesc: '本局攻击力 +14%，暴击率 +5%',
     modifiers: [
-      { stat: 'damage', kind: 'pct', value: 0.26 },
-      { stat: 'critChance', kind: 'flat', value: 0.08 },
+      { stat: 'damage', kind: 'pct', value: 0.14 },
+      { stat: 'critChance', kind: 'flat', value: 0.05 },
     ],
   },
   {
     id: 'bless_siphon',
     name: '噬魂虹吸',
     iconKey: 'icon_gem_purple',
-    shortDesc: '本局生命偷取 +7%，立即回复 35% 生命',
-    modifiers: [{ stat: 'lifesteal', kind: 'flat', value: 0.07 }],
-    instantHealPct: 0.35,
+    shortDesc: '本局生命偷取 +3%，立即回复 28% 生命',
+    modifiers: [{ stat: 'lifesteal', kind: 'flat', value: 0.03 }],
+    instantHealPct: 0.28,
   },
   {
     id: 'bless_tempo',
     name: '极速连咏',
     iconKey: 'icon_gem_yellow',
-    shortDesc: '本局攻击速度 +24%，移速 +10%',
+    shortDesc: '本局攻击速度 +13%，移速 +8%',
     modifiers: [
-      { stat: 'attackSpeed', kind: 'pct', value: 0.24 },
-      { stat: 'moveSpeed', kind: 'pct', value: 0.1 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.13 },
+      { stat: 'moveSpeed', kind: 'pct', value: 0.08 },
     ],
   },
   {
     id: 'bless_aegis',
     name: '星辰壁垒',
     iconKey: 'icon_body',
-    shortDesc: '本局最大生命 +26%，立即获得 40% 护盾',
-    modifiers: [{ stat: 'maxHp', kind: 'pct', value: 0.26 }],
-    instantShieldPct: 0.4,
+    shortDesc: '本局最大生命 +15%，立即获得 28% 护盾',
+    modifiers: [{ stat: 'maxHp', kind: 'pct', value: 0.15 }],
+    instantShieldPct: 0.28,
   },
   {
     id: 'bless_executioner',
     name: '裂隙斩杀',
     iconKey: 'icon_gem_red',
-    shortDesc: '本局暴击伤害 +45%，暴击率 +10%',
+    shortDesc: '本局暴击伤害 +24%，暴击率 +6%',
     modifiers: [
-      { stat: 'critMult', kind: 'flat', value: 0.45 },
-      { stat: 'critChance', kind: 'flat', value: 0.1 },
+      { stat: 'critMult', kind: 'flat', value: 0.24 },
+      { stat: 'critChance', kind: 'flat', value: 0.06 },
     ],
   },
   {
     id: 'bless_windwalker',
     name: '折跃幻步',
     iconKey: 'icon_ui_dash',
-    shortDesc: '本局翻滚冷却 -35%，移动速度 +16%',
+    shortDesc: '本局翻滚冷却 -22%，移动速度 +12%',
     modifiers: [
-      { stat: 'dashCd', kind: 'pct', value: -0.35 },
-      { stat: 'moveSpeed', kind: 'pct', value: 0.16 },
+      { stat: 'dashCd', kind: 'pct', value: -0.22 },
+      { stat: 'moveSpeed', kind: 'pct', value: 0.12 },
     ],
   },
   {
     id: 'bless_greed',
     name: '炼金贪欲',
     iconKey: 'icon_credits',
-    shortDesc: '战利品倍率额外 +0.35×，攻击力 +14%',
-    modifiers: [{ stat: 'damage', kind: 'pct', value: 0.14 }],
-    extraRiskBonus: 0.35,
+    shortDesc: '战利品倍率额外 +0.22×，攻击力 +8%',
+    modifiers: [{ stat: 'damage', kind: 'pct', value: 0.08 }],
+    extraRiskBonus: 0.22,
   },
   {
     id: 'bless_fortress',
     name: '护甲共鸣',
     iconKey: 'icon_gem_green',
-    shortDesc: '本局护甲 +14%，最大生命 +18%，回复 30% 生命',
+    shortDesc: '本局护甲值 +45，最大生命 +12%，回复 24% 生命',
     modifiers: [
-      { stat: 'armor', kind: 'flat', value: 0.14 },
-      { stat: 'maxHp', kind: 'pct', value: 0.18 },
+      { stat: 'armor', kind: 'flat', value: 45 },
+      { stat: 'maxHp', kind: 'pct', value: 0.12 },
     ],
-    instantHealPct: 0.3,
+    instantHealPct: 0.24,
   },
   {
     id: 'bless_titan_vitality',
     name: '巨神血脉',
     iconKey: 'icon_potion',
-    shortDesc: '本局最大生命 +36%，立即回复 45% 生命',
-    modifiers: [{ stat: 'maxHp', kind: 'pct', value: 0.36 }],
-    instantHealPct: 0.45,
+    shortDesc: '本局最大生命 +22%，立即回复 35% 生命',
+    modifiers: [{ stat: 'maxHp', kind: 'pct', value: 0.22 }],
+    instantHealPct: 0.35,
   },
   {
     id: 'bless_arcane_storm',
     name: '星渊风暴',
     iconKey: 'icon_rune',
-    shortDesc: '本局攻击力 +18%，攻速 +18%',
+    shortDesc: '本局攻击力 +10%，攻速 +10%',
     modifiers: [
-      { stat: 'damage', kind: 'pct', value: 0.18 },
-      { stat: 'attackSpeed', kind: 'pct', value: 0.18 },
+      { stat: 'damage', kind: 'pct', value: 0.1 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.1 },
     ],
   },
   {
     id: 'bless_swift_hunter',
     name: '疾影追猎',
     iconKey: 'icon_feet',
-    shortDesc: '本局暴击率 +14%，移动速度 +18%',
+    shortDesc: '本局暴击率 +9%，移动速度 +12%',
     modifiers: [
-      { stat: 'critChance', kind: 'flat', value: 0.14 },
-      { stat: 'moveSpeed', kind: 'pct', value: 0.18 },
+      { stat: 'critChance', kind: 'flat', value: 0.09 },
+      { stat: 'moveSpeed', kind: 'pct', value: 0.12 },
     ],
   },
   {
     id: 'bless_golden_touch',
     name: '点金秘术',
     iconKey: 'icon_enhance_stone',
-    shortDesc: '战利品倍率 +0.28×，护甲 +10%，护盾 +25%',
-    modifiers: [{ stat: 'armor', kind: 'flat', value: 0.1 }],
-    instantShieldPct: 0.25,
-    extraRiskBonus: 0.28,
+    shortDesc: '战利品倍率 +0.18×，护甲值 +35，护盾 +20%',
+    modifiers: [{ stat: 'armor', kind: 'flat', value: 35 }],
+    instantShieldPct: 0.2,
+    extraRiskBonus: 0.18,
   },
 ];
+
+export interface AbyssAffixDef {
+  id: string;
+  name: string;
+  desc: string;
+  hpMult: number;
+  dmgMult: number;
+  speedMult: number;
+  meteors?: boolean;
+}
+
+export const ABYSS_AFFIXES: AbyssAffixDef[] = [
+  { id: 'abyss_fury', name: '深渊狂怒', desc: '全敌伤害额外 +15%，移速 +8%', hpMult: 1.0, dmgMult: 1.15, speedMult: 1.08 },
+  { id: 'abyss_bulwark', name: '深渊壁垒', desc: '全敌生命额外 +22%，Boss 韧性上限提升', hpMult: 1.22, dmgMult: 1.0, speedMult: 1.0 },
+  { id: 'abyss_starfall', name: '星陨灾厄', desc: '全层周期性天降星陨轰炸圈，需持续走位', hpMult: 1.08, dmgMult: 1.08, speedMult: 1.0, meteors: true },
+  { id: 'abyss_haste', name: '疾速潮汐', desc: '全敌移速 +16%，压迫感拉满', hpMult: 1.05, dmgMult: 1.06, speedMult: 1.16 },
+];
+
+export function getAbyssScaling(abyssTier: number): {
+  chapterIndex: number;
+  hpMult: number;
+  dmgMult: number;
+  rewardMult: number;
+  affix: AbyssAffixDef;
+} {
+  const t = Math.max(1, Math.floor(abyssTier));
+  const chapterIndex = ((t - 1) % 4) + 1;
+  const affix = ABYSS_AFFIXES[(t - 1) % ABYSS_AFFIXES.length];
+  return {
+    chapterIndex,
+    hpMult: Math.pow(1.18, t - 1) * affix.hpMult,
+    dmgMult: Math.pow(1.1, t - 1) * affix.dmgMult,
+    rewardMult: 1 + (t - 1) * 0.22,
+    affix,
+  };
+}
 
 export function getSpireBlessing(id: string): SpireBlessingDef | undefined {
   return SPIRE_BLESSINGS.find((b) => b.id === id);

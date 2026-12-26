@@ -4,18 +4,21 @@ import { getItemTemplate, ITEM_SETS, MECHANIC_RUNES, RARITY_META } from '../../c
 import { getPetDef } from '../../content/pets';
 import { getTitleDef } from '../../content/titles';
 import { EquipSlot, WeaponArchetype } from '../core/types';
-import { StatKey, StatPipeline } from '../stats/statPipeline';
+import { computeArmorMitigation, StatKey, StatPipeline } from '../stats/statPipeline';
 import { BuildSummary, ItemInstance, MechanicId, RpgSaveProfile, SpireBlessingDef } from './types';
 
+export const MAX_ACTIVE_MECHANICS = 3;
+export const LEECH_CAP_MAX_HP_RATIO = 0.12; // Max 12% MaxHP recovered per second from lifesteal
+
 export function getEnhanceMultiplier(enhanceLevel: number): number {
-  // Smooth +9% per enhance level (steady, readable, rewarding at +5/+10/+15)
-  return 1 + enhanceLevel * 0.09;
+  // V5 Smooth +5% per enhance level (+15 = 1.75x) — steady & impactful without breaking combat power!
+  return 1 + enhanceLevel * 0.05;
 }
 
 /**
  * Single Source of Truth: computes exact final stats, Combat Power (CP),
- * active sets, active mechanism runes/traits, pet aura, and title bonuses
- * directly from an RpgSaveProfile. Used identically in Town UI and Dungeon Combat!
+ * active sets, 3-core capped mechanism runes (with real trade-offs!),
+ * hyperbolic Armor DR preview, pet aura, and title bonuses.
  */
 export function computeCharacterBuild(
   profile: RpgSaveProfile,
@@ -23,43 +26,49 @@ export function computeCharacterBuild(
 ): BuildSummary {
   const pipe = new StatPipeline({ ...BASE_HERO.baseStats });
 
-  // 1. Level scaling (modest, steady RPG progression)
+  // 1. Level scaling (hardcore slow-burn Lv.1 -> Lv.30+)
   const lvlBonus = Math.max(0, profile.level - 1);
-  pipe.addModifier({ id: 'lvl_hp', sourceId: 'level', stat: 'maxHp', kind: 'flat', value: lvlBonus * 14 });
-  pipe.addModifier({ id: 'lvl_dmg', sourceId: 'level', stat: 'damage', kind: 'flat', value: lvlBonus * 2.2 });
+  pipe.addModifier({ id: 'lvl_hp', sourceId: 'level', stat: 'maxHp', kind: 'flat', value: lvlBonus * 10 });
+  pipe.addModifier({ id: 'lvl_dmg', sourceId: 'level', stat: 'damage', kind: 'flat', value: lvlBonus * 1.2 });
+  pipe.addModifier({ id: 'lvl_arm', sourceId: 'level', stat: 'armor', kind: 'flat', value: lvlBonus * 1.5 });
 
-  // 2. Free Attribute Points (LOG / FOC / VIT / INS)
+  // 2. Free Attribute Points (LOG / FOC / VIT / INS — 4 pts per level)
   const { log, foc, vit, ins } = profile.allocated;
   if (log > 0) {
-    pipe.addModifier({ id: 'attr_log_dmg', sourceId: 'attr', stat: 'damage', kind: 'flat', value: log * 2.4 });
-    pipe.addModifier({ id: 'attr_log_cm', sourceId: 'attr', stat: 'critMult', kind: 'flat', value: log * 0.012 });
+    pipe.addModifier({ id: 'attr_log_dmg', sourceId: 'attr', stat: 'damage', kind: 'flat', value: log * 1.4 });
+    pipe.addModifier({ id: 'attr_log_cm', sourceId: 'attr', stat: 'critMult', kind: 'flat', value: log * 0.006 });
   }
   if (foc > 0) {
-    pipe.addModifier({ id: 'attr_foc_as', sourceId: 'attr', stat: 'attackSpeed', kind: 'pct', value: foc * 0.012 });
-    pipe.addModifier({ id: 'attr_foc_cc', sourceId: 'attr', stat: 'critChance', kind: 'flat', value: foc * 0.006 });
-    pipe.addModifier({ id: 'attr_foc_ms', sourceId: 'attr', stat: 'moveSpeed', kind: 'flat', value: foc * 1.4 });
+    pipe.addModifier({ id: 'attr_foc_as', sourceId: 'attr', stat: 'attackSpeed', kind: 'pct', value: foc * 0.007 });
+    pipe.addModifier({ id: 'attr_foc_cc', sourceId: 'attr', stat: 'critChance', kind: 'flat', value: foc * 0.0035 });
+    pipe.addModifier({ id: 'attr_foc_ms', sourceId: 'attr', stat: 'moveSpeed', kind: 'flat', value: foc * 0.9 });
   }
   if (vit > 0) {
-    pipe.addModifier({ id: 'attr_vit_hp', sourceId: 'attr', stat: 'maxHp', kind: 'flat', value: vit * 16 });
-    pipe.addModifier({ id: 'attr_vit_arm', sourceId: 'attr', stat: 'armor', kind: 'flat', value: vit * 0.005 });
+    pipe.addModifier({ id: 'attr_vit_hp', sourceId: 'attr', stat: 'maxHp', kind: 'flat', value: vit * 12 });
+    pipe.addModifier({ id: 'attr_vit_arm', sourceId: 'attr', stat: 'armor', kind: 'flat', value: vit * 2.8 });
   }
   if (ins > 0) {
-    pipe.addModifier({ id: 'attr_ins_dmg', sourceId: 'attr', stat: 'damage', kind: 'pct', value: ins * 0.01 });
-    pipe.addModifier({ id: 'attr_ins_dash', sourceId: 'attr', stat: 'dashCd', kind: 'flat', value: -ins * 0.015 });
-    pipe.addModifier({ id: 'attr_ins_ls', sourceId: 'attr', stat: 'lifesteal', kind: 'flat', value: ins * 0.0025 });
+    pipe.addModifier({ id: 'attr_ins_dmg', sourceId: 'attr', stat: 'damage', kind: 'pct', value: ins * 0.006 });
+    pipe.addModifier({ id: 'attr_ins_dash', sourceId: 'attr', stat: 'dashCd', kind: 'flat', value: -ins * 0.008 });
+    pipe.addModifier({ id: 'attr_ins_ls', sourceId: 'attr', stat: 'lifesteal', kind: 'flat', value: ins * 0.0012 });
   }
 
   // 3. Equipped Gear + Enhancement + Affixes + Socketed Gems/Runes
-  const mechanicsSet = new Set<MechanicId>();
+  const mechanicsOrder: MechanicId[] = [];
+  const pushMechanic = (m: MechanicId): void => {
+    if (!mechanicsOrder.includes(m)) mechanicsOrder.push(m);
+  };
   const setCounts = new Map<string, number>();
   let weaponArchetype: WeaponArchetype = 'pen_blade';
   let weaponSpriteKey = 'wpn_pen_blade';
+  let highestGearTier = 1;
 
   const slots: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'accessory'];
   for (const slot of slots) {
     const item = profile.equipped[slot];
     if (!item) continue;
     const tpl = getItemTemplate(item.templateId);
+    highestGearTier = Math.max(highestGearTier, tpl.tier);
     const rMeta = RARITY_META[item.rarity];
     const enhMult = getEnhanceMultiplier(item.enhanceLevel);
 
@@ -71,12 +80,12 @@ export function computeCharacterBuild(
       setCounts.set(tpl.setId, (setCounts.get(tpl.setId) ?? 0) + 1);
     }
 
-    // Base item stats scale with rarity & enhancement
+    // Base item stats scale cleanly with compressed rarity & enhancement
     tpl.baseStats.forEach((bs, idx) => {
       const scaled =
-        bs.stat === 'damage' || bs.stat === 'maxHp'
+        bs.stat === 'damage' || bs.stat === 'maxHp' || bs.stat === 'armor'
           ? bs.value * rMeta.statMult * enhMult
-          : bs.value * (1 + (rMeta.statMult - 1) * 0.45) * (1 + item.enhanceLevel * 0.03);
+          : bs.value * (1 + (rMeta.statMult - 1) * 0.35) * (1 + item.enhanceLevel * 0.02);
       pipe.addModifier({
         id: `eq_${slot}_base_${idx}`,
         sourceId: `eq_${slot}`,
@@ -99,7 +108,7 @@ export function computeCharacterBuild(
 
     // Legendary trait
     if (item.legendaryTrait) {
-      mechanicsSet.add(item.legendaryTrait);
+      pushMechanic(item.legendaryTrait);
     }
 
     // Sockets (Attribute Gems & Mechanism Runes)
@@ -116,7 +125,7 @@ export function computeCharacterBuild(
           value: val,
         });
       } else if (gem.kind === 'rune' && gem.runeId) {
-        mechanicsSet.add(gem.runeId);
+        pushMechanic(gem.runeId);
       }
     });
   }
@@ -142,7 +151,7 @@ export function computeCharacterBuild(
           });
         }
         if (b.mechanicId) {
-          mechanicsSet.add(b.mechanicId);
+          pushMechanic(b.mechanicId);
         }
       }
     }
@@ -198,38 +207,56 @@ export function computeCharacterBuild(
     });
   }
 
-  // 7. Static stat effects of active Mechanics (e.g. Overclock uncaps attackSpeed, Titan Thorns converts maxHp -> damage)
-  const activeMechanics = Array.from(mechanicsSet);
-  if (mechanicsSet.has('mech_overclock')) {
-    pipe.setUncapped('attackSpeed', true);
-    pipe.addModifier({
-      id: 'mech_overclock_as',
-      sourceId: 'mech',
-      stat: 'attackSpeed',
-      kind: 'pct',
-      value: 0.35,
-    });
+  // 7. V5 Core Mechanic Cap (Max 3 simultaneous cores) + Trade-Off Stat Effects!
+  const activeMechanics = mechanicsOrder.slice(0, MAX_ACTIVE_MECHANICS);
+  const overflowMechanics = mechanicsOrder.slice(MAX_ACTIVE_MECHANICS);
+  const mechanicsSet = new Set<MechanicId>(activeMechanics);
+
+  if (mechanicsSet.has('mech_multishot')) {
+    pipe.addModifier({ id: 'mech_multi_trade', sourceId: 'mech', stat: 'damage', kind: 'pct', value: -0.18 });
+  }
+  if (mechanicsSet.has('mech_chain_lightning')) {
+    pipe.addModifier({ id: 'mech_chain_trade', sourceId: 'mech', stat: 'critMult', kind: 'flat', value: -0.15 });
+  }
+  if (mechanicsSet.has('mech_soul_orbs')) {
+    pipe.addModifier({ id: 'mech_orb_trade', sourceId: 'mech', stat: 'attackSpeed', kind: 'pct', value: -0.1 });
   }
   if (mechanicsSet.has('mech_titan_thorns')) {
-    pipe.addConvert({
-      id: 'mech_titan_conv',
-      sourceId: 'mech',
-      from: 'maxHp',
-      to: 'damage',
-      ratio: 0.06,
-    });
+    pipe.addConvert({ id: 'mech_titan_conv', sourceId: 'mech', from: 'maxHp', to: 'damage', ratio: 0.04 });
+    pipe.addModifier({ id: 'mech_titan_ms', sourceId: 'mech', stat: 'moveSpeed', kind: 'pct', value: -0.1 });
+    pipe.addModifier({ id: 'mech_titan_cc', sourceId: 'mech', stat: 'critChance', kind: 'flat', value: -0.08 });
+  }
+  if (mechanicsSet.has('mech_explosive_burst')) {
+    pipe.addModifier({ id: 'mech_exp_trade', sourceId: 'mech', stat: 'dashCd', kind: 'flat', value: 0.25 });
+  }
+  if (mechanicsSet.has('mech_overclock')) {
+    pipe.setUncapped('attackSpeed', true); // Raises cap from 2.2 -> 3.2
+    pipe.addModifier({ id: 'mech_overclock_as', sourceId: 'mech', stat: 'attackSpeed', kind: 'pct', value: 0.28 });
+    pipe.addModifier({ id: 'mech_overclock_hp', sourceId: 'mech', stat: 'maxHp', kind: 'pct', value: -0.15 });
+    pipe.addModifier({ id: 'mech_overclock_dmg', sourceId: 'mech', stat: 'damage', kind: 'pct', value: -0.12 });
+  }
+  if (mechanicsSet.has('mech_crit_nova')) {
+    pipe.addModifier({ id: 'mech_crit_trade', sourceId: 'mech', stat: 'damage', kind: 'pct', value: -0.1 });
+  }
+  if (mechanicsSet.has('mech_dash_echo')) {
+    pipe.addModifier({ id: 'mech_dash_trade', sourceId: 'mech', stat: 'maxHp', kind: 'pct', value: -0.1 });
   }
 
   const stats = pipe.snapshot();
-  const combatPower = calculateCombatPower(stats, activeMechanics);
+  const armorDrPreview = computeArmorMitigation(stats.armor, highestGearTier);
+  const leechCapPerSec = Math.round(stats.maxHp * LEECH_CAP_MAX_HP_RATIO);
+  const combatPower = calculateCombatPower(stats, activeMechanics, armorDrPreview);
 
   return {
     stats,
     combatPower,
+    armorDrPreview,
+    leechCapPerSec,
     weaponArchetype,
     weaponSpriteKey,
     activeSets,
     activeMechanics,
+    overflowMechanics,
     activePet,
     activeTitle,
     creditBonusPct,
@@ -237,20 +264,24 @@ export function computeCharacterBuild(
   };
 }
 
-export function calculateCombatPower(stats: Record<StatKey, number>, activeMechanics: MechanicId[]): number {
-  // Meaningful DPS + EHP + Mechanics CP formula that tracks actual dungeon combat power closely
+export function calculateCombatPower(
+  stats: Record<StatKey, number>,
+  activeMechanics: MechanicId[],
+  armorDr?: number
+): number {
   const avgCritMult = 1 + stats.critChance * (stats.critMult - 1);
   const effectiveDps = stats.damage * stats.attackSpeed * avgCritMult;
-  const effectiveHp = stats.maxHp / Math.max(0.22, 1 - stats.armor);
-  const sustainMult = 1 + stats.lifesteal * 2.2;
-  const mobilityBonus = Math.max(0, (stats.moveSpeed - 250) * 0.25) + Math.max(0, (2.2 - stats.dashCd) * 35);
+  const dr = armorDr ?? computeArmorMitigation(stats.armor, 2);
+  const effectiveHp = stats.maxHp / Math.max(0.35, 1 - dr);
+  const sustainMult = 1 + Math.min(0.18, stats.lifesteal) * 1.4;
+  const mobilityBonus = Math.max(0, (stats.moveSpeed - 260) * 0.22) + Math.max(0, (2.2 - stats.dashCd) * 28);
 
   let mechBonus = 0;
   for (const m of activeMechanics) {
-    mechBonus += MECHANIC_RUNES[m]?.cpValue ?? 150;
+    mechBonus += MECHANIC_RUNES[m]?.cpValue ?? 80;
   }
 
-  const cp = effectiveDps * 2.85 + effectiveHp * 0.28 * sustainMult + mobilityBonus + mechBonus;
+  const cp = effectiveDps * 2.55 + effectiveHp * 0.24 * sustainMult + mobilityBonus + mechBonus;
   return Math.max(10, Math.round(cp));
 }
 
@@ -293,7 +324,7 @@ export function formatItemSummaryStats(item: ItemInstance): Array<{ label: strin
     attackSpeed: '攻击速度',
     critChance: '暴击率',
     critMult: '暴击伤害',
-    armor: '护甲减伤',
+    armor: '护甲值',
     lifesteal: '生命偷取',
     moveSpeed: '移动速度',
     dashCd: '翻滚冷却',
@@ -303,14 +334,13 @@ export function formatItemSummaryStats(item: ItemInstance): Array<{ label: strin
 
   for (const bs of tpl.baseStats) {
     const scaled =
-      bs.stat === 'damage' || bs.stat === 'maxHp'
+      bs.stat === 'damage' || bs.stat === 'maxHp' || bs.stat === 'armor'
         ? bs.value * rMeta.statMult * enhMult
-        : bs.value * (1 + (rMeta.statMult - 1) * 0.45) * (1 + item.enhanceLevel * 0.03);
+        : bs.value * (1 + (rMeta.statMult - 1) * 0.35) * (1 + item.enhanceLevel * 0.02);
     const isPct =
       bs.kind === 'pct' ||
       bs.stat === 'critChance' ||
       bs.stat === 'critMult' ||
-      bs.stat === 'armor' ||
       bs.stat === 'lifesteal';
     const text = isPct
       ? `${scaled >= 0 ? '+' : ''}${Math.round(scaled * 100)}%`
@@ -325,7 +355,6 @@ export function formatItemSummaryStats(item: ItemInstance): Array<{ label: strin
       af.kind === 'pct' ||
       af.stat === 'critChance' ||
       af.stat === 'critMult' ||
-      af.stat === 'armor' ||
       af.stat === 'lifesteal';
     const text = isPct
       ? `${af.value >= 0 ? '+' : ''}${Math.round(af.value * 100)}%`

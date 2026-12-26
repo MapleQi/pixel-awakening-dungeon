@@ -112,25 +112,25 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     { spriteKey: 'prop_banner', tileX: 16.2, tileY: 2.02, zOffset: -40, fps: 2.4 },
     { spriteKey: 'prop_banner', tileX: 19.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
     { spriteKey: 'prop_banner', tileX: 22.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    // Mentor Bookshelves framing Upper-Left study alcove
-    { spriteKey: 'prop_bookshelf', tileX: 4.5, tileY: 4.95, zOffset: -12 },
-    { spriteKey: 'prop_bookshelf', tileX: 7.5, tileY: 4.95, zOffset: -12 },
-    // Armorer Weapon Racks framing Upper-Right Armory alcove
+    // Mentor Bookshelves framing Upper-Left study alcove cleanly
+    { spriteKey: 'prop_bookshelf', tileX: 3.85, tileY: 4.85, zOffset: -12 },
+    { spriteKey: 'prop_bookshelf', tileX: 8.15, tileY: 4.85, zOffset: -12 },
+    // Armorer Weapon Racks framing Upper-Right Armory alcove cleanly
     {
       spriteKey: 'prop_weapon_rack',
-      tileX: 23.6,
-      tileY: 6.3,
+      tileX: 24.3,
+      tileY: 6.5,
       zOffset: -6,
       lightColor: 0xf1cf7a,
       lightScale: 2.0,
       lightAlpha: 0.22,
       lightOffsetY: -14,
     },
-    { spriteKey: 'prop_weapon_rack', tileX: 20.4, tileY: 4.95, zOffset: -12 },
+    { spriteKey: 'prop_weapon_rack', tileX: 19.8, tileY: 4.85, zOffset: -12 },
     // Blacksmith Blazing Forge Hearth (Lower-Left)
     {
       spriteKey: 'prop_forge_hearth',
-      tileX: 4.3,
+      tileX: 3.9,
       tileY: 12.6,
       zOffset: -6,
       fps: 6.0,
@@ -139,10 +139,10 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       lightAlpha: 0.34,
       lightOffsetY: -16,
     },
-    // Merchant Striped Supply Stall (Lower-Right)
+    // Merchant Apothecary Supply Stall (Lower-Right)
     {
       spriteKey: 'prop_stall',
-      tileX: 23.6,
+      tileX: 24.3,
       tileY: 12.6,
       zOffset: -6,
       lightColor: 0xf6dc8d,

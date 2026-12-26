@@ -1,4 +1,6 @@
 import { getActDef, getBiomeTheme, getChapterDefForAct } from '../content/registry/actRegistry';
+import { getTacticalSkill } from '../content/skills/skills';
+import { getAbyssScaling } from '../content/spire/spireEvents';
 import { AIHost, EnemyEntity } from './ai/brains';
 import { ObjectPool } from './core/pool';
 import { SeededRNG } from './core/rng';
@@ -13,7 +15,7 @@ import {
   SimPresentationEvent,
   SimState,
 } from './core/types';
-import { computeCharacterBuild } from './rpg/buildCalculator';
+import { computeCharacterBuild, LEECH_CAP_MAX_HP_RATIO } from './rpg/buildCalculator';
 import {
   BiomeThemeDef,
   BuildSummary,
@@ -34,6 +36,7 @@ import {
   healPlayer as sysHealPlayer,
   killBomber as sysKillBomber,
   registerMechanicHooks,
+  replenishLeechBudget,
   spawnEnemyBeam as sysSpawnEnemyBeam,
   spawnPlayerProj as sysSpawnPlayerProj,
   stepEnemyProjectiles,
@@ -65,6 +68,8 @@ import {
   CrateEntity,
   dist,
   EnemyProjectile,
+  GravityWellEntity,
+  OrbitalStrikeEntity,
   OrbPosition,
   PetRuntime,
   PickupEntity,
@@ -75,6 +80,7 @@ import {
   SpawnPortal,
   ZoneEntity,
 } from './systems/simContext';
+import { performTacticalSkill, performUltimateSkill, stepActiveSkills } from './systems/skillSystem';
 import { stepTown } from './systems/townSystem';
 import { performWeaponAttack } from './systems/weaponSystem';
 import { DungeonRoom, GeneratedFloor, generateDungeonFloor } from './world/dungeonGen';
@@ -127,6 +133,8 @@ export class GameSimulation implements AIHost, SimContext {
   playerProjs: ObjectPool<PlayerProjectile>;
   enemyProjs: ObjectPool<EnemyProjectile>;
   zones: ZoneEntity[] = [];
+  gravityWells: GravityWellEntity[] = [];
+  orbitalStrikes: OrbitalStrikeEntity[] = [];
   pickups: PickupEntity[] = [];
   crates: CrateEntity[] = [];
   chests: ChestEntity[] = [];
@@ -221,6 +229,7 @@ export class GameSimulation implements AIHost, SimContext {
   }
 
   private createInitialPlayer(): PlayerState {
+    const skillDef = getTacticalSkill(this.profile.activeSkillId);
     return {
       x: 560,
       y: 380,
@@ -232,8 +241,12 @@ export class GameSimulation implements AIHost, SimContext {
       animTimer: 0,
       recoil: 0,
       muzzleFlash: 0,
+      attackSwingTimer: 0,
+      attackSwingDir: 1,
+      skillCastTimer: 0,
       hp: this.build.stats.maxHp,
       shield: 0,
+      leechBudget: this.build.stats.maxHp * LEECH_CAP_MAX_HP_RATIO,
       invulnTimer: 0,
       hurtFlash: 0,
       attackCd: 0,
@@ -242,6 +255,12 @@ export class GameSimulation implements AIHost, SimContext {
       dashTime: 0,
       dashDirX: 1,
       dashDirY: 0,
+      skillCd: 0,
+      skillMaxCd: skillDef.cooldown,
+      ultCharge: 0,
+      chronosDomainTimer: 0,
+      chronosDomainX: 560,
+      chronosDomainY: 380,
       potionCd: 0,
       orbAngle: 0,
       orbPositions: [],
@@ -261,15 +280,19 @@ export class GameSimulation implements AIHost, SimContext {
 
   syncBuildFromProfile(preserveHpRatio = true): void {
     const oldMax = Math.max(1, this.build.stats.maxHp);
+    const wasDead = this.state === 'dungeon_defeat' || this.player.hp <= 0;
     const ratio = preserveHpRatio ? clamp(this.player.hp / oldMax, 0.05, 1) : 1;
 
     const runBlessings = this.sceneMode === 'dungeon' ? this.spire?.activeBlessings : undefined;
     this.build = computeCharacterBuild(this.profile, runBlessings);
     this.stats = new StatPipeline({ ...this.build.stats });
     this.activeMechanics = new Set(this.build.activeMechanics);
-    this.player.hp = preserveHpRatio
-      ? Math.min(this.build.stats.maxHp, Math.max(1, this.build.stats.maxHp * ratio))
-      : this.build.stats.maxHp;
+    this.player.hp =
+      preserveHpRatio && wasDead
+        ? 0
+        : preserveHpRatio
+          ? Math.min(this.build.stats.maxHp, Math.max(1, this.build.stats.maxHp * ratio))
+          : this.build.stats.maxHp;
 
     registerMechanicHooks(this);
   }
@@ -300,6 +323,12 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.recoil = 0;
     this.player.muzzleFlash = 0;
     this.player.attackCd = 0;
+    this.player.attackSwingTimer = 0;
+    this.player.skillCastTimer = 0;
+    this.player.skillCd = 0;
+    this.player.ultCharge = 0;
+    this.player.chronosDomainTimer = 0;
+    this.player.leechBudget = this.build.stats.maxHp * LEECH_CAP_MAX_HP_RATIO;
     this.player.potionCd = 0;
     this.player.orbPositions = [];
     this.pet.x = this.player.x - 36;
@@ -309,7 +338,13 @@ export class GameSimulation implements AIHost, SimContext {
     this.emit({ type: 'bgm', mode: 'town' });
   }
 
-  startDungeon(chapterIndex: number, difficulty: Difficulty, seed?: number): void {
+  startAbyssDungeon(abyssTier: number, seed?: number): void {
+    const t = Math.max(1, Math.floor(abyssTier));
+    const scale = getAbyssScaling(t);
+    this.startDungeon(scale.chapterIndex, 'nightmare', seed, t);
+  }
+
+  startDungeon(chapterIndex: number, difficulty: Difficulty, seed?: number, abyssTier = 0): void {
     this.clearCombatEntities();
     this.town = null;
     this.currentChapter = getChapterDefForAct(this.profile.act, chapterIndex);
@@ -319,10 +354,10 @@ export class GameSimulation implements AIHost, SimContext {
     this.state = 'dungeon_playing';
     this.bossClearTimer = -1;
 
-    const runSeed = seed ?? ((Date.now() ^ Math.imul(chapterIndex, 0x9e3779b1)) >>> 0);
+    const runSeed = seed ?? ((Date.now() ^ Math.imul(chapterIndex + abyssTier * 7, 0x9e3779b1)) >>> 0);
     this.rng = new SeededRNG(runSeed);
     this.floor = generateDungeonFloor(chapterIndex, runSeed);
-    this.spire = createInitialSpireState();
+    this.spire = createInitialSpireState(abyssTier);
     this.syncBuildFromProfile(false);
 
     const startRoom = this.floor.rooms[this.floor.startRoomId];
@@ -332,6 +367,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.shield = 0;
+    this.player.leechBudget = this.build.stats.maxHp * LEECH_CAP_MAX_HP_RATIO;
     this.player.invulnTimer = 0;
     this.player.hurtFlash = 0;
     this.player.dashTime = 0;
@@ -339,6 +375,12 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.recoil = 0;
     this.player.muzzleFlash = 0;
     this.player.attackCd = 0;
+    this.player.attackSwingTimer = 0;
+    this.player.skillCastTimer = 0;
+    this.player.skillCd = 0;
+    this.player.skillMaxCd = getTacticalSkill(this.profile.activeSkillId).cooldown;
+    this.player.ultCharge = 0;
+    this.player.chronosDomainTimer = 0;
     this.player.potionCd = 0;
     this.pet.x = this.player.x - 34;
     this.pet.y = this.player.y + 18;
@@ -349,6 +391,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.runLoot = {
       chapterIndex,
       difficulty,
+      abyssTier: abyssTier > 0 ? abyssTier : undefined,
       xpGained: 0,
       levelsGained: 0,
       creditsCollected: 0,
@@ -468,6 +511,8 @@ export class GameSimulation implements AIHost, SimContext {
     this.playerProjs.releaseAll();
     this.enemyProjs.releaseAll();
     this.zones.length = 0;
+    this.gravityWells.length = 0;
+    this.orbitalStrikes.length = 0;
     this.pickups.length = 0;
     this.crates.length = 0;
     this.chests.length = 0;
@@ -514,6 +559,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.bus.resetTickBudget(this.simTime);
 
     this.stepPlayerDungeon(dt, input);
+    stepActiveSkills(this, dt);
     stepPet(this, dt, true);
     stepRoomProgression(this, dt, input);
     stepSpawnPortals(this, dt);
@@ -548,8 +594,11 @@ export class GameSimulation implements AIHost, SimContext {
     if (p.attackCd > 0) p.attackCd -= dt;
     if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 26);
     if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
+    replenishLeechBudget(this, dt);
 
     if (input.potionPressed) this.tryUsePotion();
+    if (input.skillPressed) performTacticalSkill(this);
+    if (input.ultPressed) performUltimateSkill(this);
 
     if (input.useAimDir && Math.hypot(input.aimDirX, input.aimDirY) > 0.15) {
       p.aimAngle = Math.atan2(input.aimDirY, input.aimDirX);
@@ -610,6 +659,8 @@ export class GameSimulation implements AIHost, SimContext {
     }
 
     const res = grid.resolveCircleMove(p.x, p.y, dx, dy, p.radius);
+    p.vx = dt > 0 ? (res.x - p.x) / dt : 0;
+    p.vy = dt > 0 ? (res.y - p.y) / dt : 0;
     p.x = res.x;
     p.y = res.y;
 
@@ -668,8 +719,16 @@ export class GameSimulation implements AIHost, SimContext {
     sysSpawnPlayerProj(this, x, y, angle, speed, damage, shape, color, pierce, radius, explosive, ctx, life, homing);
   }
 
-  damageEnemy(e: EnemyEntity, rawDmg: number, ctx: EffectContext, canCrit: boolean, srcX: number, srcY: number): number {
-    return sysDamageEnemy(this, e, rawDmg, ctx, canCrit, srcX, srcY);
+  damageEnemy(
+    e: EnemyEntity,
+    rawDmg: number,
+    ctx: EffectContext,
+    canCrit: boolean,
+    srcX: number,
+    srcY: number,
+    wardBreakAmt = 0
+  ): number {
+    return sysDamageEnemy(this, e, rawDmg, ctx, canCrit, srcX, srcY, wardBreakAmt);
   }
 
   damagePlayer(rawDmg: number): void {

@@ -67,6 +67,29 @@ export interface ZoneEntity {
   damage: number;
 }
 
+export interface GravityWellEntity {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  tickCd: number;
+  damagePerTick: number;
+  wardPerTick: number;
+}
+
+export interface OrbitalStrikeEntity {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  delay: number;
+  maxDelay: number;
+  damage: number;
+  wardBreak: number;
+}
+
 export interface PickupEntity {
   id: number;
   kind: PickupKind;
@@ -147,8 +170,15 @@ export interface PlayerState {
   animTimer: number;
   recoil: number;
   muzzleFlash: number;
+  /** Remaining duration of active swing animation (drives 60fps 2D puppet rig slash pose). */
+  attackSwingTimer: number;
+  attackSwingDir: 1 | -1;
+  /** Remaining duration of active skill / ultimate cast pose. */
+  skillCastTimer: number;
   hp: number;
   shield: number;
+  /** V5 Rolling 1-second lifesteal recovery pool (capped at 12% MaxHP/sec). */
+  leechBudget: number;
   invulnTimer: number;
   hurtFlash: number;
   attackCd: number;
@@ -157,6 +187,15 @@ export interface PlayerState {
   dashTime: number;
   dashDirX: number;
   dashDirY: number;
+  /** V5 Active Tactical Skill cooldown state. */
+  skillCd: number;
+  skillMaxCd: number;
+  /** V5 Charged Ultimate gauge (0..100). */
+  ultCharge: number;
+  /** Active Chronos Domain duration (> 0 slows enemies/bullets 50% & buffs player!). */
+  chronosDomainTimer: number;
+  chronosDomainX: number;
+  chronosDomainY: number;
   potionCd: number;
   orbAngle: number;
   orbPositions: OrbPosition[];
@@ -203,6 +242,8 @@ export interface SimContext {
   playerProjs: ObjectPool<PlayerProjectile>;
   enemyProjs: ObjectPool<EnemyProjectile>;
   zones: ZoneEntity[];
+  gravityWells: GravityWellEntity[];
+  orbitalStrikes: OrbitalStrikeEntity[];
   pickups: PickupEntity[];
   crates: CrateEntity[];
   chests: ChestEntity[];
@@ -247,7 +288,8 @@ export interface SimContext {
     ctx: EffectContext,
     canCrit: boolean,
     srcX: number,
-    srcY: number
+    srcY: number,
+    wardBreakAmt?: number
   ): number;
   damagePlayer(rawDmg: number): void;
   healPlayer(amount: number, silent?: boolean): void;

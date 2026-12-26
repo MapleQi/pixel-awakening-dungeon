@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { getAllMaterials } from '../../content/registry/actRegistry';
 import { CRAFT_RECIPES, ENHANCE_TABLE, GEM_SPECS } from '../../content/crafting/crafting';
 import { getItemTemplate, MECHANIC_RUNES, RARITY_META, SLOT_LABELS } from '../../content/items/items';
-import { canCraftRecipe, getHighestClearedChapter } from '../../sim/rpg/blacksmith';
-import { formatItemSummaryStats } from '../../sim/rpg/buildCalculator';
+import { canCraftRecipe, getHighestClearedChapter, getReforgeCost } from '../../sim/rpg/blacksmith';
+import { formatItemSummaryStats, MAX_ACTIVE_MECHANICS } from '../../sim/rpg/buildCalculator';
+import { formatStatValue } from '../../sim/rpg/itemFactory';
 import { GemColor, ItemInstance } from '../../sim/rpg/types';
 import { GameBridge } from '../gameBridge';
 import { PxIcon } from './PxIcon';
@@ -12,7 +13,7 @@ interface Props {
   bridge: GameBridge;
 }
 
-type ForgeTab = 'craft' | 'enhance' | 'socket';
+type ForgeTab = 'craft' | 'enhance' | 'reforge' | 'socket';
 
 export const ForgeModal: React.FC<Props> = ({ bridge }) => {
   const { sim, renderer } = bridge;
@@ -28,6 +29,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
 
   const [targetUid, setTargetUid] = useState<string>(allGear[0]?.item.uid ?? '');
   const [selectedSocketIdx, setSelectedSocketIdx] = useState<number>(0);
+  const [lockedAffixIdx, setLockedAffixIdx] = useState<number | null>(null);
   const [forgePulseKey, setForgePulseKey] = useState<number>(0);
 
   const selectedGear = allGear.find((g) => g.item.uid === targetUid)?.item ?? allGear[0]?.item ?? null;
@@ -66,6 +68,15 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
             </button>
             <button className={`tab-pill ${tab === 'craft' ? 'on' : ''}`} onClick={() => setTab('craft')}>
               图纸打造
+            </button>
+            <button
+              className={`tab-pill ${tab === 'reforge' ? 'on' : ''}`}
+              onClick={() => {
+                setTab('reforge');
+                setLockedAffixIdx(null);
+              }}
+            >
+              词条洗练
             </button>
             <button className={`tab-pill ${tab === 'socket' ? 'on' : ''}`} onClick={() => setTab('socket')}>
               宝石符文 ({p.gems.length})
@@ -132,7 +143,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                             {selectedGear.name} <b className="num-font">+{selectedGear.enhanceLevel}</b>
                             {rule ? ` → +${rule.nextLevel}` : ' (满级)'}
                           </div>
-                          <div className="fs-sub">每级强化稳定提升基础主属性 +9%，失败绝不降级碎装。</div>
+                          <div className="fs-sub">每级强化稳定提升基础主属性 +5%，失败绝不降级碎装。</div>
                         </div>
                       </div>
 
@@ -271,11 +282,129 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
           </div>
         )}
 
+        {/* TAB 2.5: AFFIX REFORGING (WITH OPTIONAL 1-AFFIX LOCK) */}
+        {tab === 'reforge' && (
+          <div className="modal-cols">
+            <div className="modal-pane left-pane">
+              <div className="sec-label">选择带词条的装备（精良以上可洗练）</div>
+              <div className="gear-list">
+                {allGear.filter((g) => g.item.affixes.length > 0).length === 0 ? (
+                  <div className="empty-hint">暂无带词条的装备，先打造或购买精良以上装备吧！</div>
+                ) : (
+                  allGear
+                    .filter((g) => g.item.affixes.length > 0)
+                    .map(({ item, equipped }) => {
+                      const tpl = getItemTemplate(item.templateId);
+                      const rMeta = RARITY_META[item.rarity];
+                      const isSel = selectedGear?.uid === item.uid;
+                      return (
+                        <button
+                          key={item.uid}
+                          className={`gear-row-btn r-card-${item.rarity} ${isSel ? 'selected' : ''}`}
+                          onClick={() => {
+                            setTargetUid(item.uid);
+                            setLockedAffixIdx(null);
+                          }}
+                        >
+                          <div className={`rc-icon-well r-border-${item.rarity}`}>
+                            <img src={renderer.assets.getIconUrl(tpl.iconKey)} alt="" className="item-px-icon sm" />
+                          </div>
+                          <div className="gr-info">
+                            <span style={{ color: isSel ? rMeta.color : rMeta.inkColor }}>
+                              <span className={`rarity-badge r-badge-${item.rarity}`}>{rMeta.name}</span>{' '}
+                              {equipped ? '[穿戴] ' : ''}
+                              {item.name}
+                            </span>
+                            <small>{item.affixes.length} 条随机词条</small>
+                          </div>
+                        </button>
+                      );
+                    })
+                )}
+              </div>
+            </div>
+
+            <div className="modal-pane right-pane">
+              {selectedGear && selectedGear.affixes.length > 0 ? (
+                (() => {
+                  const hasLock =
+                    lockedAffixIdx !== null &&
+                    lockedAffixIdx >= 0 &&
+                    lockedAffixIdx < selectedGear.affixes.length &&
+                    selectedGear.affixes.length > 1;
+                  const cost = getReforgeCost(selectedGear, hasLock);
+                  const matDef = allMaterials[cost.materialId];
+                  const haveMat = p.materials[cost.materialId] ?? 0;
+                  const canAfford = p.credits >= cost.credits && haveMat >= cost.materialQty;
+                  return (
+                    <div className="forge-stage">
+                      <div className="sec-label">
+                        【{selectedGear.name}】随机词条重铸（可锁定 1 条极品词条，消耗翻倍）
+                      </div>
+                      <div className="reforge-affix-list">
+                        {selectedGear.affixes.map((af, idx) => {
+                          const isLocked = hasLock && lockedAffixIdx === idx;
+                          return (
+                            <div key={idx} className={`reforge-affix-row ${isLocked ? 'locked' : ''}`}>
+                              <span className="ra-text">
+                                词条 #{idx + 1}：<b>{af.label}</b>{' '}
+                                <span className="num-font">{formatStatValue(af.stat, af.kind, af.value)}</span>
+                              </span>
+                              {selectedGear.affixes.length > 1 && (
+                                <button
+                                  className={`mini-btn ${isLocked ? 'accent' : ''}`}
+                                  onClick={() => setLockedAffixIdx(isLocked ? null : idx)}
+                                >
+                                  <PxIcon
+                                    bridge={bridge}
+                                    name={isLocked ? 'icon_ui_lock' : 'icon_ui_unlock'}
+                                    size="xs"
+                                  />
+                                  <span>{isLocked ? '已锁定' : '锁定'}</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="cost-strip">
+                        <span className={`inline-pair ${p.credits >= cost.credits ? 'ok-c' : 'bad-c'}`}>
+                          <PxIcon bridge={bridge} name="icon_credits" size="xs" />
+                          学分币：{p.credits} / {cost.credits}
+                        </span>
+                        <span className={`inline-pair ${haveMat >= cost.materialQty ? 'ok-c' : 'bad-c'}`}>
+                          <img src={renderer.assets.getIconUrl(matDef?.iconKey ?? 'icon_mat_paper')} alt="" className="mini-px" />
+                          {matDef?.name ?? cost.materialId}：{haveMat} / {cost.materialQty}
+                        </span>
+                      </div>
+
+                      <button
+                        className="act-btn primary big-forge sheen-btn"
+                        disabled={!canAfford}
+                        onClick={() => bridge.reforgeItem(selectedGear.uid, hasLock ? lockedAffixIdx : null)}
+                      >
+                        <span className="btn-sheen" />
+                        <PxIcon bridge={bridge} name="icon_ui_anvil" size="sm" />
+                        <span>{hasLock ? '锁定洗练其余词条' : '重铸全部随机词条'}</span>
+                      </button>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="empty-hint">请先在左侧选择一件拥有随机词条的装备</div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* TAB 3: SOCKETING + MECHANISM RUNES + 3-TO-1 GEM MERGE */}
         {tab === 'socket' && (
           <div className="modal-cols">
             <div className="modal-pane left-pane">
-              <div className="sec-label">带孔装备（稀有1孔 / 史诗2孔 / 传说3孔）</div>
+              <div className="sec-label">
+                带孔装备（稀有1孔 / 史诗&传说2孔 · 核心机制上限 {MAX_ACTIVE_MECHANICS} 枚）
+              </div>
               <div className="gear-list">
                 {allGear.filter((g) => g.item.socketCount > 0).length === 0 ? (
                   <div className="empty-hint">

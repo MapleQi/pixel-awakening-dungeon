@@ -1,6 +1,7 @@
 import { CRAFT_RECIPES, ENHANCE_TABLE, GEM_SPECS } from '../../content/crafting/crafting';
+import { getItemTemplate } from '../../content/items/items';
 import { SeededRNG } from '../core/rng';
-import { createGemInstance, createItemInstance } from './itemFactory';
+import { createGemInstance, createItemInstance, rollAffixesForItem } from './itemFactory';
 import { GemColor, GemInstance, ItemInstance, RpgSaveProfile } from './types';
 
 export interface ForgeActionResult {
@@ -192,5 +193,69 @@ export function mergeThreeGems(profile: RpgSaveProfile, color: GemColor, tier: n
     succeeded: true,
     createdGem: created,
     message: `合成成功！获得 Lv.${tier + 1} ${GEM_SPECS[color].name}！`,
+  };
+}
+
+const TIER_REFORGE_MATS = ['mat_paper', 'mat_paper', 'mat_crystal', 'mat_iron', 'mat_stardust'];
+
+export function getReforgeCost(item: ItemInstance, hasLockedAffix: boolean): {
+  credits: number;
+  materialId: string;
+  materialQty: number;
+} {
+  const tpl = getItemTemplate(item.templateId);
+  const lockMult = hasLockedAffix ? 2 : 1;
+  return {
+    credits: Math.round(65 * tpl.tier * lockMult),
+    materialId: TIER_REFORGE_MATS[tpl.tier] ?? 'mat_stardust',
+    materialQty: Math.max(2, tpl.tier * 2) * lockMult,
+  };
+}
+
+/**
+ * V5 Affix Reforging: Rerolls random affixes on Uncommon+ gear, with optional 1-affix lock
+ * for long-term god-roll chasing at Hawk's Alchemy Forge!
+ */
+export function reforgeItemAffixes(
+  profile: RpgSaveProfile,
+  itemUid: string,
+  lockedAffixIndex: number | null,
+  rng: SeededRNG
+): ForgeActionResult {
+  const item = findItemAnywhere(profile, itemUid);
+  if (!item) return { ok: false, message: '未找到目标装备' };
+  if (item.affixes.length === 0) return { ok: false, message: '普通白装没有可洗练的随机词条' };
+
+  const validLock =
+    lockedAffixIndex !== null && lockedAffixIndex >= 0 && lockedAffixIndex < item.affixes.length
+      ? lockedAffixIndex
+      : -1;
+  if (validLock >= 0 && item.affixes.length <= 1) {
+    return { ok: false, message: '仅有 1 条词条时无法锁定洗练' };
+  }
+
+  const cost = getReforgeCost(item, validLock >= 0);
+  if (profile.credits < cost.credits) {
+    return { ok: false, message: `学分币不足（需要 ${cost.credits}）` };
+  }
+  const haveMat = profile.materials[cost.materialId] ?? 0;
+  if (haveMat < cost.materialQty) {
+    return { ok: false, message: `洗练材料不足（需要 ${cost.materialQty}）` };
+  }
+
+  profile.credits -= cost.credits;
+  profile.materials[cost.materialId] = haveMat - cost.materialQty;
+
+  const tpl = getItemTemplate(item.templateId);
+  const locked = validLock >= 0 ? item.affixes[validLock] : null;
+  item.affixes = rollAffixesForItem(tpl.tier, item.rarity, item.affixes.length, rng, locked, validLock);
+
+  return {
+    ok: true,
+    succeeded: true,
+    message:
+      validLock >= 0
+        ? `词条重铸完成！（已保留锁定词条：${locked!.label}）`
+        : `【${item.name}】词条重铸完成！`,
   };
 }

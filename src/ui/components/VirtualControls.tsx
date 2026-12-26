@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getTacticalSkill, getUltimateSkill } from '../../content/skills/skills';
 import { GameBridge } from '../gameBridge';
 import { PxIcon } from './PxIcon';
 
@@ -98,6 +99,10 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
   const interactLabel = inDungeon ? sim.getNearbyDungeonInteractLabel() : sim.nearbyTownNpc?.name ?? null;
   const dashCd = Math.max(0, sim.player.dashCd);
   const potionCd = Math.max(0, sim.player.potionCd);
+  const skillCd = Math.max(0, sim.player.skillCd);
+  const ultPct = Math.round(Math.min(100, Math.max(0, sim.player.ultCharge)));
+  const activeSkill = getTacticalSkill(sim.profile.activeSkillId);
+  const activeUlt = getUltimateSkill(sim.profile.activeUltimateId);
 
   return (
     <div className="vctrl-layer">
@@ -158,6 +163,28 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
             >
               <PxIcon bridge={bridge} name="icon_potion" size="md" />
               <small>{potionCd > 0 ? `${potionCd.toFixed(1)}s` : `×${sim.profile.potions}`}</small>
+            </button>
+
+            <button
+              className={`vctrl-btn vctrl-skill ${skillCd > 0 ? 'cd' : ''}`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                input.triggerVirtualSkill();
+              }}
+            >
+              <PxIcon bridge={bridge} name={activeSkill.iconKey} size="md" />
+              <small>{skillCd > 0 ? `${skillCd.toFixed(1)}s` : '战技'}</small>
+            </button>
+
+            <button
+              className={`vctrl-btn vctrl-ult ${ultPct >= 100 ? 'ready' : 'cd'}`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                input.triggerVirtualUlt();
+              }}
+            >
+              <PxIcon bridge={bridge} name={activeUlt.iconKey} size="md" />
+              <small>{ultPct >= 100 ? '奥义!' : `${ultPct}%`}</small>
             </button>
 
             <button

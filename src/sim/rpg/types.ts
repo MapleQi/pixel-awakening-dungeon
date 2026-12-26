@@ -4,6 +4,30 @@ import { StatKey } from '../stats/statPipeline';
 export type ActId = 'academy' | 'tower';
 export type AttributeKey = 'log' | 'foc' | 'vit' | 'ins';
 export type GemColor = 'red' | 'yellow' | 'green' | 'purple';
+export type TacticalSkillId = 'starfall_cleave' | 'singularity_well' | 'aegis_pulse';
+export type UltimateSkillId = 'astral_judgment' | 'chronos_domain';
+
+export interface ActiveSkillDef {
+  id: TacticalSkillId;
+  name: string;
+  tag: string;
+  iconKey: string;
+  accentColor: number;
+  cooldown: number;
+  wardBreak: number;
+  desc: string;
+}
+
+export interface UltimateSkillDef {
+  id: UltimateSkillId;
+  name: string;
+  tag: string;
+  iconKey: string;
+  accentColor: number;
+  chargeMax: number;
+  wardBreak: number;
+  desc: string;
+}
 
 export type MechanicId =
   | 'mech_multishot'
@@ -127,6 +151,7 @@ export interface RuneDef {
   color: string;
   shortTag: string;
   desc: string;
+  tradeoffDesc?: string;
   cpValue: number;
 }
 
@@ -357,15 +382,27 @@ export interface RpgSaveProfile {
   stash?: ItemInstance[];
   /** Unlocked Act IDs (V4+). */
   unlockedActs?: ActId[];
+  /** Equipped Tactical Active Skill (V5+). */
+  activeSkillId?: TacticalSkillId;
+  /** Equipped Charged Ultimate Skill (V5+). */
+  activeUltimateId?: UltimateSkillId;
+  /** Highest cleared Endless Astral Abyss Tier (V5+). */
+  abyssBestTier?: number;
 }
 
 export interface BuildSummary {
   stats: Record<StatKey, number>;
   combatPower: number;
+  /** Estimated Armor DR against current tier enemies (0..0.65) for UI display. */
+  armorDrPreview: number;
+  /** Hard per-second lifesteal recovery ceiling (12% MaxHP/sec). */
+  leechCapPerSec: number;
   weaponArchetype: WeaponArchetype;
   weaponSpriteKey: string;
   activeSets: Array<{ setId: string; name: string; count: number; activeTiers: number[] }>;
   activeMechanics: MechanicId[];
+  /** Overflow mechanics that exceeded the 3-Core Build Limit. */
+  overflowMechanics: MechanicId[];
   activePet: PetDef | null;
   activeTitle: TitleDef | null;
   creditBonusPct: number;
@@ -464,6 +501,9 @@ export interface SpireWarpBanner {
 export interface SpireRunState {
   currentLayer: number;
   maxLayers: number;
+  /** 0 = standard chapter Spire; >= 1 = Endgame Endless Astral Abyss Tier */
+  abyssTier: number;
+  abyssAffixName?: string;
   eventType: SpireEventType;
   eventName: string;
   eventTag: string;
@@ -488,6 +528,7 @@ export interface SpireRunState {
 export interface RunLootTracker {
   chapterIndex: number;
   difficulty: Difficulty;
+  abyssTier?: number;
   xpGained: number;
   levelsGained: number;
   creditsCollected: number;

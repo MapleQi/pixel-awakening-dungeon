@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getMainQuest } from '../../content/quests/quests';
+import { getTacticalSkill, getUltimateSkill } from '../../content/skills/skills';
 import { isMainQuestReadyToClaim, xpRequiredForNextLevel } from '../../sim/rpg/progression';
 import { GameBridge } from '../gameBridge';
 import { PxIcon } from './PxIcon';
@@ -37,7 +38,16 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const canExtract = sim.canSafeExtract();
   const boss = sim.activeBoss && sim.activeBoss.hp > 0 ? sim.activeBoss : null;
   const diffName =
-    sim.currentDifficulty === 'nightmare' ? '噩梦' : sim.currentDifficulty === 'elite' ? '精英' : '普通';
+    spire && spire.abyssTier > 0
+      ? `星渊${spire.abyssTier}阶`
+      : sim.currentDifficulty === 'nightmare'
+        ? '噩梦'
+        : sim.currentDifficulty === 'elite'
+          ? '精英'
+          : '普通';
+  const activeSkill = getTacticalSkill(p.activeSkillId);
+  const activeUlt = getUltimateSkill(p.activeUltimateId);
+  const ultPct = Math.round(Math.min(100, Math.max(0, sim.player.ultCharge)));
 
   return (
     <div className="hud-root">
@@ -183,7 +193,11 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 <PxIcon bridge={bridge} name="icon_ui_crown" size="sm" />
                 <span>{boss.name}</span>
               </span>
-              {boss.phase >= 2 && <span className="phase-badge">狂暴二阶段</span>}
+              {boss.staggerTimer > 0 ? (
+                <span className="phase-badge stagger">破韧易伤 +45% ({boss.staggerTimer.toFixed(1)}s)</span>
+              ) : (
+                boss.phase >= 2 && <span className="phase-badge">狂暴二阶段</span>
+              )}
             </div>
             <div className="boss-track">
               <div className="boss-fill" style={{ width: `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%` }} />
@@ -191,6 +205,25 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 {Math.ceil(boss.hp)} / {boss.maxHp}
               </span>
             </div>
+            {boss.wardMax > 0 && (
+              <div className={`boss-ward-track ${boss.staggerTimer > 0 ? 'broken' : ''}`}>
+                <div
+                  className="boss-ward-fill"
+                  style={{
+                    width: `${
+                      boss.staggerTimer > 0
+                        ? (boss.staggerTimer / 3.5) * 100
+                        : Math.max(0, (boss.ward / boss.wardMax) * 100)
+                    }%`,
+                  }}
+                />
+                <span className="boss-ward-txt">
+                  {boss.staggerTimer > 0
+                    ? '韧性击破！倾泻爆发！'
+                    : `星辉韧性 ${Math.ceil(boss.ward)}/${boss.wardMax}（右键技能/奥义破韧）`}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -320,14 +353,41 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             <kbd>LMB / F</kbd>
             <span className="inline-pair">
               <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
-              {input.autoFire ? '自动攻击' : '手动攻击'}
+              {input.autoFire ? '自动普攻' : '手动普攻'}
+            </span>
+          </button>
+          <button
+            className={`pc-slot skill-slot ${sim.player.skillCd > 0 ? 'cooling' : 'ready'}`}
+            onClick={() => input.triggerVirtualSkill()}
+            title={activeSkill.desc}
+          >
+            <kbd>RMB / 1</kbd>
+            <span className="inline-pair">
+              <PxIcon bridge={bridge} name={activeSkill.iconKey} size="xs" />
+              {sim.player.skillCd > 0 ? `${sim.player.skillCd.toFixed(1)}s` : activeSkill.name}
+            </span>
+          </button>
+          <button
+            className={`pc-slot ult-slot ${ultPct >= 100 ? 'ult-ready' : 'cooling'}`}
+            onClick={() => input.triggerVirtualUlt()}
+            title={activeUlt.desc}
+          >
+            <div className="ult-mini-fill" style={{ width: `${ultPct}%` }} />
+            <kbd>R</kbd>
+            <span className="inline-pair">
+              <PxIcon bridge={bridge} name={activeUlt.iconKey} size="xs" />
+              {sim.player.chronosDomainTimer > 0
+                ? `领域 ${sim.player.chronosDomainTimer.toFixed(1)}s`
+                : ultPct >= 100
+                  ? `${activeUlt.name.split('·')[0]}!`
+                  : `奥义 ${ultPct}%`}
             </span>
           </button>
           <div className={`pc-slot ${sim.player.dashCd > 0 ? 'cooling' : ''}`}>
             <kbd>SPACE</kbd>
             <span className="inline-pair">
               <PxIcon bridge={bridge} name="icon_ui_dash" size="xs" />
-              {sim.player.dashCd > 0 ? `${sim.player.dashCd.toFixed(1)}s` : '翻滚闪避'}
+              {sim.player.dashCd > 0 ? `${sim.player.dashCd.toFixed(1)}s` : '翻滚'}
             </span>
           </div>
           <button
@@ -337,7 +397,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             <kbd>Q</kbd>
             <span className="inline-pair">
               <PxIcon bridge={bridge} name="icon_potion" size="xs" />
-              {sim.player.potionCd > 0 ? `${sim.player.potionCd.toFixed(1)}s` : `活力剂 ×${p.potions}`}
+              {sim.player.potionCd > 0 ? `${sim.player.potionCd.toFixed(1)}s` : `药×${p.potions}`}
             </span>
           </button>
         </div>

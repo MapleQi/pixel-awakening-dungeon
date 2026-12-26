@@ -21,7 +21,6 @@ export function formatStatValue(stat: string, kind: 'flat' | 'pct', val: number)
     kind === 'pct' ||
     stat === 'critChance' ||
     stat === 'critMult' ||
-    stat === 'armor' ||
     stat === 'lifesteal';
   if (isPctStat) {
     const sign = val >= 0 ? '+' : '';
@@ -39,7 +38,7 @@ export function statDisplayName(stat: string): string {
     attackSpeed: '攻击速度',
     critChance: '暴击率',
     critMult: '暴击伤害',
-    armor: '护甲减伤',
+    armor: '护甲值',
     lifesteal: '生命偷取',
     moveSpeed: '移动速度',
     dashCd: '翻滚冷却',
@@ -47,6 +46,48 @@ export function statDisplayName(stat: string): string {
     scale: '体型',
   };
   return map[stat] ?? stat;
+}
+
+export function rollAffixesForItem(
+  tier: number,
+  rarity: ItemRarity,
+  count: number,
+  rng: SeededRNG,
+  lockedAffix?: StatAffix | null,
+  lockedIndex = -1
+): StatAffix[] {
+  const meta = RARITY_META[rarity];
+  const affixes: StatAffix[] = [];
+  const usedKeys = new Set<string>();
+  if (lockedAffix) {
+    usedKeys.add(`${lockedAffix.stat}:${lockedAffix.kind}`);
+  }
+  for (let i = 0; i < count; i++) {
+    if (lockedAffix && i === lockedIndex) {
+      affixes.push({ ...lockedAffix });
+      continue;
+    }
+    const candidates = AFFIX_POOL.filter((a) => !usedKeys.has(`${a.stat}:${a.kind}`));
+    if (candidates.length === 0) break;
+    const pick = rng.pick(candidates);
+    usedKeys.add(`${pick.stat}:${pick.kind}`);
+    const tierFactor = Math.pow(pick.scalePerTier, tier - 1);
+    const rarityBoost = 1 + (meta.statMult - 1) * 0.45;
+    const raw = rng.range(pick.baseMin, pick.baseMax) * tierFactor * rarityBoost;
+    const isIntegerStat =
+      pick.kind === 'flat' &&
+      pick.stat !== 'critChance' &&
+      pick.stat !== 'critMult' &&
+      pick.stat !== 'lifesteal';
+    const value = isIntegerStat ? Math.max(1, Math.round(raw)) : Math.round(raw * 1000) / 1000;
+    affixes.push({
+      stat: pick.stat,
+      kind: pick.kind,
+      value,
+      label: pick.label,
+    });
+  }
+  return affixes;
 }
 
 export function createItemInstance(
@@ -59,26 +100,7 @@ export function createItemInstance(
   const meta = RARITY_META[rarity];
   const itemLevel = opts?.itemLevel ?? Math.max(1, (tpl.tier - 1) * 5 + 1);
 
-  const affixes: StatAffix[] = [];
-  const usedKeys = new Set<string>();
-  for (let i = 0; i < meta.affixCount; i++) {
-    const candidates = AFFIX_POOL.filter((a) => !usedKeys.has(`${a.stat}:${a.kind}`));
-    if (candidates.length === 0) break;
-    const pick = rng.pick(candidates);
-    usedKeys.add(`${pick.stat}:${pick.kind}`);
-    const tierFactor = Math.pow(pick.scalePerTier, tpl.tier - 1);
-    const rarityBoost = 1 + (meta.statMult - 1) * 0.45;
-    const raw = rng.range(pick.baseMin, pick.baseMax) * tierFactor * rarityBoost;
-    const value = pick.kind === 'flat' && pick.stat !== 'critChance' && pick.stat !== 'critMult' && pick.stat !== 'armor' && pick.stat !== 'lifesteal'
-      ? Math.max(1, Math.round(raw))
-      : Math.round(raw * 1000) / 1000;
-    affixes.push({
-      stat: pick.stat,
-      kind: pick.kind,
-      value,
-      label: pick.label,
-    });
-  }
+  const affixes = rollAffixesForItem(tpl.tier, rarity, meta.affixCount, rng);
 
   let legendaryTrait: MechanicId | undefined;
   if (rarity === 'legendary') {

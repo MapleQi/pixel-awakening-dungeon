@@ -120,8 +120,8 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
   ctx.emit({ type: 'sfx', name: e.isBoss ? 'boss_die' : 'kill' });
 
   spawnPickup(ctx, 'xp', e.x, e.y, e.xp);
-  // Dungeons no longer drop gear — boost credit showers (+45%) so players shop at Armorer Baron!
-  const bonusCred = Math.max(2, Math.round(e.credits * 1.45 * (1 + ctx.build.creditBonusPct)));
+  // V5 Slow-Burn Economy: modest +12% base credit bump (balanced for 5-10h progression!)
+  const bonusCred = Math.max(2, Math.round(e.credits * 1.12 * (1 + ctx.build.creditBonusPct)));
   spawnCreditOrb(ctx, e.x, e.y, bonusCred);
 
   const ch = ctx.currentChapter;
@@ -145,26 +145,32 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     ctx.emit({ type: 'hitstop', sec: 0.08 });
     ctx.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在凝聚凯旋黑洞传送门……`, kind: 'boss' });
 
+    const abyssTier = spire?.abyssTier ?? 0;
+    const abyssRewardMult = abyssTier > 0 ? 1 + (abyssTier - 1) * 0.22 : 1.0;
     const bossCreditShower = Math.round(
-      (135 + ch.index * 85) * ch.rewardMult[diff] * lootMult * (spire?.bossOverdrive ? 1.35 : 1.0)
+      (85 + ch.index * 55) * ch.rewardMult[diff] * abyssRewardMult * Math.min(2.4, lootMult) * (spire?.bossOverdrive ? 1.3 : 1.0)
     );
     for (let c = 0; c < 4; c++) {
       spawnCreditOrb(ctx, e.x, e.y, Math.round(bossCreditShower / 4));
     }
 
-    const coreQty = (diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
+    const coreQty = (diff === 'nightmare' ? 2 : diff === 'elite' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
     spawnMaterialPickup(ctx, e.x, e.y, ch.bossCoreMaterialId, coreQty);
-    spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, Math.round((4 + ch.index) * Math.max(1, lootMult * 0.8)));
+    spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, Math.round((3 + ch.index) * Math.max(1, lootMult * 0.7)));
+    if (abyssTier > 0) {
+      spawnMaterialPickup(ctx, e.x, e.y, 'mat_stardust', 4 + abyssTier * 2);
+    }
     spawnMaterialPickup(
       ctx,
       e.x,
       e.y,
       'enhance_stone',
-      Math.round((3 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 2 : 0)) * Math.max(1, lootMult * 0.8)) +
-        (mod?.extraStones ?? 0)
+      Math.round((2 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 1 : 0)) * Math.max(1, lootMult * 0.72)) +
+        (mod?.extraStones ?? 0) +
+        (abyssTier > 0 ? Math.min(8, abyssTier) : 0)
     );
 
-    const gemCount = (diff === 'nightmare' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
+    const gemCount = (diff === 'nightmare' ? 2 : 1) + (spire?.bossOverdrive || abyssTier >= 3 ? 1 : 0);
     for (let g = 0; g < gemCount; g++) {
       spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, true, ctx.rng));
     }
@@ -252,7 +258,7 @@ function collectPickup(ctx: SimContext, pk: PickupEntity): void {
       ctx.emit({ type: 'ring', x: ctx.player.x, y: ctx.player.y, radius: 130, color: 0xfde047, life: 0.4 });
       ctx.emit({
         type: 'notice',
-        text: `【晋升】升级至 Lv.${ctx.profile.level}！获得 +${res.levelsGained * 5} 自由属性点（生命已补满）`,
+        text: `【晋升】升级至 Lv.${ctx.profile.level}！获得 +${res.levelsGained * 4} 自由属性点（生命已补满）`,
         kind: 'levelup',
       });
       ctx.onProfileMutated?.();
@@ -364,6 +370,9 @@ export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat
       const list = ctx.profile.clearedChapters[key] ?? [];
       if (!list.includes(loot.difficulty)) list.push(loot.difficulty);
       ctx.profile.clearedChapters[key] = list;
+      if (loot.abyssTier && loot.abyssTier > 0) {
+        ctx.profile.abyssBestTier = Math.max(ctx.profile.abyssBestTier ?? 0, loot.abyssTier);
+      }
     } else {
       ctx.profile.stats.runsExtracted += 1;
     }

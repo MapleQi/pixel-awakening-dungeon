@@ -4,6 +4,7 @@ import { GameSimulation } from '../sim/simulation';
 import { TILE_SIZE, TileType } from '../sim/world/tileGrid';
 import { AssetRegistry } from './assetRegistry';
 import { LightingSystem } from './lightingSystem';
+import { ArticulatedSpriteRig, HeroPuppetRig } from './puppetRig';
 
 interface AnimatedDecorProp {
   sprite: Sprite;
@@ -11,10 +12,13 @@ interface AnimatedDecorProp {
   fps: number;
 }
 
+const FLYING_PETS = new Set(['pet_owl', 'pet_plane']);
+
 /**
- * EntitySync:
- * Synchronizes all world-space sprites (Hero, Held Weapon, Pet, Town NPCs & Decor Props,
- * Lamps, Dungeon Enemies, Crates, Chests, Shrines), Boss arcane seals, HP bars, and labels.
+ * EntitySync (V5 Route A — 60 FPS Hand-Painted 2D Puppet Rig Renderer):
+ * Synchronizes all world-space hierarchical puppets (Hero 6-part rig, Articulated NPCs,
+ * Companions, Monsters, Sculpted Bosses), interactive portals, Gravity Wells, Orbital Strikes,
+ * Chronos Time Domain, crates/chests/shrines, and crisp overhead labels.
  */
 export class EntitySync {
   readonly groundFxLayer = new Graphics();
@@ -23,19 +27,18 @@ export class EntitySync {
   readonly enemyHpGfx = new Graphics();
   readonly labelLayer = new Container();
 
-  private playerSprite: Sprite;
-  private weaponSprite: Sprite;
-  private weaponFlipY = 1;
-  private petSprite: Sprite;
+  private heroRig: HeroPuppetRig;
+  private petRig: ArticulatedSpriteRig | null = null;
+  private petRigKey = '';
   private spirePortalSprite: Sprite;
   private playerTitleText: Text;
   private npcInteractPrompt: Text;
 
   private lampSprites: Sprite[] = [];
   private decorProps: AnimatedDecorProp[] = [];
-  private npcSprites = new Map<string, Sprite>();
+  private npcRigs = new Map<string, ArticulatedSpriteRig>();
   private activeNpcLabels = new Map<string, Text>();
-  private enemySprites = new Map<number, Sprite>();
+  private enemyRigs = new Map<number, ArticulatedSpriteRig>();
   private crateSprites = new Map<number, Sprite>();
   private chestSprites = new Map<number, Sprite>();
   private shrineSprites = new Map<number, Sprite>();
@@ -43,18 +46,8 @@ export class EntitySync {
   constructor(private readonly assets: AssetRegistry) {
     this.entityLayer.sortableChildren = true;
 
-    this.playerSprite = new Sprite(this.assets.get('student').frames[0]);
-    this.playerSprite.anchor.set(0.5, 0.68);
-    this.entityLayer.addChild(this.playerSprite);
-
-    this.weaponSprite = new Sprite(this.assets.get('wpn_pen_blade').frames[0]);
-    this.weaponSprite.anchor.set(0.24, 0.52);
-    this.entityLayer.addChild(this.weaponSprite);
-
-    this.petSprite = new Sprite(this.assets.get('pet_cat').frames[0]);
-    this.petSprite.anchor.set(0.5, 0.68);
-    this.petSprite.visible = false;
-    this.entityLayer.addChild(this.petSprite);
+    this.heroRig = new HeroPuppetRig(this.assets);
+    this.entityLayer.addChild(this.heroRig.root);
 
     this.spirePortalSprite = new Sprite(this.assets.get('portal_blackhole').frames[0]);
     this.spirePortalSprite.anchor.set(0.5, 0.52);
@@ -65,10 +58,10 @@ export class EntitySync {
       text: '',
       style: new TextStyle({
         fontFamily: '"Noto Serif SC", "Songti SC", Georgia, serif',
-        fontSize: 11,
+        fontSize: 11.5,
         fontWeight: '900',
         fill: '#f1cf7a',
-        stroke: { color: '#160e09', width: 3.5 },
+        stroke: { color: '#160e09', width: 3.8 },
       }),
     });
     this.playerTitleText.anchor.set(0.5, 1);
@@ -78,10 +71,10 @@ export class EntitySync {
       text: '',
       style: new TextStyle({
         fontFamily: '"Noto Serif SC", "Songti SC", Georgia, serif',
-        fontSize: 12,
+        fontSize: 12.5,
         fontWeight: '900',
         fill: '#f6dc8d',
-        stroke: { color: '#160e09', width: 4 },
+        stroke: { color: '#160e09', width: 4.2 },
       }),
     });
     this.npcInteractPrompt.anchor.set(0.5, 1);
@@ -94,12 +87,12 @@ export class EntitySync {
     this.lampSprites.length = 0;
     for (const dp of this.decorProps) dp.sprite.destroy();
     this.decorProps.length = 0;
-    for (const s of this.npcSprites.values()) s.destroy();
-    this.npcSprites.clear();
+    for (const rig of this.npcRigs.values()) rig.destroy();
+    this.npcRigs.clear();
     for (const t of this.activeNpcLabels.values()) t.destroy();
     this.activeNpcLabels.clear();
-    for (const s of this.enemySprites.values()) s.destroy();
-    this.enemySprites.clear();
+    for (const rig of this.enemyRigs.values()) rig.destroy();
+    this.enemyRigs.clear();
     for (const s of this.crateSprites.values()) s.destroy();
     this.crateSprites.clear();
     for (const s of this.chestSprites.values()) s.destroy();
@@ -116,7 +109,7 @@ export class EntitySync {
     for (const dp of def.decorProps) {
       const set = this.assets.get(dp.spriteKey);
       const sp = new Sprite(set.frames[0]);
-      sp.anchor.set(0.5, 0.78);
+      sp.anchor.set(0.5, 0.82);
       sp.position.set(dp.tileX * TILE_SIZE, dp.tileY * TILE_SIZE);
       sp.scale.set(set.baseScale);
       sp.zIndex = dp.tileY * TILE_SIZE + (dp.zOffset ?? 0);
@@ -147,28 +140,26 @@ export class EntitySync {
     const lampSet = this.assets.get('lamp');
     for (const lp of sim.town.lamps) {
       const sp = new Sprite(lampSet.frames[0]);
-      sp.anchor.set(0.5, 0.82);
+      sp.anchor.set(0.5, 0.86);
       sp.position.set(lp.x, lp.y);
       sp.scale.set(lampSet.baseScale);
       sp.zIndex = lp.y;
       this.entityLayer.addChild(sp);
       this.lampSprites.push(sp);
-      lighting.addFlickerLight(lp.x, lp.y - 18, 0xf6c968, 2.65, 0.28);
+      lighting.addFlickerLight(lp.x, lp.y - 24, 0xf6c968, 2.75, 0.28);
     }
 
-    for (const npc of sim.town.npcs) {
+    sim.town.npcs.forEach((npc, idx) => {
       const wx = (npc.tileX + 0.5) * TILE_SIZE;
       const wy = (npc.tileY + 0.5) * TILE_SIZE;
-      const set = this.assets.get(npc.spriteKey);
-      const sp = new Sprite(set.frames[0]);
-      sp.anchor.set(0.5, 0.74);
-      sp.position.set(wx, wy);
-      sp.scale.set(set.baseScale);
-      sp.zIndex = wy;
-      this.entityLayer.addChild(sp);
-      this.npcSprites.set(npc.id, sp);
+      const isPortal = npc.id === 'portal_dungeon' || npc.id === 'portal_tower';
+      const rig = new ArticulatedSpriteRig(this.assets, npc.spriteKey, idx * 1.7, isPortal ? 0.84 : 0.82);
+      rig.root.position.set(wx, wy + 12);
+      rig.root.zIndex = wy;
+      this.entityLayer.addChild(rig.root);
+      this.npcRigs.set(npc.id, rig);
 
-      lighting.addFlickerLight(wx, wy - 8, npc.glowColor, 2.1, 0.22);
+      lighting.addFlickerLight(wx, wy - 12, npc.glowColor, 2.25, 0.24);
 
       const lbl = new Text({
         text: `${npc.name}\n[${npc.roleTag}]`,
@@ -178,14 +169,14 @@ export class EntitySync {
           fontWeight: '900',
           fill: '#f8ecd3',
           align: 'center',
-          stroke: { color: '#160e09', width: 3.8 },
+          stroke: { color: '#160e09', width: 4 },
         }),
       });
       lbl.anchor.set(0.5, 1);
-      lbl.position.set(wx, wy - 38);
+      lbl.position.set(wx, wy - (isPortal ? 78 : 66));
       this.labelLayer.addChild(lbl);
       this.activeNpcLabels.set(npc.id, lbl);
-    }
+    });
   }
 
   populateDungeonProps(sim: GameSimulation, lighting: LightingSystem): void {
@@ -193,99 +184,72 @@ export class EntitySync {
     const lampSet = this.assets.get('lamp');
     for (const lp of sim.floor.torches) {
       const sp = new Sprite(lampSet.frames[0]);
-      sp.anchor.set(0.5, 0.82);
+      sp.anchor.set(0.5, 0.86);
       sp.position.set(lp.x, lp.y);
-      sp.scale.set(lampSet.baseScale * 0.94);
+      sp.scale.set(lampSet.baseScale * 0.92);
       sp.zIndex = lp.y;
       this.entityLayer.addChild(sp);
       this.lampSprites.push(sp);
-      lighting.addFlickerLight(lp.x, lp.y - 16, sim.currentBiome.torchColor, 2.45, 0.27);
+      lighting.addFlickerLight(lp.x, lp.y - 22, sim.currentBiome.torchColor, 2.5, 0.28);
     }
   }
 
-  syncFrame(sim: GameSimulation): void {
-    const lampFrames = this.assets.get('lamp').frames;
-    const lampIdx = Math.floor(sim.simTime * 7) % lampFrames.length;
-    for (const ls of this.lampSprites) ls.texture = lampFrames[lampIdx];
+  syncFrame(sim: GameSimulation, dt = 1 / 60): void {
+    const lampSet = this.assets.get('lamp');
+    if (lampSet.frames.length > 1) {
+      const lampIdx = Math.floor(sim.simTime * 7) % lampSet.frames.length;
+      for (const ls of this.lampSprites) ls.texture = lampSet.frames[lampIdx];
+    } else {
+      const flick = 1 + Math.sin(sim.simTime * 8.5) * 0.015;
+      for (const ls of this.lampSprites) ls.scale.set(lampSet.baseScale * 0.96, lampSet.baseScale * flick);
+    }
 
     for (const dp of this.decorProps) {
       if (dp.fps <= 0) continue;
       const frames = this.assets.get(dp.spriteKey).frames;
-      dp.sprite.texture = frames[Math.floor(sim.simTime * dp.fps) % frames.length];
+      if (frames.length > 1) {
+        dp.sprite.texture = frames[Math.floor(sim.simTime * dp.fps) % frames.length];
+      }
     }
 
     this.groundFxLayer.clear();
     this.gateGfx.clear();
     this.enemyHpGfx.clear();
 
-    // Player + Overhead Title + Held Weapon + Pet
-    const heroSet = this.assets.get('student');
-    const isMoving = Math.hypot(sim.player.vx, sim.player.vy) > 10 || sim.player.dashTime > 0;
-    const heroClip = isMoving && heroSet.clips?.walk ? heroSet.clips.walk : heroSet.frames;
-    const frameIdx = Math.floor(sim.player.animTimer) % heroClip.length;
-    const isActiveDungeonCombat = sim.sceneMode === 'dungeon' && sim.state === 'dungeon_playing';
-    const showHurtFlash = isActiveDungeonCombat && sim.player.hurtFlash > 0;
-    const showInvulnBlink = isActiveDungeonCombat && sim.player.invulnTimer > 0 && sim.player.dashTime <= 0;
-    this.playerSprite.texture = showHurtFlash
-      ? heroSet.flashFrames[frameIdx % heroSet.flashFrames.length]
-      : heroClip[frameIdx];
-    this.playerSprite.position.set(sim.player.x, sim.player.y);
-    const pScale = heroSet.baseScale;
-    this.playerSprite.scale.set(sim.player.facingLeft ? -pScale : pScale, pScale);
-    this.playerSprite.alpha = showInvulnBlink && Math.floor(sim.simTime * 22) % 2 === 0 ? 0.55 : 1;
-    this.playerSprite.zIndex = sim.player.y;
-    this.groundFxLayer.ellipse(sim.player.x, sim.player.y + 14, 15, 6.5).fill({ color: 0x160e09, alpha: 0.42 });
+    // 1. Protagonist 60 FPS Modular Puppet Rig + Soft Shadow + Title
+    this.heroRig.sync(sim, dt);
+    this.groundFxLayer.ellipse(sim.player.x, sim.player.y + 14, 18, 7.5).fill({ color: 0x160e09, alpha: 0.45 });
 
     const title = sim.build.activeTitle;
     if (title) {
       this.playerTitleText.visible = true;
       this.playerTitleText.text = `【${title.name}】`;
       this.playerTitleText.style.fill = title.color;
-      this.playerTitleText.position.set(sim.player.x, sim.player.y - 38);
+      this.playerTitleText.position.set(sim.player.x, sim.player.y - 54);
     } else {
       this.playerTitleText.visible = false;
     }
 
-    if (sim.sceneMode === 'dungeon') {
-      const wSet = this.assets.get(sim.build.weaponSpriteKey);
-      const wIdx = Math.floor(sim.simTime * 10) % wSet.frames.length;
-      this.weaponSprite.visible = true;
-      this.weaponSprite.texture = wSet.frames[wIdx];
-      const ang = sim.player.aimAngle;
-      const cosA = Math.cos(ang);
-      if (cosA < -0.18) this.weaponFlipY = -1;
-      else if (cosA > 0.18) this.weaponFlipY = 1;
-
-      const isBlade = sim.build.weaponArchetype === 'pen_blade';
-      const swingDir = sim.player.attackCounter % 2 === 0 ? 1 : -1;
-      const swingProgress = Math.min(1, sim.player.recoil / 7);
-      const swingRot = isBlade ? swingDir * (0.95 - swingProgress * 1.9) * (swingProgress > 0.02 ? 1 : 0) : 0;
-      const distOff = isBlade ? 14 + swingProgress * 4 : 15 - sim.player.recoil * 0.6;
-      const finalAng = ang + swingRot;
-
-      this.weaponSprite.position.set(
-        sim.player.x + Math.cos(finalAng) * distOff,
-        sim.player.y - 2 + Math.sin(finalAng) * distOff
-      );
-      this.weaponSprite.rotation = finalAng;
-      this.weaponSprite.scale.set(wSet.baseScale, wSet.baseScale * this.weaponFlipY);
-      this.weaponSprite.zIndex = sim.player.y + 2;
-    } else {
-      this.weaponSprite.visible = false;
-    }
-
+    // 2. Active Companion Pet Articulated Rig
     const petDef = sim.build.activePet;
     if (petDef) {
-      const pSet = this.assets.get(petDef.spriteKey);
-      const pf = Math.floor(sim.pet.animTimer) % pSet.frames.length;
-      this.petSprite.visible = true;
-      this.petSprite.texture = pSet.frames[pf];
-      this.petSprite.position.set(sim.pet.x, sim.pet.y - Math.abs(Math.sin(sim.pet.animTimer)) * 3.5);
-      this.petSprite.scale.set(sim.pet.facingLeft ? -pSet.baseScale : pSet.baseScale, pSet.baseScale);
-      this.petSprite.zIndex = sim.pet.y;
-      this.groundFxLayer.ellipse(sim.pet.x, sim.pet.y + 10, 11, 4.8).fill({ color: 0x160e09, alpha: 0.34 });
-    } else {
-      this.petSprite.visible = false;
+      if (this.petRigKey !== petDef.spriteKey || !this.petRig) {
+        if (this.petRig) this.petRig.destroy();
+        this.petRigKey = petDef.spriteKey;
+        this.petRig = new ArticulatedSpriteRig(this.assets, petDef.spriteKey, 2.3, 0.82);
+        this.entityLayer.addChild(this.petRig.root);
+      }
+      this.petRig.root.visible = true;
+      this.petRig.syncPet(
+        sim.pet.x,
+        sim.pet.y + 8,
+        sim.pet.facingLeft,
+        sim.simTime,
+        FLYING_PETS.has(petDef.spriteKey)
+      );
+      this.groundFxLayer.ellipse(sim.pet.x, sim.pet.y + 11, 13, 5.2).fill({ color: 0x160e09, alpha: 0.36 });
+    } else if (this.petRig) {
+      this.petRig.root.visible = false;
     }
 
     if (sim.sceneMode === 'town') {
@@ -312,13 +276,26 @@ export class EntitySync {
     }
 
     for (const npc of sim.town.npcs) {
-      const sp = this.npcSprites.get(npc.id);
-      if (!sp) continue;
-      const set = this.assets.get(npc.spriteKey);
-      sp.texture = set.frames[Math.floor(sim.simTime * 3.2) % set.frames.length];
+      const rig = this.npcRigs.get(npc.id);
+      if (!rig) continue;
       const wx = (npc.tileX + 0.5) * TILE_SIZE;
       const wy = (npc.tileY + 0.5) * TILE_SIZE;
-      this.groundFxLayer.ellipse(wx, wy + 13, 17, 7).fill({ color: 0x160e09, alpha: 0.38 });
+      const isPortal = npc.id === 'portal_dungeon' || npc.id === 'portal_tower';
+      const isNearby = sim.nearbyTownNpc?.id === npc.id;
+
+      if (isPortal) {
+        const set = this.assets.get(npc.spriteKey);
+        const pulse = 1 + Math.sin(sim.simTime * 2.8) * 0.015;
+        rig.root.position.set(wx, wy + 18);
+        rig.root.zIndex = wy;
+        rig.sprite.scale.set(set.baseScale * (isNearby ? 1.04 : 1) * pulse);
+        rig.sprite.rotation = 0;
+        rig.sprite.y = 0;
+        this.groundFxLayer.ellipse(wx, wy + 16, 42, 13).fill({ color: 0x160e09, alpha: 0.42 });
+      } else {
+        rig.syncNpc(wx, wy + 12, sim.simTime, isNearby);
+        this.groundFxLayer.ellipse(wx, wy + 14, 21, 8).fill({ color: 0x160e09, alpha: 0.42 });
+      }
 
       const lbl = this.activeNpcLabels.get(npc.id);
       if (lbl) {
@@ -340,12 +317,13 @@ export class EntitySync {
     if (sim.nearbyTownNpc) {
       const wx = (sim.nearbyTownNpc.tileX + 0.5) * TILE_SIZE;
       const wy = (sim.nearbyTownNpc.tileY + 0.5) * TILE_SIZE;
+      const isPortal = sim.nearbyTownNpc.id === 'portal_dungeon' || sim.nearbyTownNpc.id === 'portal_tower';
       const pulse = 1 + Math.sin(sim.simTime * 5.5) * 0.08;
-      this.groundFxLayer.circle(wx, wy + 6, 34 * pulse).stroke({ color: 0xf6dc8d, width: 2.5, alpha: 0.88 });
-      this.groundFxLayer.circle(wx, wy + 6, 28 * pulse).stroke({ color: 0xc89131, width: 1.4, alpha: 0.65 });
+      this.groundFxLayer.circle(wx, wy + 8, (isPortal ? 50 : 36) * pulse).stroke({ color: 0xf6dc8d, width: 2.5, alpha: 0.88 });
+      this.groundFxLayer.circle(wx, wy + 8, (isPortal ? 42 : 30) * pulse).stroke({ color: 0xc89131, width: 1.4, alpha: 0.65 });
       this.npcInteractPrompt.visible = true;
       this.npcInteractPrompt.text = `[E] 交谈 · ${sim.nearbyTownNpc.name}`;
-      this.npcInteractPrompt.position.set(wx, wy - 70);
+      this.npcInteractPrompt.position.set(wx, wy - (isPortal ? 108 : 96));
     } else {
       this.npcInteractPrompt.visible = false;
     }
@@ -355,7 +333,7 @@ export class EntitySync {
     if (!sim.floor) return;
     const grid = sim.floor.grid;
 
-    // 1. Live Rotating Spire Astrolabe Floor Seal (tints dynamically to active layer event!)
+    // 1. Live Rotating Spire Astrolabe Floor Seal
     if (sim.floor.isSpireArena && sim.spire) {
       const cx = sim.floor.arenaCenterX;
       const cy = sim.floor.arenaCenterY;
@@ -375,41 +353,84 @@ export class EntitySync {
       }
     }
 
-    // 1.5 Interactive Event-Horizon Black Hole Spire Portal
+    // 1.2 Active Chronos Time Domain Golden Astrolabe Floor Field
+    if (sim.player.chronosDomainTimer > 0) {
+      const dx = sim.player.chronosDomainX;
+      const dy = sim.player.chronosDomainY;
+      const r = 340;
+      const fade = Math.min(1, sim.player.chronosDomainTimer / 0.8);
+      this.groundFxLayer.circle(dx, dy, r).fill({ color: 0x38bdf8, alpha: 0.08 * fade });
+      this.groundFxLayer.circle(dx, dy, r).stroke({ color: 0xf6dc8d, width: 3, alpha: 0.72 * fade });
+      this.groundFxLayer.circle(dx, dy, r * 0.72).stroke({ color: 0x66c7e8, width: 1.8, alpha: 0.45 * fade });
+      for (let h = 0; h < 12; h++) {
+        const a = sim.simTime * 0.4 + (h / 12) * Math.PI * 2;
+        this.groundFxLayer
+          .moveTo(dx + Math.cos(a) * (r - 16), dy + Math.sin(a) * (r - 16))
+          .lineTo(dx + Math.cos(a) * r, dy + Math.sin(a) * r)
+          .stroke({ color: 0xf6dc8d, width: 2.5, alpha: 0.75 * fade });
+      }
+    }
+
+    // 1.3 Active Singularity Gravity Wells (Tactical Skill)
+    for (const gw of sim.gravityWells) {
+      const fade = Math.min(1, gw.life / 0.45);
+      const pulse = 1 + Math.sin(sim.simTime * 9) * 0.05;
+      this.groundFxLayer.circle(gw.x, gw.y, gw.radius * pulse).fill({ color: 0x2e1065, alpha: 0.28 * fade });
+      this.groundFxLayer.circle(gw.x, gw.y, gw.radius * pulse).stroke({ color: 0xa855f7, width: 2.8, alpha: 0.85 * fade });
+      this.groundFxLayer.circle(gw.x, gw.y, 26 * pulse).fill({ color: 0x090412, alpha: 0.88 * fade });
+      this.groundFxLayer.circle(gw.x, gw.y, 29 * pulse).stroke({ color: 0xf6dc8d, width: 2, alpha: 0.9 * fade });
+      for (let k = 0; k < 10; k++) {
+        const prog = (sim.simTime * 1.4 + k * 0.1) % 1;
+        const rad = gw.radius * (1 - prog * 0.82);
+        const ang = sim.simTime * 3.8 + k * 0.628 + prog * 2.4;
+        this.groundFxLayer
+          .circle(gw.x + Math.cos(ang) * rad, gw.y + Math.sin(ang) * rad, 3.2 * (1 - prog * 0.4))
+          .fill({ color: k % 2 === 0 ? 0xf6dc8d : 0xc084fc, alpha: (1 - prog) * 0.9 * fade });
+      }
+    }
+
+    // 1.4 Incoming Orbital Strike Reticles (Astral Judgment Ultimate)
+    for (const os of sim.orbitalStrikes) {
+      const prog = 1 - Math.max(0, os.delay / Math.max(0.01, os.maxDelay));
+      this.groundFxLayer.circle(os.x, os.y, os.radius).fill({ color: 0xf6dc8d, alpha: 0.14 });
+      this.groundFxLayer.circle(os.x, os.y, os.radius * prog).fill({ color: 0x66c7e8, alpha: 0.25 });
+      this.groundFxLayer.circle(os.x, os.y, os.radius).stroke({ color: 0xf6dc8d, width: 2.4, alpha: 0.92 });
+    }
+
+    // 1.5 Interactive Event-Horizon Black Hole Spire Portal (Painted 60fps floating vortex!)
     const spPortal = sim.spire?.spirePortal;
     if (spPortal?.active) {
       const isWinPortal = spPortal.kind === 'victory';
       const pSet = this.assets.get('portal_blackhole');
-      const pf = Math.floor(sim.simTime * 7.5) % pSet.frames.length;
       this.spirePortalSprite.visible = true;
-      this.spirePortalSprite.texture = pSet.frames[pf];
+      this.spirePortalSprite.texture = pSet.frames[0];
       this.spirePortalSprite.tint = isWinPortal ? 0xffe49e : 0xffffff;
-      this.spirePortalSprite.position.set(spPortal.x, spPortal.y + Math.sin(sim.simTime * 3.2) * 3);
-      const scalePulse = 1 + Math.sin(sim.simTime * 4.2) * 0.04;
+      this.spirePortalSprite.position.set(spPortal.x, spPortal.y + Math.sin(sim.simTime * 3.2) * 3.5);
+      const scalePulse = 1 + Math.sin(sim.simTime * 4.2) * 0.045;
       this.spirePortalSprite.scale.set(pSet.baseScale * (isWinPortal ? 1.15 : 1.0) * scalePulse);
+      this.spirePortalSprite.rotation = Math.sin(sim.simTime * 1.6) * 0.08;
       this.spirePortalSprite.zIndex = spPortal.y - 6;
 
       const glowCol = isWinPortal ? 0xf6dc8d : 0xa855f7;
       const ringCol = isWinPortal ? 0xf59e0b : 0x7c3aed;
       const pPulse = 1 + Math.sin(sim.simTime * 5) * 0.08;
-      this.groundFxLayer.circle(spPortal.x, spPortal.y, 52 * pPulse).fill({ color: 0x0b0614, alpha: 0.42 });
-      this.groundFxLayer.circle(spPortal.x, spPortal.y, 54 * pPulse).stroke({ color: ringCol, width: 3, alpha: 0.78 });
-      this.groundFxLayer.circle(spPortal.x, spPortal.y, 40 * pPulse).stroke({ color: glowCol, width: 1.8, alpha: 0.85 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 58 * pPulse).fill({ color: 0x0b0614, alpha: 0.36 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 60 * pPulse).stroke({ color: ringCol, width: 3, alpha: 0.78 });
+      this.groundFxLayer.circle(spPortal.x, spPortal.y, 44 * pPulse).stroke({ color: glowCol, width: 1.8, alpha: 0.85 });
 
-      // 8 inward-spiraling gravitational accretion particles
       for (let k = 0; k < 8; k++) {
         const prog = (sim.simTime * 0.75 + k * 0.125) % 1;
-        const rad = 64 * (1 - prog * 0.72);
+        const rad = 68 * (1 - prog * 0.72);
         const ang = sim.simTime * 2.6 + k * ((Math.PI * 2) / 8) + prog * 1.9;
         this.groundFxLayer
-          .circle(spPortal.x + Math.cos(ang) * rad, spPortal.y + Math.sin(ang) * rad * 0.78, 2.6 * (1 - prog * 0.4))
+          .circle(spPortal.x + Math.cos(ang) * rad, spPortal.y + Math.sin(ang) * rad * 0.78, 2.8 * (1 - prog * 0.4))
           .fill({ color: k % 2 === 0 ? 0xf6dc8d : glowCol, alpha: (1 - prog) * 0.92 });
       }
     } else {
       this.spirePortalSprite.visible = false;
     }
 
-    // Legacy gate fallback (no-op on gate-free Spire Arenas)
+    // Legacy gate fallback
     for (const r of sim.floor.rooms) {
       if (r.state !== 'locked') continue;
       for (const g of r.gateTiles) {
@@ -419,15 +440,13 @@ export class EntitySync {
         const pulse = 0.58 + Math.sin(sim.simTime * 8 + g.tx + g.ty) * 0.25;
         this.gateGfx.rect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4).fill({ color: 0xd9a441, alpha: 0.16 * pulse });
         this.gateGfx.rect(x + 5, y + 14, TILE_SIZE - 10, 8).fill({ color: 0x9b2226, alpha: 0.85 });
-        this.gateGfx.rect(x + 8, y + 16, TILE_SIZE - 16, 4).fill({ color: 0xf6dc8d, alpha: 0.92 * pulse });
-        this.gateGfx.rect(x + 17, y + 12, 6, 12).fill({ color: 0xfff5d6, alpha: 0.8 * pulse });
       }
     }
 
-    // 2. Spawn Portals & AoE Telegraphs
+    // 2. Spawn Portals & Enemy Bomb Telegraphs
     for (const sp of sim.spawnPortals) {
       const p = 1 - sp.timer / sp.maxTimer;
-      const rad = (sp.isBoss ? 58 : 26) * (0.4 + p * 0.72);
+      const rad = (sp.isBoss ? 64 : 28) * (0.4 + p * 0.72);
       this.groundFxLayer.circle(sp.x, sp.y, rad).fill({ color: sp.color, alpha: 0.22 });
       this.groundFxLayer.circle(sp.x, sp.y, rad).stroke({ color: sp.color, width: 2.6, alpha: 0.9 });
       this.groundFxLayer.circle(sp.x, sp.y, rad * 0.65).stroke({ color: 0xfff3c4, width: 1.4, alpha: 0.75 });
@@ -455,7 +474,7 @@ export class EntitySync {
       let sp = this.crateSprites.get(c.id);
       if (!sp) {
         sp = new Sprite(crateSet.frames[0]);
-        sp.anchor.set(0.5, 0.7);
+        sp.anchor.set(0.5, 0.74);
         sp.scale.set(crateSet.baseScale);
         this.entityLayer.addChild(sp);
         this.crateSprites.set(c.id, sp);
@@ -476,17 +495,17 @@ export class EntitySync {
       let sp = this.chestSprites.get(ch.id);
       if (!sp) {
         sp = new Sprite(chestSet.frames[0]);
-        sp.anchor.set(0.5, 0.7);
+        sp.anchor.set(0.5, 0.76);
         sp.scale.set(chestSet.baseScale);
         this.entityLayer.addChild(sp);
         this.chestSprites.set(ch.id, sp);
       }
-      sp.texture = ch.opened ? chestSet.frames[1] ?? chestSet.frames[0] : chestSet.frames[0];
-      sp.position.set(ch.x, ch.y - (ch.opened ? 0 : Math.sin(ch.bob) * 3));
+      sp.alpha = ch.opened ? 0.55 : 1;
+      sp.position.set(ch.x, ch.y - (ch.opened ? 0 : Math.sin(ch.bob) * 3.5));
       sp.zIndex = ch.y;
       if (!ch.opened) {
-        this.groundFxLayer.circle(ch.x, ch.y + 4, 30).fill({ color: 0xf1cf7a, alpha: 0.16 });
-        this.groundFxLayer.circle(ch.x, ch.y + 4, 30).stroke({ color: 0xf6dc8d, width: 1.5, alpha: 0.55 });
+        this.groundFxLayer.circle(ch.x, ch.y + 4, 34).fill({ color: 0xf1cf7a, alpha: 0.16 });
+        this.groundFxLayer.circle(ch.x, ch.y + 4, 34).stroke({ color: 0xf6dc8d, width: 1.6, alpha: 0.62 });
       }
     }
 
@@ -495,17 +514,17 @@ export class EntitySync {
       let sp = this.shrineSprites.get(sh.roomId);
       if (!sp) {
         sp = new Sprite(shrineSet.frames[0]);
-        sp.anchor.set(0.5, 0.7);
+        sp.anchor.set(0.5, 0.76);
         sp.scale.set(shrineSet.baseScale);
         this.entityLayer.addChild(sp);
         this.shrineSprites.set(sh.roomId, sp);
       }
-      sp.texture = sh.used ? shrineSet.frames[1] ?? shrineSet.frames[0] : shrineSet.frames[0];
+      sp.alpha = sh.used ? 0.55 : 1;
       sp.position.set(sh.x, sh.y);
       sp.zIndex = sh.y;
       if (!sh.used) {
-        this.groundFxLayer.circle(sh.x, sh.y + 4, 36).fill({ color: 0x66c7e8, alpha: 0.18 });
-        this.groundFxLayer.circle(sh.x, sh.y + 4, 36).stroke({ color: 0x8ee4fa, width: 1.5, alpha: 0.55 });
+        this.groundFxLayer.circle(sh.x, sh.y + 4, 38).fill({ color: 0x66c7e8, alpha: 0.18 });
+        this.groundFxLayer.circle(sh.x, sh.y + 4, 38).stroke({ color: 0x8ee4fa, width: 1.6, alpha: 0.58 });
       }
     }
 
@@ -513,81 +532,72 @@ export class EntitySync {
     if (interactLbl) {
       this.npcInteractPrompt.visible = true;
       this.npcInteractPrompt.text = `[E] ${interactLbl}`;
-      this.npcInteractPrompt.position.set(sim.player.x, sim.player.y - 60);
+      this.npcInteractPrompt.position.set(sim.player.x, sim.player.y - 74);
     } else {
       this.npcInteractPrompt.visible = false;
     }
 
-    // 4. Enemies, Boss Arcane Seals & HP Bars
+    // 4. Enemies, Sculpted Boss Rigs, Boss Arcane Seals & HP/Ward Bars
     const activeEnemyIds = new Set<number>();
     for (const e of sim.enemies) {
       activeEnemyIds.add(e.id);
-      let sp = this.enemySprites.get(e.id);
-      const set = this.assets.get(e.spriteKey);
-      if (!sp) {
-        sp = new Sprite(set.frames[0]);
-        sp.anchor.set(0.5, 0.68);
-        this.entityLayer.addChild(sp);
-        this.enemySprites.set(e.id, sp);
+      let rig = this.enemyRigs.get(e.id);
+      if (!rig) {
+        rig = new ArticulatedSpriteRig(this.assets, e.spriteKey, (e.id * 1.37) % 10, e.isBoss ? 0.74 : 0.76);
+        this.entityLayer.addChild(rig.root);
+        this.enemyRigs.set(e.id, rig);
       }
-      const fi = Math.floor(e.animTimer) % set.frames.length;
-      sp.texture = e.hitFlash > 0 ? set.flashFrames[fi] : set.frames[fi];
-      sp.position.set(e.x, e.y);
-      const norm = set.scaleNorm;
-      const sx = e.scale * norm * (1 + e.squash * 0.22);
-      const sy = e.scale * norm * (1 - e.squash * 0.16);
-      sp.scale.set(e.facingLeft ? -sx : sx, sy);
-      sp.zIndex = e.y;
+      rig.syncEnemy(e, sim.simTime);
 
       this.groundFxLayer
-        .ellipse(e.x, e.y + e.radius * 0.72, e.radius * 0.9, e.radius * 0.36)
-        .fill({ color: 0x160e09, alpha: 0.42 });
+        .ellipse(e.x, e.y + e.radius * 0.62, e.radius * 1.05, e.radius * 0.4)
+        .fill({ color: 0x160e09, alpha: 0.44 });
 
       if (e.isBoss) {
-        const sealCol = e.phase >= 2 ? 0xe63946 : 0xf1cf7a;
-        const r = e.radius * 1.48;
+        const sealCol = e.staggerTimer > 0 ? 0xf6dc8d : e.phase >= 2 ? 0xe63946 : 0xf1cf7a;
+        const r = e.radius * 1.52;
         const rot = sim.simTime * (e.phase >= 2 ? 1.4 : 0.65);
-        this.groundFxLayer.circle(e.x, e.y + 8, r).stroke({ color: sealCol, width: 2.2, alpha: 0.65 });
-        this.groundFxLayer.circle(e.x, e.y + 8, r * 0.78).stroke({ color: 0xfff2c2, width: 1.2, alpha: 0.4 });
+        this.groundFxLayer.circle(e.x, e.y + 8, r).stroke({ color: sealCol, width: 2.4, alpha: 0.7 });
+        this.groundFxLayer.circle(e.x, e.y + 8, r * 0.78).stroke({ color: 0xfff2c2, width: 1.2, alpha: 0.42 });
         for (let k = 0; k < 3; k++) {
           const a1 = rot + (k * Math.PI * 2) / 3;
           const a2 = rot + ((k + 1) * Math.PI * 2) / 3;
           this.groundFxLayer
             .moveTo(e.x + Math.cos(a1) * r, e.y + 8 + Math.sin(a1) * r)
             .lineTo(e.x + Math.cos(a2) * r, e.y + 8 + Math.sin(a2) * r)
-            .stroke({ color: sealCol, width: 1.5, alpha: 0.48 });
+            .stroke({ color: sealCol, width: 1.5, alpha: 0.5 });
         }
       } else if (e.elite) {
-        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 7).stroke({ color: 0xf1cf7a, width: 2.2, alpha: 0.8 });
-      } else if (sim.spire?.eventType === 'treasure_rush') {
-        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 5).stroke({ color: 0xf6dc8d, width: 1.8, alpha: 0.72 });
+        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 9).stroke({ color: 0xf1cf7a, width: 2.2, alpha: 0.82 });
+      } else if (sim.spire?.eventType === 'treasure_rush' || sim.spire?.eventType === 'meteor_vault') {
+        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 6).stroke({ color: 0xf6dc8d, width: 1.8, alpha: 0.72 });
       }
 
       if (e.aiState === 'telegraph' || e.aiState === 'laser_windup' || e.aiState === 'clock_windup') {
         this.groundFxLayer
           .moveTo(e.x, e.y)
           .lineTo(e.x + Math.cos(e.aimAngle) * 440, e.y + Math.sin(e.aimAngle) * 440)
-          .stroke({ color: 0xe63946, width: 6, alpha: 0.25 });
+          .stroke({ color: 0xe63946, width: 6, alpha: 0.28 });
         this.groundFxLayer
           .moveTo(e.x, e.y)
           .lineTo(e.x + Math.cos(e.aimAngle) * 440, e.y + Math.sin(e.aimAngle) * 440)
-          .stroke({ color: 0xf6dc8d, width: 2, alpha: 0.9 });
+          .stroke({ color: 0xf6dc8d, width: 2.2, alpha: 0.92 });
       }
 
       if (!e.isBoss && e.hp < e.maxHp) {
-        const bw = e.elite ? 48 : 36;
+        const bw = e.elite ? 52 : 38;
         const bx = e.x - bw / 2;
-        const by = e.y - e.radius - 16;
+        const by = e.y - e.radius * 2.1 - 10;
         this.enemyHpGfx.rect(bx - 1.5, by - 1.5, bw + 3, 7).fill({ color: 0x160e09, alpha: 0.92 });
         this.enemyHpGfx
           .rect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4)
           .fill({ color: e.elite ? 0xf1cf7a : 0xc93b3f });
       }
     }
-    for (const [id, sp] of this.enemySprites.entries()) {
+    for (const [id, rig] of this.enemyRigs.entries()) {
       if (!activeEnemyIds.has(id)) {
-        sp.destroy();
-        this.enemySprites.delete(id);
+        rig.destroy();
+        this.enemyRigs.delete(id);
       }
     }
   }

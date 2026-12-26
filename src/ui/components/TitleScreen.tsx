@@ -75,24 +75,24 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
             <h1 className="game-logo">星辉异象录</h1>
             <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="lg" />
           </div>
-          <div className="logo-en">STARLIGHT ANOMALY CHRONICLES · ARCANE PIXEL ARPG</div>
+          <div className="logo-en">STARLIGHT ANOMALY CHRONICLES · HAND-PAINTED 2D ARPG</div>
 
           <p className="title-desc">
-            漫步像素魔导学院广场、清剿四大异象秘境爆冲天光柱神装；自由加点、稳健保底锻造与机制符文石镶嵌，携橘座校猫自新生试炼一路毕业，推开第 99 号异象大厦的封印之门。
+            手绘魔导绘本 60 FPS 骨骼动作与硬核长线养成：探索星辉学院主城、挑战 5 层星辉试炼塔，巧用主动战技与终极奥义击破首领韧性，打造洗练毕业神装，毕业后直探无尽星渊与第 99 号异象大厦。
           </p>
 
           <div className="title-feature-strip">
             <span style={{ animationDelay: '0.06s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_scroll" size="xs" /> 像素学院主城
+              <PxIcon bridge={bridge} name="icon_ui_scroll" size="xs" /> 精绘 2D 骨骼动作
             </span>
             <span style={{ animationDelay: '0.14s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" /> 四类兵器 · 光柱掉宝
+              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" /> 战技奥义 · 首领破韧
             </span>
             <span style={{ animationDelay: '0.22s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_anvil" size="xs" /> 保底强化 · 符文镶嵌
+              <PxIcon bridge={bridge} name="icon_ui_anvil" size="xs" /> 锻造洗练 · 3核博弈
             </span>
             <span style={{ animationDelay: '0.30s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_paw" size="xs" /> 校猫跟班 · 套装称号
+              <PxIcon bridge={bridge} name="icon_ui_crown" size="xs" /> 硬核成长 · 无尽星渊
             </span>
           </div>
 
@@ -124,7 +124,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
           </div>
 
           <div className="title-ctrl-hint">
-            PC：WASD 移动 · 左键/F 攻击 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆 · 点击星图放金芒
+            PC：WASD 移动 · 左键/F 普攻 · 右键/1 战技 · R 奥义 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆
           </div>
         </div>
       </div>

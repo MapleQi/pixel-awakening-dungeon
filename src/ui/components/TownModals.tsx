@@ -3,6 +3,7 @@ import { getActDef, getAllMaterials, getChaptersForAct } from '../../content/reg
 import { SHOP_OFFERS } from '../../content/crafting/crafting';
 import { PETS } from '../../content/pets';
 import { getMainQuest, MAIN_QUESTS } from '../../content/quests/quests';
+import { getAbyssScaling } from '../../content/spire/spireEvents';
 import { TITLES } from '../../content/titles';
 import { Difficulty } from '../../sim/core/types';
 import { getHighestClearedChapter } from '../../sim/rpg/blacksmith';
@@ -195,17 +196,17 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
                 <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
                 <span>清剿校园异象构装体</span>
               </div>
-              <div className="bc-desc">累计在任意试炼击败 25 只异象怪物即可反复领取学分币与强化石！</div>
+              <div className="bc-desc">累计在任意试炼击败 30 只异象怪物即可反复领取学分币与强化石！</div>
               <div className="pity-track">
-                <div className="pity-fill" style={{ width: `${Math.min(100, (p.bountyKills / 25) * 100)}%` }} />
+                <div className="pity-fill" style={{ width: `${Math.min(100, (p.bountyKills / 30) * 100)}%` }} />
               </div>
               <div className="row-between">
                 <span>
-                  悬赏进度：<b className="num-font">{p.bountyKills} / 25</b>
+                  悬赏进度：<b className="num-font">{p.bountyKills} / 30</b>
                 </span>
                 <button
-                  className={`mini-btn ${p.bountyKills >= 25 ? 'accent' : ''}`}
-                  disabled={p.bountyKills < 25}
+                  className={`mini-btn ${p.bountyKills >= 30 ? 'accent' : ''}`}
+                  disabled={p.bountyKills < 30}
                   onClick={() => bridge.claimBounty()}
                 >
                   领取悬赏报酬
@@ -244,8 +245,11 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
   const { sim, renderer } = bridge;
   const p = sim.profile;
   const cp = sim.build.combatPower;
+  const [mode, setMode] = useState<'chapters' | 'abyss'>('chapters');
   const [selectedCh, setSelectedCh] = useState<number>(Math.min(4, getHighestClearedChapter(p) + 1));
   const [diff, setDiff] = useState<Difficulty>('normal');
+  const maxAbyssSelectable = Math.max(1, (p.abyssBestTier ?? 0) + 1);
+  const [abyssTier, setAbyssTier] = useState<number>(maxAbyssSelectable);
 
   const actDef = getActDef(p.act);
   const chapters = getChaptersForAct(p.act);
@@ -261,8 +265,11 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
     cp >= recCp * 1.05
       ? { text: '战力充裕，可稳健清剿刷宝', cls: 'ok-c', warn: false }
       : cp >= recCp * 0.78
-        ? { text: '略有挑战，建议带足活力剂', cls: 'warn-c', warn: false }
-        : { text: '越级预警！建议先刷低级本或强化装备', cls: 'bad-c', warn: true };
+        ? { text: '略有挑战，善用主动战技破韧与翻滚！', cls: 'warn-c', warn: false }
+        : { text: '越级预警！建议先刷低阶本打造并洗练词条', cls: 'bad-c', warn: true };
+
+  const abyssScale = getAbyssScaling(abyssTier);
+  const abyssCh = chapters.find((c) => c.index === abyssScale.chapterIndex) ?? chapters[0];
 
   return (
     <div className="modal-backdrop" onClick={() => bridge.closeModal()}>
@@ -282,11 +289,81 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
               </span>
             </span>
           </div>
+          <div className="tab-strip">
+            <button className={`tab-pill ${mode === 'chapters' ? 'on' : ''}`} onClick={() => setMode('chapters')}>
+              学院章节 (1~4章)
+            </button>
+            <button className={`tab-pill ${mode === 'abyss' ? 'on' : ''}`} onClick={() => setMode('abyss')}>
+              无尽星渊 {p.graduated ? `(最高 ${p.abyssBestTier ?? 0} 阶)` : '(毕业解锁)'}
+            </button>
+          </div>
           <button className="close-btn" onClick={() => bridge.closeModal()} aria-label="关闭">
             ✕
           </button>
         </div>
 
+        {mode === 'abyss' ? (
+          <div className="modal-single-scroll center-card">
+            <div className="forge-icon-aura">
+              <img src={renderer.assets.getIconUrl(abyssCh.bossId)} alt="" className="item-px-icon xl" />
+            </div>
+            <h3>
+              星渊无尽深潜 · 第 <span className="num-font">{abyssTier}</span> 阶
+            </h3>
+            {!p.graduated ? (
+              <div className="act2-teaser">
+                <b>毕业终局冲层挑战（未解锁）：</b>
+                <p>
+                  击败第四章【星象钟楼终审厅】的终审时之钟魔、获得【星辉荣誉毕业生】后，即可解锁无限攀升的【星渊无尽深潜】！每阶叠加动态词缀、轮换强化首领，产出海量高纯星砂、高阶宝石与机制符文！
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="abyss-tier-row">
+                  <button
+                    className="mini-btn"
+                    disabled={abyssTier <= 1}
+                    onClick={() => setAbyssTier((v) => Math.max(1, v - 1))}
+                  >
+                    − 降阶
+                  </button>
+                  <span className="abyss-tier-badge num-font">
+                    第 {abyssTier} 阶 / 最高可挑战 {maxAbyssSelectable} 阶
+                  </span>
+                  <button
+                    className="mini-btn accent"
+                    disabled={abyssTier >= maxAbyssSelectable}
+                    onClick={() => setAbyssTier((v) => Math.min(maxAbyssSelectable, v + 1))}
+                  >
+                    + 升阶
+                  </button>
+                </div>
+                <div className="act2-teaser abyss-affix-box">
+                  <div>
+                    <b>本阶轮换场地与首领：</b>
+                    {abyssCh.name} · 守关首领【{abyssCh.bossName}】
+                  </div>
+                  <div>
+                    <b>深渊词缀【{abyssScale.affix.name}】：</b>
+                    {abyssScale.affix.desc}
+                  </div>
+                  <div className="num-font">
+                    怪物生命倍率 ×{abyssScale.hpMult.toFixed(2)} · 伤害倍率 ×{abyssScale.dmgMult.toFixed(2)} · 战利品收益 ×
+                    {abyssScale.rewardMult.toFixed(2)}
+                  </div>
+                </div>
+                <button
+                  className="act-btn primary big-forge sheen-btn"
+                  onClick={() => bridge.startAbyssRun(abyssTier)}
+                >
+                  <span className="btn-sheen" />
+                  <PxIcon bridge={bridge} name="icon_ui_crown" size="sm" />
+                  <span>踏入星渊第 {abyssTier} 阶</span>
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
         <div className="modal-cols">
           <div className="modal-pane left-pane">
             <div className="sec-label">选择试炼章节</div>
@@ -379,7 +456,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
                 <b>主要战利品：</b>
                 {ch.dropSummary}
                 <div className="rule-note">
-                  5 层星辉试炼穹顶：每层肃清后中央会开启【星辉传送门】，走近按 E 抉择深潜加码或见好就收安全撤离！试炼专注产出海量学分币、强化石、核心与符文，回主城右上【装备商 · 巴伦】即可购买神装！
+                  5 层星辉试炼穹顶：每层肃清后中央开启黑洞传送门，按 E 抉择深潜或撤离；善用【右键战技】与【R 奥义】击破 Boss 星辉韧性！
                 </div>
               </div>
 
@@ -409,6 +486,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );
@@ -678,7 +756,7 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
           <textarea
             className="save-textarea"
             rows={3}
-            placeholder="粘贴 SLAC4: / SLAC3: 存档码或 JSON 内容后点击导入..."
+            placeholder="粘贴 SLAC5: / SLAC4: / SLAC3: 存档码或 JSON 内容后点击导入..."
             value={importTxt}
             onChange={(e) => setImportTxt(e.target.value)}
           />

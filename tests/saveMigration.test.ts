@@ -90,9 +90,16 @@ afterEach(() => {
   }
 });
 
-describe('Single-Slot SaveManager v4 & Lossless Migration', () => {
-  it('migrates v3 saves losslessly to v4 and unlocks tower act when graduated', () => {
+describe('Single-Slot SaveManager v5 & Lossless Migration', () => {
+  it('migrates v3/v4 saves losslessly to v5, upgrades legacy armor affixes, and unlocks tower act when graduated', () => {
     const v3Normal = makeLegacyV3Snapshot(false);
+    // Inject a legacy fractional armor affix to prove V5 migration upgrades it cleanly!
+    (v3Normal.inventory as Array<{ affixes: Array<{ stat: string; kind: string; value: number; label: string }> }>)[0].affixes.push({
+      stat: 'armor',
+      kind: 'flat',
+      value: 0.04,
+      label: '护甲减伤',
+    });
     const migrated = migrateSaveProfile(v3Normal);
     expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.level).toBe(14);
@@ -101,6 +108,11 @@ describe('Single-Slot SaveManager v4 & Lossless Migration', () => {
     expect(migrated.equipped.weapon?.enhanceLevel).toBe(7);
     expect(migrated.equipped.weapon?.sockets[0]?.runeId).toBe('mech_chain_lightning');
     expect(migrated.inventory.length).toBe(1);
+    const upgradedArmorAf = migrated.inventory[0].affixes.find((a) => a.stat === 'armor');
+    expect(upgradedArmorAf?.value).toBeGreaterThanOrEqual(6);
+    expect(migrated.activeSkillId).toBe('starfall_cleave');
+    expect(migrated.activeUltimateId).toBe('astral_judgment');
+    expect(migrated.abyssBestTier).toBe(0);
     expect(migrated.gems.length).toBe(1);
     expect(migrated.unlockedPets).toEqual(['pet_cat', 'pet_owl']);
     expect(migrated.flags).toEqual({});
@@ -114,29 +126,35 @@ describe('Single-Slot SaveManager v4 & Lossless Migration', () => {
     expect(migratedGrad.unlockedTitles).toContain('title_graduate');
   });
 
-  it('imports legacy SLAC3 codes, exports SLAC4 codes with V4 fields, and rejects corrupt inputs safely', () => {
+  it('imports legacy SLAC3/SLAC4 codes, exports SLAC5 codes with V5 fields, and rejects corrupt inputs safely', () => {
     const v3Code = encodeLegacySlac3(makeLegacyV3Snapshot(false));
     const manager = new SaveManager();
     const res = manager.importFromText(v3Code);
     expect(res.ok).toBe(true);
-    expect(manager.profile.version).toBe(4);
+    expect(manager.profile.version).toBe(SAVE_VERSION);
     expect(manager.profile.credits).toBe(4321);
     expect(manager.profile.level).toBe(14);
 
-    // Mutate V4 extensible fields and round-trip via SLAC4:
+    // Mutate V5 extensible fields and round-trip via SLAC5:
     manager.profile.flags = { met_dean_intro: true, act2_teaser_seen: 1 };
     manager.profile.unlockedActs = ['academy', 'tower'];
-    const v4Code = manager.exportCode();
-    expect(v4Code.startsWith('SLAC4:')).toBe(true);
+    manager.profile.activeSkillId = 'singularity_well';
+    manager.profile.activeUltimateId = 'chronos_domain';
+    manager.profile.abyssBestTier = 4;
+    const v5Code = manager.exportCode();
+    expect(v5Code.startsWith('SLAC5:')).toBe(true);
 
     const manager2 = new SaveManager();
-    expect(manager2.importFromText(v4Code).ok).toBe(true);
+    expect(manager2.importFromText(v5Code).ok).toBe(true);
     expect(manager2.profile.flags).toEqual({ met_dean_intro: true, act2_teaser_seen: 1 });
     expect(manager2.profile.unlockedActs).toEqual(['academy', 'tower']);
+    expect(manager2.profile.activeSkillId).toBe('singularity_well');
+    expect(manager2.profile.activeUltimateId).toBe('chronos_domain');
+    expect(manager2.profile.abyssBestTier).toBe(4);
 
     // Corrupt / unsupported version inputs must fail gracefully without clobbering state
     const levelBefore = manager2.profile.level;
-    expect(manager2.importFromText('SLAC4:!!!not_base64!!!').ok).toBe(false);
+    expect(manager2.importFromText('SLAC5:!!!not_base64!!!').ok).toBe(false);
     expect(manager2.importFromText(JSON.stringify({ version: 1, level: 99 })).ok).toBe(false);
     expect(manager2.importFromText(JSON.stringify({ version: 99, level: 99 })).ok).toBe(false);
     expect(manager2.profile.level).toBe(levelBefore);
@@ -155,7 +173,7 @@ describe('Single-Slot SaveManager v4 & Lossless Migration', () => {
     storage.setItem(LEGACY_V3_KEY, legacyPayload);
 
     const mgrA = new SaveManager();
-    expect(mgrA.profile.version).toBe(4);
+    expect(mgrA.profile.version).toBe(SAVE_VERSION);
     expect(mgrA.profile.credits).toBe(4321);
     // Upgraded save persisted to SAVE_KEY, legacy key kept intact for safety
     expect(storage.getItem(SAVE_KEY)).not.toBeNull();
@@ -163,13 +181,13 @@ describe('Single-Slot SaveManager v4 & Lossless Migration', () => {
 
     // Scenario B: Primary SAVE_KEY gets corrupted; SaveManager recovers from BACKUP_KEY
     mgrA.profile.credits = 7777;
-    mgrA.save(); // writes v4 to SAVE_KEY
+    mgrA.save(); // writes v5 to SAVE_KEY
     mgrA.profile.credits = 8888;
     mgrA.save(); // rotates 7777 into BACKUP_KEY, 8888 into SAVE_KEY
 
     storage.setItem(SAVE_KEY, '{corrupted_json_bytes...');
     const mgrB = new SaveManager();
-    expect(mgrB.profile.version).toBe(4);
+    expect(mgrB.profile.version).toBe(SAVE_VERSION);
     expect(mgrB.profile.credits).toBe(7777);
   });
 });

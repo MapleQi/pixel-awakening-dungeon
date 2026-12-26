@@ -12,8 +12,9 @@ export interface CompiledSpriteTextures {
   width: number;
   height: number;
   baseScale: number;
-  /** Multiplier applied to simulation enemy `scale` values so 48px/96px HD sprites keep exact world proportions. */
+  /** Multiplier applied to simulation enemy `scale` values so high-res painted sprites match exact world hitboxes. */
   scaleNorm: number;
+  isPainted: boolean;
   /** Named animation state clips (idle / walk / attack) with graceful fallback to `frames`. */
   clips?: Partial<Record<AnimClipName, Texture[]>>;
 }
@@ -27,48 +28,73 @@ interface AtlasFrameRect {
 
 interface AtlasJson {
   atlas?: string;
+  mode?: 'pixel' | 'painted';
   width: number;
   height: number;
   frames: Record<string, AtlasFrameRect>;
 }
 
+/**
+ * World-space scale calibration:
+ * - Legacy pixel sprites (48px) use ~1.1x scale.
+ * - V5 High-Res Hand-Painted 2D sprites (128px entities, 256px Bosses) render at ~0.46-0.56 scale
+ *   so they display with ultra-crisp 2x Retina painterly brushwork at exact gameplay hitbox proportions!
+ */
 const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
-  student: { baseScale: 1.18 },
-  npc_mentor: { baseScale: 1.24 },
-  npc_blacksmith: { baseScale: 1.24 },
-  npc_merchant: { baseScale: 1.24 },
-  npc_armorer: { baseScale: 1.24 },
-  pet_cat: { baseScale: 1.1 },
-  pet_owl: { baseScale: 1.1 },
-  pet_plane: { baseScale: 1.1 },
-  origami: { baseScale: 1.08, scaleNorm: 0.68 },
-  ink_slime: { baseScale: 1.08, scaleNorm: 0.68 },
-  type_golem: { baseScale: 1.14, scaleNorm: 0.68 },
-  flask_imp: { baseScale: 1.08, scaleNorm: 0.68 },
-  coil_sentinel: { baseScale: 1.14, scaleNorm: 0.68 },
-  condenser: { baseScale: 1.16, scaleNorm: 0.68 },
-  ball_turret: { baseScale: 1.14, scaleNorm: 0.68 },
-  dumbbell_golem: { baseScale: 1.22, scaleNorm: 0.68 },
-  hourglass_wraith: { baseScale: 1.18, scaleNorm: 0.68 },
-  boss_grimoire: { baseScale: 1.28, scaleNorm: 0.68 },
-  boss_reactor: { baseScale: 1.32, scaleNorm: 0.68 },
-  boss_coach: { baseScale: 1.35, scaleNorm: 0.68 },
-  boss_clock: { baseScale: 1.42, scaleNorm: 0.68 },
-  wpn_pen_blade: { baseScale: 1.08 },
-  wpn_cube_gun: { baseScale: 1.08 },
-  wpn_alch_cannon: { baseScale: 1.12 },
-  wpn_star_staff: { baseScale: 1.12 },
-  crate: { baseScale: 1.05 },
-  chest: { baseScale: 1.15 },
-  shrine: { baseScale: 1.22 },
-  lamp: { baseScale: 1.08 },
-  portal_dungeon: { baseScale: 1.52 },
-  portal_blackhole: { baseScale: 1.48 },
-  portal_tower: { baseScale: 1.52 },
-  prop_bookshelf: { baseScale: 1.18 },
-  prop_forge_hearth: { baseScale: 1.25 },
-  prop_stall: { baseScale: 1.25 },
-  prop_weapon_rack: { baseScale: 1.22 },
+  // Hero & Modular Puppet Parts
+  student: { baseScale: 0.52 },
+  hero_head: { baseScale: 0.44 },
+  hero_torso: { baseScale: 0.44 },
+  hero_cape: { baseScale: 0.46 },
+  hero_boot: { baseScale: 0.42 },
+  hero_hand: { baseScale: 0.4 },
+
+  // Town NPCs (tall charismatic hand-painted 148px -> ~74px world height)
+  npc_mentor: { baseScale: 0.52 },
+  npc_blacksmith: { baseScale: 0.54 },
+  npc_merchant: { baseScale: 0.5 },
+  npc_armorer: { baseScale: 0.52 },
+
+  // Pets (96px -> ~42px world height)
+  pet_cat: { baseScale: 0.44 },
+  pet_owl: { baseScale: 0.44 },
+  pet_plane: { baseScale: 0.42 },
+
+  // Monsters (124-146px -> scaled by enemy.scale * scaleNorm ~ 0.34 -> ~62-84px crisp painted presence!)
+  origami: { baseScale: 0.48, scaleNorm: 0.34 },
+  ink_slime: { baseScale: 0.48, scaleNorm: 0.33 },
+  type_golem: { baseScale: 0.52, scaleNorm: 0.35 },
+  flask_imp: { baseScale: 0.48, scaleNorm: 0.34 },
+  coil_sentinel: { baseScale: 0.52, scaleNorm: 0.35 },
+  condenser: { baseScale: 0.52, scaleNorm: 0.35 },
+  ball_turret: { baseScale: 0.52, scaleNorm: 0.35 },
+  dumbbell_golem: { baseScale: 0.56, scaleNorm: 0.37 },
+  hourglass_wraith: { baseScale: 0.54, scaleNorm: 0.35 },
+
+  // Sculpted High-Res Chapter Bosses (240-264px -> scaled by boss.scale * 0.36 ~ 0.70 -> ~175px epic Boss!)
+  boss_grimoire: { baseScale: 0.68, scaleNorm: 0.36 },
+  boss_reactor: { baseScale: 0.72, scaleNorm: 0.37 },
+  boss_coach: { baseScale: 0.74, scaleNorm: 0.37 },
+  boss_clock: { baseScale: 0.78, scaleNorm: 0.38 },
+
+  // Hand-painted Held Weapons (132px -> ~56px crisp weapon!)
+  wpn_pen_blade: { baseScale: 0.44 },
+  wpn_cube_gun: { baseScale: 0.4 },
+  wpn_alch_cannon: { baseScale: 0.44 },
+  wpn_star_staff: { baseScale: 0.46 },
+
+  // Hand-painted World Props & Portals
+  crate: { baseScale: 0.48 },
+  chest: { baseScale: 0.52 },
+  shrine: { baseScale: 0.56 },
+  lamp: { baseScale: 0.56 },
+  portal_dungeon: { baseScale: 0.66 },
+  portal_blackhole: { baseScale: 0.66 },
+  portal_tower: { baseScale: 0.64 },
+  prop_bookshelf: { baseScale: 0.62 },
+  prop_forge_hearth: { baseScale: 0.66 },
+  prop_stall: { baseScale: 0.64 },
+  prop_weapon_rack: { baseScale: 0.64 },
   prop_banner: { baseScale: 1.15 },
 };
 
@@ -81,12 +107,12 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function sliceCanvas(img: HTMLImageElement, rect: AtlasFrameRect, flashWhite: boolean): HTMLCanvasElement {
+function sliceCanvas(img: HTMLImageElement, rect: AtlasFrameRect, flashWhite: boolean, painted: boolean): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = rect.w;
   c.height = rect.h;
   const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = painted;
   ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
   if (flashWhite) {
     ctx.globalCompositeOperation = 'source-in';
@@ -114,18 +140,18 @@ function createSoftGlowTexture(size = 128): Texture {
   return tex;
 }
 
-function canvasToNearestTexture(c: HTMLCanvasElement): Texture {
+function canvasToTexture(c: HTMLCanvasElement, painted: boolean): Texture {
   const t = Texture.from(c);
-  t.source.scaleMode = 'nearest';
+  t.source.scaleMode = painted ? 'linear' : 'nearest';
   return t;
 }
 
 /**
- * Multi-Atlas Versioned Asset Registry:
- * - Loads `ui_atlas` (shared UI/icon sprites) immediately and Act atlases (`act1_atlas`, future `act2_atlas`)
- *   via Vite dynamic imports so each Act is content-hashed and lazy-loadable on GitHub Pages.
- * - Automatically parses multi-frame sprites (`<key>_0..N`) and optional animation clips
- *   (`<key>_walk_0..N`, `<key>_attack_0..N`) including external drop-in PNG strips from `art_src/`.
+ * Multi-Atlas Versioned Asset Registry (V5 Route A Hand-Painted 2D + Pixel UI Icons):
+ * - `ui_atlas`: crisp nearest-neighbor pixel icons for parchment/brass React HUD & modals.
+ * - `act1_atlas`: fallback base props (e.g. banners).
+ * - `painted_entities_atlas` + `painted_bosses_atlas`: high-res hand-painted 2D sprites
+ *   with smooth linear sampling, overriding base world entities seamlessly!
  */
 export class AssetRegistry {
   private readonly sprites = new Map<string, CompiledSpriteTextures>();
@@ -134,37 +160,51 @@ export class AssetRegistry {
   readonly glowTexture: Texture;
 
   constructor() {
-    TextureSource.defaultOptions.scaleMode = 'nearest';
+    TextureSource.defaultOptions.scaleMode = 'linear';
     this.glowTexture = createSoftGlowTexture(128);
   }
 
   async loadAll(): Promise<void> {
-    await this.ingestAtlas('ui', uiAtlasUrl, uiAtlasMeta as AtlasJson);
+    await this.ingestAtlas('ui', uiAtlasUrl, uiAtlasMeta as AtlasJson, false);
     await this.ensureActAtlas('academy');
   }
 
   async ensureActAtlas(actId: ActId): Promise<void> {
     const atlasKey = actId === 'academy' ? 'act1' : 'act1';
     if (this.loadedAtlases.has(atlasKey)) return;
-    const [imgMod, metaMod] = await Promise.all([
+
+    const [act1Img, act1Meta, entImg, entMeta, bossImg, bossMeta] = await Promise.all([
       import('../assets/act1_atlas.png'),
       import('../assets/act1_atlas.json'),
+      import('../assets/painted_entities_atlas.png'),
+      import('../assets/painted_entities_atlas.json'),
+      import('../assets/painted_bosses_atlas.png'),
+      import('../assets/painted_bosses_atlas.json'),
     ]);
-    await this.ingestAtlas(atlasKey, imgMod.default, metaMod.default as AtlasJson);
+
+    // Load base fallback atlas first, then override with high-res hand-painted atlases!
+    await this.ingestAtlas(atlasKey, act1Img.default, act1Meta.default as AtlasJson, false);
+    await this.ingestAtlas('painted_entities', entImg.default, entMeta.default as AtlasJson, true);
+    await this.ingestAtlas('painted_bosses', bossImg.default, bossMeta.default as AtlasJson, true);
+
+    // Alias prop_weapon_rack cleanly to the hand-painted merchant weapon/potion rack!
+    const stall = this.sprites.get('prop_stall');
+    if (stall) {
+      this.sprites.set('prop_weapon_rack', stall);
+    }
   }
 
-  private async ingestAtlas(atlasName: string, url: string, meta: AtlasJson): Promise<void> {
+  private async ingestAtlas(atlasName: string, url: string, meta: AtlasJson, isPainted: boolean): Promise<void> {
     if (this.loadedAtlases.has(atlasName)) return;
     this.loadedAtlases.add(atlasName);
     const img = await loadImage(url);
 
-    // Group numbered frames: `<key>_<idx>` and named clips `<key>_(walk|attack)_<idx>`
     const baseGroups = new Map<string, Array<{ idx: number; rect: AtlasFrameRect }>>();
     const clipGroups = new Map<string, Map<AnimClipName, Array<{ idx: number; rect: AtlasFrameRect }>>>();
 
     for (const [frameName, rect] of Object.entries(meta.frames)) {
       if (frameName.startsWith('icon_')) {
-        const c = sliceCanvas(img, rect, false);
+        const c = sliceCanvas(img, rect, false, false);
         this.iconDataUrls.set(frameName, c.toDataURL());
         continue;
       }
@@ -187,7 +227,7 @@ export class AssetRegistry {
         if (!baseGroups.has(key)) baseGroups.set(key, []);
         baseGroups.get(key)!.push({ idx, rect });
         if (idx === 0) {
-          const c = sliceCanvas(img, rect, false);
+          const c = sliceCanvas(img, rect, false, isPainted);
           this.iconDataUrls.set(key, c.toDataURL());
         }
       }
@@ -195,18 +235,20 @@ export class AssetRegistry {
 
     for (const [key, list] of baseGroups.entries()) {
       list.sort((a, b) => a.idx - b.idx);
-      const canvases = list.map((item) => sliceCanvas(img, item.rect, false));
-      const flashCanvases = list.map((item) => sliceCanvas(img, item.rect, true));
-      const frames = canvases.map(canvasToNearestTexture);
-      const flashFrames = flashCanvases.map(canvasToNearestTexture);
-      const spec = SPRITE_META[key] ?? { baseScale: 1.15 };
+      const canvases = list.map((item) => sliceCanvas(img, item.rect, false, isPainted));
+      const flashCanvases = list.map((item) => sliceCanvas(img, item.rect, true, isPainted));
+      const frames = canvases.map((c) => canvasToTexture(c, isPainted));
+      const flashFrames = flashCanvases.map((c) => canvasToTexture(c, isPainted));
+      const spec = SPRITE_META[key] ?? { baseScale: isPainted ? 0.52 : 1.15 };
 
       const clips: Partial<Record<AnimClipName, Texture[]>> = { idle: frames };
       const extraClips = clipGroups.get(key);
       if (extraClips) {
         for (const [clipName, cList] of extraClips.entries()) {
           cList.sort((a, b) => a.idx - b.idx);
-          clips[clipName] = cList.map((item) => canvasToNearestTexture(sliceCanvas(img, item.rect, false)));
+          clips[clipName] = cList.map((item) =>
+            canvasToTexture(sliceCanvas(img, item.rect, false, isPainted), isPainted)
+          );
         }
       }
 
@@ -218,9 +260,14 @@ export class AssetRegistry {
         height: canvases[0].height,
         baseScale: spec.baseScale,
         scaleNorm: spec.scaleNorm ?? 1,
+        isPainted,
         clips,
       });
     }
+  }
+
+  has(key: string): boolean {
+    return this.sprites.has(key);
   }
 
   get(key: string): CompiledSpriteTextures {

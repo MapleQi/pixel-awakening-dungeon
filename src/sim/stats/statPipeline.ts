@@ -32,19 +32,29 @@ export interface StatConvertRule {
   ratio: number;
 }
 
-const DEFAULT_CAPS: Partial<Record<StatKey, { min: number; max: number }>> = {
-  maxHp: { min: 20, max: 99999 },
-  moveSpeed: { min: 80, max: 620 },
-  damage: { min: 1, max: 99999 },
-  attackSpeed: { min: 0.2, max: 2.6 },
-  critChance: { min: 0, max: 0.95 },
-  critMult: { min: 1.0, max: 8.0 },
-  armor: { min: 0, max: 0.78 },
-  lifesteal: { min: 0, max: 1.5 },
-  dashCd: { min: 0.45, max: 10 },
-  projectileSpeed: { min: 220, max: 1800 },
-  scale: { min: 1.8, max: 5.5 },
+const DEFAULT_CAPS: Partial<Record<StatKey, { min: number; max: number; uncapMax?: number }>> = {
+  maxHp: { min: 40, max: 12000 },
+  moveSpeed: { min: 110, max: 520 },
+  damage: { min: 1, max: 12000 },
+  attackSpeed: { min: 0.25, max: 2.2, uncapMax: 3.2 },
+  critChance: { min: 0, max: 0.78 },
+  critMult: { min: 1.1, max: 3.4 },
+  armor: { min: 0, max: 900 },
+  lifesteal: { min: 0, max: 0.18 },
+  dashCd: { min: 0.75, max: 8 },
+  projectileSpeed: { min: 220, max: 1600 },
+  scale: { min: 1.4, max: 3.5 },
 };
+
+/**
+ * Hyperbolic diminishing-returns Armor mitigation (hard cap 65%).
+ * Replaces flat percentage stacking so heavy VIT builds feel tanky without invulnerability.
+ */
+export function computeArmorMitigation(armorRating: number, enemyTier = 1): number {
+  const safeArmor = Math.max(0, armorRating);
+  const denom = safeArmor + 120 + Math.max(1, enemyTier) * 45;
+  return Math.min(0.65, safeArmor / denom);
+}
 
 export class StatPipeline {
   private readonly bases = new Map<StatKey, number>();
@@ -129,8 +139,8 @@ export class StatPipeline {
       if (!this.uncapped.has(stat)) {
         clamped = Math.min(cap.max, clamped);
       } else {
-        // Hard sanity ceiling even when uncapped
-        clamped = Math.min(cap.max * 4, clamped);
+        // Explicit sanity ceiling when uncapped (e.g. Overclock lifts attackSpeed 2.2 -> 3.2)
+        clamped = Math.min(cap.uncapMax ?? cap.max * 1.6, clamped);
       }
       this.cache.set(stat, clamped);
     }

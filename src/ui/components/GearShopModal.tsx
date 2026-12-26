@@ -3,6 +3,7 @@ import { getItemTemplate, ITEM_SETS, MECHANIC_RUNES, RARITY_META, SLOT_LABELS } 
 import { GEAR_CATALOG, getGearRefreshCost } from '../../content/shop/gearShop';
 import { getHighestClearedChapter } from '../../sim/rpg/blacksmith';
 import { previewEquipDelta } from '../../sim/rpg/buildCalculator';
+import { formatStatValue } from '../../sim/rpg/itemFactory';
 import { GameBridge } from '../gameBridge';
 import { PxIcon } from './PxIcon';
 
@@ -24,7 +25,7 @@ const STAT_SHORT: Record<string, string> = {
 
 function fmtBaseStat(stat: string, kind: 'flat' | 'pct', val: number): string {
   const lbl = STAT_SHORT[stat] ?? stat;
-  const isPct = kind === 'pct' || stat === 'critChance' || stat === 'critMult' || stat === 'armor' || stat === 'lifesteal';
+  const isPct = kind === 'pct' || stat === 'critChance' || stat === 'critMult' || stat === 'lifesteal';
   if (isPct) return `${lbl} ${val >= 0 ? '+' : ''}${Math.round(val * 100)}%`;
   return `${lbl} ${val >= 0 ? '+' : ''}${Math.round(val)}`;
 }
@@ -185,14 +186,14 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                         <div className="idc-stats">
                           {tpl.baseStats.map((bs, idx) => {
                             const scaled =
-                              bs.stat === 'damage' || bs.stat === 'maxHp'
+                              bs.stat === 'damage' || bs.stat === 'maxHp' || bs.stat === 'armor'
                                 ? bs.value * rMeta.statMult
-                                : bs.value * (1 + (rMeta.statMult - 1) * 0.45);
+                                : bs.value * (1 + (rMeta.statMult - 1) * 0.35);
                             return <span key={idx}>{fmtBaseStat(bs.stat, bs.kind, scaled)}</span>;
                           })}
                           {it.affixes.map((af, idx) => (
                             <span key={`af_${idx}`} className="affix-st">
-                              {af.label}
+                              {af.label} {formatStatValue(af.stat, af.kind, af.value)}
                             </span>
                           ))}
                         </div>
@@ -340,9 +341,9 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                         <div className="idc-stats">
                           {tpl.baseStats.map((bs, idx) => {
                             const scaled =
-                              bs.stat === 'damage' || bs.stat === 'maxHp'
+                              bs.stat === 'damage' || bs.stat === 'maxHp' || bs.stat === 'armor'
                                 ? bs.value * rMeta.statMult
-                                : bs.value * (1 + (rMeta.statMult - 1) * 0.45);
+                                : bs.value * (1 + (rMeta.statMult - 1) * 0.35);
                             return <span key={idx}>{fmtBaseStat(bs.stat, bs.kind, scaled)}</span>;
                           })}
                           <span className="affix-st">购买时随机生成 {rMeta.affixCount} 条强化词条</span>

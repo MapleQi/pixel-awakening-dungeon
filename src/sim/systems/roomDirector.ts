@@ -1,5 +1,5 @@
 import { ENEMIES } from '../../content/enemies';
-import { rollSpireChoices, SPIRE_EVENTS, SPIRE_MAX_LAYERS } from '../../content/spire/spireEvents';
+import { getAbyssScaling, rollSpireChoices, SPIRE_EVENTS, SPIRE_MAX_LAYERS } from '../../content/spire/spireEvents';
 import { AIHost, EnemyEntity, stepEnemyBrain } from '../ai/brains';
 import { createEffectContext, InputState } from '../core/types';
 import { SpireEventDef, SpireLayerMod, SpireRunState } from '../rpg/types';
@@ -7,6 +7,7 @@ import { StatusContainer } from '../stats/statusSystem';
 import { sampleSpireSpawnPoint } from '../world/dungeonGen';
 import { spawnCreditOrb } from './lootSystem';
 import { dist, SimContext } from './simContext';
+import { getChronosEnemySpeedFactor } from './skillSystem';
 
 /**
  * Astral Trial Spire Director (Option D — Zero Corridors, Zero Locked Boxes!):
@@ -18,16 +19,19 @@ import { dist, SimContext } from './simContext';
  * Between every layer, pickups auto-vacuum and the player decides whether to
  * Push Deeper (for higher Loot Multiplier + Run Blessing) or Safe-Extract 100%!
  */
-export function createInitialSpireState(): SpireRunState {
+export function createInitialSpireState(abyssTier = 0): SpireRunState {
   const ev = SPIRE_EVENTS.swarm;
+  const abyssInfo = abyssTier > 0 ? getAbyssScaling(abyssTier) : null;
   return {
     currentLayer: 1,
     maxLayers: SPIRE_MAX_LAYERS,
+    abyssTier,
+    abyssAffixName: abyssInfo?.affix.name,
     eventType: 'swarm',
-    eventName: '先锋热身战',
-    eventTag: '第 1 层 · 开局热手',
+    eventName: abyssTier > 0 ? `星渊 ${abyssTier} 阶 · 先锋试炼` : '先锋热身战',
+    eventTag: abyssInfo ? `无尽星渊 · ${abyssInfo.affix.name}` : '第 1 层 · 开局热手',
     activeMod: null,
-    accentColor: ev.accentColor,
+    accentColor: abyssTier > 0 ? 0xa855f7 : ev.accentColor,
     lootMult: 1.0,
     bossOverdrive: false,
     timerRemaining: 0,
@@ -35,7 +39,7 @@ export function createInitialSpireState(): SpireRunState {
     wavesSpawned: 0,
     wavesTotal: 2,
     waveSpawnCd: 0.9,
-    hazardCd: 0,
+    hazardCd: abyssInfo?.affix.meteors ? 2.2 : 0,
     layerCleared: false,
     layerTransitionTimer: -1,
     spirePortal: null,
@@ -68,7 +72,8 @@ export function startSpireLayer(
   spire.wavesTotal = eventDef.wavesTotal;
   // Brief 0.95s staging pause so the Black-Hole Warp Curtain opens cleanly before enemies strike!
   spire.waveSpawnCd = 0.95;
-  const hasMeteors = Boolean(eventDef.meteorsActive || mod?.meteorsActive);
+  const abyssMeteors = spire.abyssTier > 0 && Boolean(getAbyssScaling(spire.abyssTier).affix.meteors);
+  const hasMeteors = Boolean(eventDef.meteorsActive || mod?.meteorsActive || abyssMeteors);
   spire.hazardCd = hasMeteors ? 2.1 : 0;
   spire.layerCleared = false;
   spire.layerTransitionTimer = -1;
@@ -79,9 +84,11 @@ export function startSpireLayer(
     spire.layerHistory.push({ layer, eventType: eventDef.type, cleared: false });
   }
 
-  // Clear leftover enemy bullets & zones between layers
+  // Clear leftover enemy bullets, zones, and active skill wells between layers
   ctx.enemyProjs.releaseAll();
   ctx.zones.length = 0;
+  ctx.gravityWells.length = 0;
+  ctx.orbitalStrikes.length = 0;
   ctx.chests.length = 0;
 
   // Sanctum Pact gives instant recovery + shield upon entering
@@ -156,7 +163,8 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
 
   const remaining = ctx.enemies.length + ctx.spawnPortals.length;
   const evDef = SPIRE_EVENTS[spire.eventType];
-  const hasMeteors = Boolean(evDef.meteorsActive || spire.activeMod?.meteorsActive);
+  const abyssMeteors = spire.abyssTier > 0 && Boolean(getAbyssScaling(spire.abyssTier).affix.meteors);
+  const hasMeteors = Boolean(evDef.meteorsActive || spire.activeMod?.meteorsActive || abyssMeteors);
 
   // Periodic Meteor / Overload Bombardment hazard (for overload_survival, meteor_vault, or mod_starfall!)
   if (hasMeteors && !spire.layerCleared && (spire.timerTotal === 0 || spire.timerRemaining > 0.8)) {
@@ -488,19 +496,35 @@ export function materializeEnemy(
   const layerScale = spire ? 1 + (spire.currentLayer - 1) * 0.08 : 1;
   const overdriveMult = def.isBoss && spire?.bossOverdrive ? 1.22 : 1.0;
   const isTreasureMob = (spire?.eventType === 'treasure_rush' || spire?.eventType === 'meteor_vault') && !def.isBoss;
+  const abyssScale = spire && spire.abyssTier > 0 ? getAbyssScaling(spire.abyssTier) : null;
 
   const hpMult =
-    ch.enemyHpMult[diff] * ev.enemyHpMult * (mod?.enemyHpMult ?? 1.0) * layerScale * overdriveMult * (elite ? 1.85 : 1.0);
+    ch.enemyHpMult[diff] *
+    (abyssScale?.hpMult ?? 1.0) *
+    ev.enemyHpMult *
+    (mod?.enemyHpMult ?? 1.0) *
+    layerScale *
+    overdriveMult *
+    (elite ? 1.85 : 1.0);
   const dmgMult =
     ch.enemyDmgMult[diff] *
+    (abyssScale?.dmgMult ?? 1.0) *
     ev.enemyDmgMult *
     (mod?.enemyDmgMult ?? 1.0) *
     (1 + (layerScale - 1) * 0.5) *
     overdriveMult *
     (elite ? 1.25 : 1.0);
-  const spdMult = (ev.enemySpeedMult ?? 1.0) * (mod?.enemySpeedMult ?? 1.0) * (diff === 'nightmare' ? 1.12 : 1.0);
-  const lootMult = spire?.lootMult ?? 1.0;
+  const spdMult =
+    (ev.enemySpeedMult ?? 1.0) *
+    (mod?.enemySpeedMult ?? 1.0) *
+    (abyssScale?.affix.speedMult ?? 1.0) *
+    (diff === 'nightmare' ? 1.12 : 1.0);
+  const lootMult = Math.min(2.6, spire?.lootMult ?? 1.0);
   const creditModMult = 1 + (mod?.creditBonusPct ?? 0);
+  const rewardAbyssMult = abyssScale?.rewardMult ?? 1.0;
+  const wardMax = def.isBoss
+    ? Math.round((def.wardMax ?? 110) * (diff === 'nightmare' ? 1.25 : diff === 'elite' ? 1.12 : 1.0) * (abyssScale?.affix.id === 'abyss_bulwark' ? 1.25 : 1.0))
+    : 0;
 
   const enemy: EnemyEntity = {
     id: ctx.nextId(),
@@ -519,10 +543,13 @@ export function materializeEnemy(
     color: isTreasureMob ? 0xf1cf7a : def.bulletColor ?? ctx.currentBiome.accentGlow,
     hp: Math.round(def.hp * hpMult),
     maxHp: Math.round(def.hp * hpMult),
+    ward: wardMax,
+    wardMax,
+    staggerTimer: 0,
     speed: def.speed * spdMult,
     damage: Math.round(def.damage * dmgMult),
-    xp: Math.round(def.xp * ch.rewardMult[diff] * lootMult * (elite ? 2.1 : 1.0)),
-    credits: Math.round(def.credits * ch.rewardMult[diff] * lootMult * creditModMult * (isTreasureMob ? 2.4 : elite ? 2.2 : 1.0)),
+    xp: Math.round(def.xp * ch.rewardMult[diff] * rewardAbyssMult * lootMult * (elite ? 2.0 : 1.0)),
+    credits: Math.round(def.credits * ch.rewardMult[diff] * rewardAbyssMult * lootMult * creditModMult * (isTreasureMob ? 2.1 : elite ? 1.9 : 1.0)),
     brain: def.brain,
     fireRate: def.brain === 'mage' ? 2.2 : 1.9,
     projSpeed: 300 + ch.index * 16,
@@ -540,6 +567,7 @@ export function materializeEnemy(
     statuses: new StatusContainer(),
   };
   ctx.enemies.push(enemy);
+  ctx.enemyGrid.insert(enemy);
   if (enemy.isBoss) ctx.activeBoss = enemy;
   ctx.emit({
     type: 'burst',
@@ -566,6 +594,12 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
     if (e.squash > 0) e.squash = Math.max(0, e.squash - dt * 5);
     if (e.orbHitCd > 0) e.orbHitCd -= dt;
     if (e.contactCd > 0) e.contactCd -= dt;
+    if (e.staggerTimer > 0) {
+      e.staggerTimer = Math.max(0, e.staggerTimer - dt);
+      if (e.staggerTimer <= 0 && e.wardMax > 0) {
+        e.ward = e.wardMax;
+      }
+    }
 
     if (e.isBoss && e.phase === 1 && e.hp <= e.maxHp * 0.5) {
       e.phase = 2;
@@ -576,7 +610,8 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
 
     const prevX = e.x;
     const prevY = e.y;
-    stepEnemyBrain(e, dt, aiHost);
+    const slowFactor = getChronosEnemySpeedFactor(ctx, e.x, e.y);
+    stepEnemyBrain(e, dt * slowFactor, aiHost);
     const dx = e.x - prevX + e.kbX * dt;
     const dy = e.y - prevY + e.kbY * dt;
     e.kbX *= Math.pow(0.002, dt);

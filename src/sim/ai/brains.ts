@@ -20,6 +20,10 @@ export interface EnemyEntity {
   color: number;
   hp: number;
   maxHp: number;
+  /** Boss Arcane Ward (stagger shield). Breaking it triggers 3.5s staggered vulnerability (+45% dmg)! */
+  ward: number;
+  wardMax: number;
+  staggerTimer: number;
   speed: number;
   damage: number;
   xp: number;
@@ -71,6 +75,10 @@ function angleBetween(ax: number, ay: number, bx: number, by: number): number {
 }
 
 export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
+  if (e.staggerTimer > 0) {
+    // Staggered Boss/enemy cannot act while broken!
+    return;
+  }
   const angToP = angleBetween(e.x, e.y, host.playerX, host.playerY);
   const distToP = dist(e.x, e.y, host.playerX, host.playerY);
   e.facingLeft = Math.cos(angToP) < 0;

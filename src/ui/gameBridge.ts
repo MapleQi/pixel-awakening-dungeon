@@ -1,4 +1,5 @@
 import { AudioEngine } from '../audio/audioEngine';
+import { getTacticalSkill, getUltimateSkill } from '../content/skills/skills';
 import {
   buyCatalogGear,
   buyFeaturedGear,
@@ -14,6 +15,7 @@ import {
   craftFromRecipe,
   enhanceEquipment,
   mergeThreeGems,
+  reforgeItemAffixes,
   socketGemIntoItem,
   unsocketGemFromItem,
 } from '../sim/rpg/blacksmith';
@@ -29,7 +31,14 @@ import {
   salvageItem,
   syncAchievementTitles,
 } from '../sim/rpg/progression';
-import { AttributeKey, GemColor, RunLootTracker, SpireWarpBanner } from '../sim/rpg/types';
+import {
+  AttributeKey,
+  GemColor,
+  RunLootTracker,
+  SpireWarpBanner,
+  TacticalSkillId,
+  UltimateSkillId,
+} from '../sim/rpg/types';
 import { GameSimulation } from '../sim/simulation';
 
 export type ModalId =
@@ -219,6 +228,40 @@ export class GameBridge {
     this.modal = 'none';
     this.sim.startDungeon(chapterIndex, difficulty);
     this.notify();
+  }
+
+  startAbyssRun(abyssTier: number): void {
+    this.audio.init();
+    this.settlement = null;
+    this.modal = 'none';
+    this.sim.startAbyssDungeon(abyssTier);
+    this.notify();
+  }
+
+  setActiveSkill(skillId: TacticalSkillId): void {
+    this.sim.profile.activeSkillId = skillId;
+    this.sim.player.skillMaxCd = getTacticalSkill(skillId).cooldown;
+    this.audio.play('pickup');
+    this.save.save();
+    this.showToast(`已装备战术技：【${getTacticalSkill(skillId).name}】`, true);
+    this.notify();
+  }
+
+  setActiveUltimate(ultId: UltimateSkillId): void {
+    this.sim.profile.activeUltimateId = ultId;
+    this.audio.play('pickup');
+    this.save.save();
+    this.showToast(`已装备终极奥义：【${getUltimateSkill(ultId).name}】`, true);
+    this.notify();
+  }
+
+  reforgeItem(uid: string, lockedAffixIndex: number | null): void {
+    let res = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = reforgeItemAffixes(this.sim.profile, uid, lockedAffixIndex, this.sim.rng);
+      if (res.ok) this.audio.play('forge');
+    });
+    this.showToast(res.message, res.ok);
   }
 
   safeExtract(): void {

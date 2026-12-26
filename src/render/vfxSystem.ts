@@ -238,8 +238,8 @@ export class VfxSystem {
     } else if (ev.type === 'afterimage') {
       const heroSet = this.assets.get('student');
       const sp = new Sprite(heroSet.frames[0]);
-      sp.anchor.set(0.5, 0.68);
-      sp.position.set(ev.x, ev.y);
+      sp.anchor.set(0.5, 0.78);
+      sp.position.set(ev.x, ev.y + 12);
       const s = heroSet.baseScale;
       sp.scale.set(ev.flipX ? -s : s, s);
       sp.tint = 0xf1cf7a;

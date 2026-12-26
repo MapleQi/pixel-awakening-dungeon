@@ -1,11 +1,16 @@
 import { EnemyEntity } from '../ai/brains';
 import { childEffectContext, createEffectContext, EffectContext, ProjectileShape } from '../core/types';
+import { LEECH_CAP_MAX_HP_RATIO } from '../rpg/buildCalculator';
+import { computeArmorMitigation } from '../stats/statPipeline';
 import { clamp, dist, SimContext } from './simContext';
+import { applyBossWardDamage, getChronosEnemySpeedFactor, grantUltimateCharge } from './skillSystem';
 
 /**
- * CombatSystem:
- * Owns TriggerBus mechanic hook wiring, projectile physics, AoE zones, orbiting soul orbs,
- * damage/crit/lifesteal/shield resolution, chain lightning, explosions, and piercing beams.
+ * CombatSystem (V5 Anti-Collapse Balanced):
+ * - Hyperbolic Armor DR (`armor / (armor + 120 + tier*45)`, hard cap 65%)
+ * - Hard 12% MaxHP/sec Lifesteal Leech Budget (kills face-tank immortality!)
+ * - Boss Arcane Ward break (+45% damage taken while staggered!)
+ * - Trade-off Mechanic Rune triggers & Ultimate charge accumulation
  */
 export function registerMechanicHooks(ctx: SimContext): void {
   ctx.bus.clear();
@@ -16,14 +21,14 @@ export function registerMechanicHooks(ctx: SimContext): void {
       id: 'rune_chain_lightning',
       sourceId: 'mech',
       event: 'OnHit',
-      icdSec: 0.16,
+      icdSec: 0.22,
       handler: (p) => {
-        if (p.ctx.procCoeff <= 0 || !ctx.rng.chance(0.45)) return;
-        const insMult = 1 + ctx.profile.allocated.ins * 0.025;
+        if (p.ctx.procCoeff <= 0 || !ctx.rng.chance(0.35)) return;
+        const insMult = 1 + ctx.profile.allocated.ins * 0.015;
         triggerChainLightning(
           ctx,
           p.enemyId,
-          ctx.build.stats.damage * 0.65 * insMult,
+          ctx.build.stats.damage * 0.5 * insMult,
           3,
           childEffectContext(p.ctx, 'mech_chain_lightning', ['lightning'], 0)
         );
@@ -36,14 +41,14 @@ export function registerMechanicHooks(ctx: SimContext): void {
       id: 'rune_explosive_kill',
       sourceId: 'mech',
       event: 'OnKill',
-      icdSec: 0.08,
+      icdSec: 0.12,
       handler: (p) => {
         triggerExplosion(
           ctx,
           p.x,
           p.y,
-          96,
-          ctx.build.stats.damage * 0.85,
+          92,
+          ctx.build.stats.damage * 0.65,
           0xf97316,
           childEffectContext(p.ctx, 'mech_explosive_burst', ['explosion'], 0)
         );
@@ -53,14 +58,14 @@ export function registerMechanicHooks(ctx: SimContext): void {
       id: 'rune_explosive_crit',
       sourceId: 'mech',
       event: 'OnCrit',
-      icdSec: 0.35,
+      icdSec: 0.45,
       handler: (p) => {
         triggerExplosion(
           ctx,
           p.x,
           p.y,
-          84,
-          ctx.build.stats.damage * 0.65,
+          80,
+          ctx.build.stats.damage * 0.5,
           0xf97316,
           childEffectContext(p.ctx, 'mech_explosive_burst', ['explosion'], 0)
         );
@@ -73,14 +78,14 @@ export function registerMechanicHooks(ctx: SimContext): void {
       id: 'trait_crit_nova',
       sourceId: 'mech',
       event: 'OnCrit',
-      icdSec: 0.45,
+      icdSec: 0.65,
       handler: (p) => {
         triggerExplosion(
           ctx,
           p.x,
           p.y,
-          102,
-          ctx.build.stats.damage * 0.72,
+          96,
+          ctx.build.stats.damage * 0.55,
           0x38bdf8,
           childEffectContext(p.ctx, 'mech_crit_nova', ['explosion'], 0)
         );
@@ -93,15 +98,15 @@ export function registerMechanicHooks(ctx: SimContext): void {
       id: 'rune_titan_thorns',
       sourceId: 'mech',
       event: 'OnDamaged',
-      icdSec: 0.55,
+      icdSec: 0.75,
       handler: (p) => {
-        ctx.player.shield = Math.min(ctx.build.stats.maxHp * 0.65, ctx.player.shield + ctx.build.stats.maxHp * 0.12);
+        ctx.player.shield = Math.min(ctx.build.stats.maxHp * 0.6, ctx.player.shield + ctx.build.stats.maxHp * 0.1);
         triggerExplosion(
           ctx,
           ctx.player.x,
           ctx.player.y,
-          150,
-          ctx.build.stats.maxHp * 0.35 + ctx.build.stats.damage * 0.8,
+          145,
+          ctx.build.stats.maxHp * 0.24 + ctx.build.stats.damage * 0.65,
           0x10b981,
           childEffectContext(p.ctx, 'mech_titan_thorns', ['thorns'], 0)
         );
@@ -114,13 +119,13 @@ export function registerMechanicHooks(ctx: SimContext): void {
       id: 'rune_overclock_beam',
       sourceId: 'mech',
       event: 'OnAttack',
-      icdSec: 0.25,
+      icdSec: 0.35,
       handler: (p) => {
-        if (p.attackIndex % 5 !== 0) return;
+        if (p.attackIndex % 6 !== 0) return;
         firePiercingBeam(
           ctx,
           p.aimAngle,
-          ctx.build.stats.damage * 1.45,
+          ctx.build.stats.damage * 1.15,
           0xfacc15,
           childEffectContext(p.ctx, 'mech_overclock', ['laser'], 0)
         );
@@ -133,24 +138,26 @@ export function registerMechanicHooks(ctx: SimContext): void {
       id: 'rune_dash_echo',
       sourceId: 'mech',
       event: 'OnDash',
-      icdSec: 0.4,
+      icdSec: 0.45,
       handler: (p) => {
-        ctx.player.shield = Math.min(ctx.build.stats.maxHp * 0.7, ctx.player.shield + ctx.build.stats.maxHp * 0.18);
-        for (let i = 0; i < 6; i++) {
-          const ang = (i / 6) * Math.PI * 2;
+        ctx.player.shield = Math.min(ctx.build.stats.maxHp * 0.65, ctx.player.shield + ctx.build.stats.maxHp * 0.12);
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2;
           spawnPlayerProj(
             ctx,
             p.startX,
             p.startY,
             ang,
             640,
-            ctx.build.stats.damage * 0.72,
+            ctx.build.stats.damage * 0.6,
             'star_orb',
             0x818cf8,
             0,
             6.5,
             0,
-            childEffectContext(p.ctx, 'mech_dash_echo', ['proc'], 0)
+            childEffectContext(p.ctx, 'mech_dash_echo', ['proc'], 0),
+            1.1,
+            4.5
           );
         }
       },
@@ -158,14 +165,27 @@ export function registerMechanicHooks(ctx: SimContext): void {
   }
 }
 
+export function applyLeechHeal(ctx: SimContext, rawHeal: number): void {
+  if (rawHeal <= 0) return;
+  const allowed = Math.min(rawHeal, ctx.player.leechBudget);
+  if (allowed <= 0.1) return;
+  ctx.player.leechBudget = Math.max(0, ctx.player.leechBudget - allowed);
+  healPlayer(ctx, allowed, true);
+}
+
+export function replenishLeechBudget(ctx: SimContext, dt: number): void {
+  const maxPool = ctx.build.stats.maxHp * LEECH_CAP_MAX_HP_RATIO;
+  ctx.player.leechBudget = Math.min(maxPool, ctx.player.leechBudget + maxPool * dt);
+}
+
 export function stepSoulOrbs(ctx: SimContext, dt: number): void {
   const p = ctx.player;
   p.orbPositions.length = 0;
   if (ctx.soulOrbCount <= 0) return;
 
-  p.orbAngle += dt * 3.8;
-  const orbR = 76;
-  const orbDmg = ctx.build.stats.damage * (0.62 + ctx.profile.allocated.ins * 0.015);
+  p.orbAngle += dt * 3.5;
+  const orbR = 74;
+  const orbDmg = ctx.build.stats.damage * (0.48 + ctx.profile.allocated.ins * 0.009);
   for (let i = 0; i < ctx.soulOrbCount; i++) {
     const ang = p.orbAngle + (i / ctx.soulOrbCount) * Math.PI * 2;
     const ox = p.x + Math.cos(ang) * orbR;
@@ -175,9 +195,9 @@ export function stepSoulOrbs(ctx: SimContext, dt: number): void {
     const hits = ctx.enemyGrid.queryRadius(ox, oy, 26);
     for (const e of hits) {
       if (e.hp <= 0 || e.orbHitCd > 0) continue;
-      e.orbHitCd = 0.28;
-      const dealt = damageEnemy(ctx, e, orbDmg, createEffectContext('mech_soul_orbs', ['orb'], 0.35), false, ox, oy);
-      if (dealt > 0) healPlayer(ctx, dealt * 0.18, true);
+      e.orbHitCd = 0.34;
+      const dealt = damageEnemy(ctx, e, orbDmg, createEffectContext('mech_soul_orbs', ['orb'], 0.3), false, ox, oy);
+      if (dealt > 0) applyLeechHeal(ctx, dealt * 0.1);
     }
   }
 }
@@ -253,7 +273,7 @@ export function stepPlayerProjectiles(ctx: SimContext, dt: number): void {
           pr.x,
           pr.y,
           pr.explosive,
-          pr.damage * 0.85,
+          pr.damage * 0.78,
           pr.color,
           childEffectContext(pr.ctx, 'explosion', ['explosion'], 0)
         );
@@ -285,14 +305,14 @@ export function stepPlayerProjectiles(ctx: SimContext, dt: number): void {
       if (e.hp <= 0 || pr.hitIds.has(e.id)) continue;
       if (dist(pr.x, pr.y, e.x, e.y) <= e.radius + pr.radius) {
         pr.hitIds.add(e.id);
-        damageEnemy(ctx, e, pr.damage, pr.ctx, true, pr.x, pr.y);
+        damageEnemy(ctx, e, pr.damage, pr.ctx, true, pr.x, pr.y, pr.ctx.procCoeff > 0 ? 2 : 0);
         if (pr.explosive > 0) {
           triggerExplosion(
             ctx,
             pr.x,
             pr.y,
             pr.explosive,
-            pr.damage * 0.72,
+            pr.damage * 0.68,
             pr.color,
             childEffectContext(pr.ctx, 'explosion', ['explosion'], 0)
           );
@@ -313,13 +333,14 @@ export function stepEnemyProjectiles(ctx: SimContext, dt: number): void {
   const list = ctx.enemyProjs.activeList;
   for (let i = list.length - 1; i >= 0; i--) {
     const ep = list[i];
-    ep.life -= dt;
+    const slowFactor = getChronosEnemySpeedFactor(ctx, ep.x, ep.y);
+    ep.life -= dt * slowFactor;
     if (ep.life <= 0) {
       ctx.enemyProjs.releaseAt(i);
       continue;
     }
-    ep.x += ep.vx * dt;
-    ep.y += ep.vy * dt;
+    ep.x += ep.vx * dt * slowFactor;
+    ep.y += ep.vy * dt * slowFactor;
     if (grid.isSolidAtWorld(ep.x, ep.y)) {
       ctx.enemyProjs.releaseAt(i);
       continue;
@@ -353,19 +374,30 @@ export function damageEnemy(
   effectCtx: EffectContext,
   canCrit: boolean,
   srcX: number,
-  srcY: number
+  srcY: number,
+  wardBreakAmt = 0
 ): number {
   if (e.hp <= 0) return 0;
-  const isCrit = canCrit && ctx.rng.chance(ctx.build.stats.critChance);
-  const dmg = Math.max(1, Math.round(rawDmg * (isCrit ? ctx.build.stats.critMult : 1) * ctx.rng.range(0.94, 1.06)));
+  const chronosCritBonus = ctx.player.chronosDomainTimer > 0 ? 0.18 : 0;
+  const effCritChance = Math.min(0.9, ctx.build.stats.critChance + chronosCritBonus);
+  const isCrit = canCrit && ctx.rng.chance(effCritChance);
+  const staggerMult = e.staggerTimer > 0 ? 1.45 : 1.0;
+  const dmg = Math.max(
+    1,
+    Math.round(rawDmg * (isCrit ? ctx.build.stats.critMult : 1) * staggerMult * ctx.rng.range(0.94, 1.06))
+  );
 
   e.hp -= dmg;
   e.hitFlash = 0.08;
-  e.squash = 0.28;
+  e.squash = 0.26;
   if (!e.isBoss) {
     const ang = Math.atan2(e.y - srcY, e.x - srcX);
-    e.kbX += Math.cos(ang) * 160;
-    e.kbY += Math.sin(ang) * 160;
+    e.kbX += Math.cos(ang) * 145;
+    e.kbY += Math.sin(ang) * 145;
+  }
+
+  if (wardBreakAmt > 0) {
+    applyBossWardDamage(ctx, e, wardBreakAmt);
   }
 
   if (dmg > ctx.profile.stats.highestHit) ctx.profile.stats.highestHit = dmg;
@@ -374,13 +406,19 @@ export function damageEnemy(
     x: e.x + ctx.rng.range(-10, 10),
     y: e.y - e.radius - 6,
     text: isCrit ? `${dmg}!` : `${dmg}`,
-    color: isCrit ? '#fde047' : '#f8fafc',
+    color: e.staggerTimer > 0 ? '#f6dc8d' : isCrit ? '#fde047' : '#f8fafc',
     size: isCrit ? 19 : 14,
   });
   ctx.emit({ type: 'sfx', name: isCrit ? 'crit' : 'hit' });
 
+  // V5 Leech-Budgeted Lifesteal (hard capped at 12% MaxHP/sec!)
   if (ctx.build.stats.lifesteal > 0 && effectCtx.procCoeff > 0) {
-    healPlayer(ctx, dmg * ctx.build.stats.lifesteal * effectCtx.procCoeff, true);
+    applyLeechHeal(ctx, dmg * ctx.build.stats.lifesteal * effectCtx.procCoeff);
+  }
+
+  // Ultimate charge on direct hits
+  if (effectCtx.procCoeff > 0 && !effectCtx.tags.has('ultimate')) {
+    grantUltimateCharge(ctx, 1.4 * effectCtx.procCoeff);
   }
 
   ctx.bus.emit('OnHit', { enemyId: e.id, damage: dmg, isCrit, x: e.x, y: e.y, ctx: effectCtx });
@@ -389,6 +427,9 @@ export function damageEnemy(
   }
 
   if (e.hp <= 0) {
+    if (!effectCtx.tags.has('ultimate')) {
+      grantUltimateCharge(ctx, e.isBoss ? 25 : e.elite ? 10 : 4.5);
+    }
     ctx.onEnemyKilled(e, effectCtx);
   }
   return dmg;
@@ -398,7 +439,9 @@ export function damagePlayer(ctx: SimContext, rawDmg: number): void {
   const p = ctx.player;
   if (p.invulnTimer > 0 || ctx.state !== 'dungeon_playing') return;
 
-  const afterArmor = Math.max(1, rawDmg * (1 - clamp(ctx.build.stats.armor, 0, 0.78)));
+  const enemyTier = ctx.currentChapter.index + (ctx.spire?.abyssTier ?? 0);
+  const armorDr = computeArmorMitigation(ctx.build.stats.armor, enemyTier);
+  const afterArmor = Math.max(1, rawDmg * (1 - armorDr));
   let absorbed = 0;
   let finalDmg = afterArmor;
   if (p.shield > 0) {
@@ -407,9 +450,10 @@ export function damagePlayer(ctx: SimContext, rawDmg: number): void {
     finalDmg -= absorbed;
   }
   p.hp = Math.max(0, p.hp - finalDmg);
-  p.invulnTimer = 0.58;
+  p.invulnTimer = 0.54;
   p.hurtFlash = 0.16;
 
+  grantUltimateCharge(ctx, 5);
   ctx.emit({ type: 'sfx', name: 'hurt' });
   ctx.emit({ type: 'shake', mag: 7 });
   ctx.emit({ type: 'text', x: p.x, y: p.y - 26, text: `-${Math.round(finalDmg)}`, color: '#fb7185', size: 17 });
@@ -520,7 +564,7 @@ export function firePiercingBeam(
     const px = ctx.player.x + dx * t;
     const py = ctx.player.y + dy * t;
     if (dist(px, py, e.x, e.y) <= e.radius + 16) {
-      damageEnemy(ctx, e, dmg, effectCtx, true, ctx.player.x, ctx.player.y);
+      damageEnemy(ctx, e, dmg, effectCtx, true, ctx.player.x, ctx.player.y, 4);
     }
   }
 }

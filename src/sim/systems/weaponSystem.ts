@@ -21,7 +21,8 @@ export function performWeaponAttack(ctx: SimContext): void {
   const p = ctx.player;
   const wpnTemplateId = ctx.profile.equipped.weapon?.templateId;
   const def = resolveWeaponAttackDef(ctx.build.weaponArchetype, wpnTemplateId);
-  const atkSpd = Math.max(0.25, ctx.build.stats.attackSpeed);
+  const chronosAsMult = p.chronosDomainTimer > 0 ? 1.3 : 1.0;
+  const atkSpd = Math.max(0.25, ctx.build.stats.attackSpeed * chronosAsMult);
   const baseDmg = ctx.build.stats.damage;
   const hasMulti = ctx.activeMechanics.has('mech_multishot');
 
@@ -29,6 +30,8 @@ export function performWeaponAttack(ctx: SimContext): void {
   p.recoil = def.recoil;
   p.muzzleFlash = 0.06;
   p.attackCd = def.baseCd / atkSpd;
+  p.attackSwingTimer = Math.min(0.24, Math.max(0.11, p.attackCd * 0.85));
+  p.attackSwingDir = p.attackSwingDir > 0 ? -1 : 1;
 
   const effectCtx = createEffectContext(`weapon_${def.archetype}`, ['primary'], 1.0);
   ctx.emit({ type: 'sfx', name: def.sfx });
@@ -64,7 +67,8 @@ export function performWeaponAttack(ctx: SimContext): void {
           createEffectContext(def.archetype, ['primary', 'slash'], 1.0),
           true,
           p.x,
-          p.y
+          p.y,
+          4
         );
       }
     }

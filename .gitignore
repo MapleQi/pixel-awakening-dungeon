@@ -1,5 +1,6 @@
 node_modules/
 dist/
+art_src/painted_raw/
 .DS_Store
 Thumbs.db
 *.local
