@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import uiAtlas from '../src/assets/ui_atlas.json';
-import act1Atlas from '../src/assets/act1_atlas.json';
+import v6HeroAtlas from '../src/assets/v6_hero_atlas.json';
+import v6WorldAtlas from '../src/assets/v6_world_atlas.json';
+import v6TilesetAtlas from '../src/assets/v6_tileset_atlas.json';
 import { CRAFT_RECIPES, GEM_SPECS, SHOP_OFFERS } from '../src/content/crafting/crafting';
 import { ENEMIES } from '../src/content/enemies';
 import { ITEM_SETS, ITEM_TEMPLATES, MECHANIC_RUNES } from '../src/content/items/items';
@@ -63,9 +65,10 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
     expect(violations).toEqual([]);
   });
 
-  it('validates complete referential integrity across Acts, Town, Chapters, Items, Recipes, Enemies, Quests, and Split Atlases', () => {
+  it('validates complete referential integrity across Acts, Town, Chapters, Items, Recipes, Enemies, Quests, and V6 Split Atlases', () => {
     const uiFrames = new Set(Object.keys(uiAtlas.frames));
-    const act1Sprites = collectBaseSpriteKeys(act1Atlas.frames);
+    const act1Sprites = collectBaseSpriteKeys({ ...v6HeroAtlas.frames, ...v6WorldAtlas.frames });
+    expect(Object.keys(v6TilesetAtlas.frames).length).toBe(16);
     const allMaterials = getAllMaterials();
     const itemById = new Map(ITEM_TEMPLATES.map((t) => [t.id, t]));
     const petById = new Set(PETS.map((p) => p.id));
@@ -161,23 +164,14 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
     }
     expect(uiFrames.has('icon_ui_armory')).toBe(true);
 
-    // Verify 3-frame animation completeness for Hero, NPCs, Weapons, and Black Hole Portal
-    const mustHave3Frames = [
-      'student',
-      'npc_mentor',
-      'npc_blacksmith',
-      'npc_merchant',
-      'npc_armorer',
-      'wpn_pen_blade',
-      'wpn_cube_gun',
-      'wpn_alch_cannon',
-      'wpn_star_staff',
-      'portal_blackhole',
-    ];
-    for (const key of mustHave3Frames) {
-      expect(act1Atlas.frames, `Missing 3-frame ${key}_0`).toHaveProperty(`${key}_0`);
-      expect(act1Atlas.frames, `Missing 3-frame ${key}_1`).toHaveProperty(`${key}_1`);
-      expect(act1Atlas.frames, `Missing 3-frame ${key}_2`).toHaveProperty(`${key}_2`);
+    // Verify V6 20-frame Hero animation clips & core world entities
+    for (let i = 0; i < 4; i++) expect(v6HeroAtlas.frames).toHaveProperty(`hero_idle_${i}`);
+    for (let i = 0; i < 8; i++) expect(v6HeroAtlas.frames).toHaveProperty(`hero_run_${i}`);
+    for (const k of ['hero_atk1_0', 'hero_atk1_1', 'hero_atk2_0', 'hero_atk2_1', 'hero_atk3_0', 'hero_atk3_1', 'hero_dash_0', 'hero_cast_0', 'student_0']) {
+      expect(v6HeroAtlas.frames, `Missing V6 Hero frame ${k}`).toHaveProperty(k);
+    }
+    for (const k of ['npc_mentor_0', 'npc_blacksmith_0', 'npc_merchant_0', 'npc_armorer_0', 'wpn_pen_blade_0', 'wpn_cube_gun_0', 'wpn_alch_cannon_0', 'wpn_star_staff_0', 'portal_blackhole_0', 'portal_dungeon_0', 'portal_tower_0']) {
+      expect(v6WorldAtlas.frames, `Missing V6 World sprite ${k}`).toHaveProperty(k);
     }
 
     // Runes, Gems, Spire Events & Blessings, Pets, Quests

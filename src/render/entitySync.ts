@@ -50,7 +50,8 @@ export class EntitySync {
     this.entityLayer.addChild(this.heroRig.root);
 
     this.spirePortalSprite = new Sprite(this.assets.get('portal_blackhole').frames[0]);
-    this.spirePortalSprite.anchor.set(0.5, 0.52);
+    const bhSet = this.assets.get('portal_blackhole');
+    this.spirePortalSprite.anchor.set(bhSet.anchorX, bhSet.anchorY);
     this.spirePortalSprite.visible = false;
     this.entityLayer.addChild(this.spirePortalSprite);
 
@@ -109,7 +110,7 @@ export class EntitySync {
     for (const dp of def.decorProps) {
       const set = this.assets.get(dp.spriteKey);
       const sp = new Sprite(set.frames[0]);
-      sp.anchor.set(0.5, 0.82);
+      sp.anchor.set(set.anchorX, set.anchorY);
       sp.position.set(dp.tileX * TILE_SIZE, dp.tileY * TILE_SIZE);
       sp.scale.set(set.baseScale);
       sp.zIndex = dp.tileY * TILE_SIZE + (dp.zOffset ?? 0);
@@ -140,26 +141,26 @@ export class EntitySync {
     const lampSet = this.assets.get('lamp');
     for (const lp of sim.town.lamps) {
       const sp = new Sprite(lampSet.frames[0]);
-      sp.anchor.set(0.5, 0.86);
-      sp.position.set(lp.x, lp.y);
+      sp.anchor.set(lampSet.anchorX, lampSet.anchorY);
+      sp.position.set(Math.round(lp.x), Math.round(lp.y));
       sp.scale.set(lampSet.baseScale);
       sp.zIndex = lp.y;
       this.entityLayer.addChild(sp);
       this.lampSprites.push(sp);
-      lighting.addFlickerLight(lp.x, lp.y - 24, 0xf6c968, 2.75, 0.28);
+      lighting.addFlickerLight(lp.x, lp.y - 76, 0xf6c968, 2.75, 0.28);
     }
 
     sim.town.npcs.forEach((npc, idx) => {
       const wx = (npc.tileX + 0.5) * TILE_SIZE;
       const wy = (npc.tileY + 0.5) * TILE_SIZE;
       const isPortal = npc.id === 'portal_dungeon' || npc.id === 'portal_tower';
-      const rig = new ArticulatedSpriteRig(this.assets, npc.spriteKey, idx * 1.7, isPortal ? 0.84 : 0.82);
+      const rig = new ArticulatedSpriteRig(this.assets, npc.spriteKey, idx * 1.7);
       rig.root.position.set(wx, wy + 12);
       rig.root.zIndex = wy;
       this.entityLayer.addChild(rig.root);
       this.npcRigs.set(npc.id, rig);
 
-      lighting.addFlickerLight(wx, wy - 12, npc.glowColor, 2.25, 0.24);
+      lighting.addFlickerLight(wx, wy - 22, npc.glowColor, 2.25, 0.24);
 
       const lbl = new Text({
         text: `${npc.name}\n[${npc.roleTag}]`,
@@ -173,7 +174,7 @@ export class EntitySync {
         }),
       });
       lbl.anchor.set(0.5, 1);
-      lbl.position.set(wx, wy - (isPortal ? 78 : 66));
+      lbl.position.set(wx, wy - (isPortal ? 104 : 76));
       this.labelLayer.addChild(lbl);
       this.activeNpcLabels.set(npc.id, lbl);
     });
@@ -184,13 +185,13 @@ export class EntitySync {
     const lampSet = this.assets.get('lamp');
     for (const lp of sim.floor.torches) {
       const sp = new Sprite(lampSet.frames[0]);
-      sp.anchor.set(0.5, 0.86);
-      sp.position.set(Math.round(lp.x * 0.5) * 2, Math.round(lp.y * 0.5) * 2);
+      sp.anchor.set(lampSet.anchorX, lampSet.anchorY);
+      sp.position.set(Math.round(lp.x), Math.round(lp.y));
       sp.scale.set(lampSet.baseScale);
       sp.zIndex = lp.y;
       this.entityLayer.addChild(sp);
       this.lampSprites.push(sp);
-      lighting.addFlickerLight(lp.x, lp.y - 22, sim.currentBiome.torchColor, 2.5, 0.28);
+      lighting.addFlickerLight(lp.x, lp.y - 74, sim.currentBiome.torchColor, 2.5, 0.28);
     }
   }
 
@@ -545,7 +546,7 @@ export class EntitySync {
       activeEnemyIds.add(e.id);
       let rig = this.enemyRigs.get(e.id);
       if (!rig) {
-        rig = new ArticulatedSpriteRig(this.assets, e.spriteKey, (e.id * 1.37) % 10, e.isBoss ? 0.74 : 0.76);
+        rig = new ArticulatedSpriteRig(this.assets, e.spriteKey, (e.id * 1.37) % 10);
         this.entityLayer.addChild(rig.root);
         this.enemyRigs.set(e.id, rig);
       }

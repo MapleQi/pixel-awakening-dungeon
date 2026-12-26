@@ -237,13 +237,14 @@ export class VfxSystem {
       });
     } else if (ev.type === 'afterimage') {
       const heroSet = this.assets.get('hero_dash');
-      const sp = new Sprite(heroSet.frames[1] ?? heroSet.frames[0]);
-      sp.anchor.set(heroSet.anchorX, heroSet.anchorY);
-      sp.position.set(Math.round(ev.x * 0.5) * 2, Math.round((ev.y + 14) * 0.5) * 2);
+      const sp = new Sprite(heroSet.frames[0]);
+      const anc = heroSet.frameAnchors[0] ?? { ax: heroSet.anchorX, ay: heroSet.anchorY };
+      sp.anchor.set(anc.ax, anc.ay);
+      sp.position.set(Math.round(ev.x), Math.round(ev.y + 14));
       const s = heroSet.baseScale;
       sp.scale.set(ev.flipX ? -s : s, s);
-      sp.tint = 0x8ee4fa;
-      sp.alpha = 0.44;
+      sp.tint = 0x5ae2ff;
+      sp.alpha = 0.48;
       this.entityLayer.addChild(sp);
       this.afterimages.push({ sprite: sp, life: 0.18, maxLife: 0.18 });
       this.particles.push({
@@ -443,9 +444,10 @@ export class VfxSystem {
           ? s.angle - halfArc + s.arc * sweepLead
           : s.angle + halfArc - s.arc * sweepTail;
       if (Math.abs(a1 - a0) > 0.08) {
-        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r + 3, a0, a1, 24 * fade, 0xf1cf7a, 0.34 * fade, 16);
-        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r, a0, a1, 15 * fade, s.color, 0.8 * fade, 16);
-        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r * 0.97, a0, a1, 5.5 * fade, 0xfff8dc, 0.95 * fade, 14);
+        // Subtle outer starlight echo complementing our hero's baked 160-deg pixel smear crescent!
+        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r + 4, a0, a1, 14 * fade, 0xf1cf7a, 0.22 * fade, 14);
+        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r, a0, a1, 8 * fade, s.color, 0.44 * fade, 14);
+        drawCrescentRibbon(this.vfxAddGfx, s.x, s.y, r * 0.97, a0, a1, 2.8 * fade, 0xfff8dc, 0.62 * fade, 12);
       }
     }
 

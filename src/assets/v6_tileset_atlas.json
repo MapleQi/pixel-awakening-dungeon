@@ -1,0 +1,104 @@
+{
+  "atlas": "v6_tileset_atlas.png",
+  "mode": "pixel",
+  "width": 160,
+  "height": 160,
+  "frames": {
+    "tile_plaza_sandstone": {
+      "x": 0,
+      "y": 0,
+      "w": 40,
+      "h": 40
+    },
+    "tile_plaza_marble": {
+      "x": 40,
+      "y": 0,
+      "w": 40,
+      "h": 40
+    },
+    "tile_plaza_carpet": {
+      "x": 80,
+      "y": 0,
+      "w": 40,
+      "h": 40
+    },
+    "tile_plaza_astrolabe": {
+      "x": 120,
+      "y": 0,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch1_mossy": {
+      "x": 0,
+      "y": 40,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch1_pages": {
+      "x": 40,
+      "y": 40,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch1_wall": {
+      "x": 80,
+      "y": 40,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch1_window": {
+      "x": 120,
+      "y": 40,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch2_slate": {
+      "x": 0,
+      "y": 80,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch2_grate": {
+      "x": 40,
+      "y": 80,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch3_wood": {
+      "x": 80,
+      "y": 80,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch3_pillar": {
+      "x": 120,
+      "y": 80,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch4_starstone": {
+      "x": 0,
+      "y": 120,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch4_gears": {
+      "x": 40,
+      "y": 120,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch4_wall": {
+      "x": 80,
+      "y": 120,
+      "w": 40,
+      "h": 40
+    },
+    "tile_ch4_compass": {
+      "x": 120,
+      "y": 120,
+      "w": 40,
+      "h": 40
+    }
+  }
+}

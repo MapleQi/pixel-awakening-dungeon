@@ -11,6 +11,8 @@ const FLYING_ENEMY_KEYS = new Set([
   'boss_clock',
 ]);
 
+const IDLE_BLINK_SEQ = [0, 1, 2, 1, 0, 1, 2, 3];
+
 interface PixelDustPuff {
   x: number;
   y: number;
@@ -21,21 +23,17 @@ interface PixelDustPuff {
   maxLife: number;
 }
 
-/** Snaps world coordinates cleanly onto the unified 2x integer pixel grid (zero shimmer, zero mixels!). */
-function snap2(v: number): number {
-  return Math.round(v * 0.5) * 2;
+function snapPx(v: number): number {
+  return Math.round(v);
 }
 
 /**
- * True Frame-by-Frame 41-Frame 3-Head-Tall JRPG HD-Pixel Protagonist Rig (Route A + Style 2):
- *   - ZERO paper-doll skeletal joint rotation! 100% hand-crafted pixel sprite frames at exact 2x integer scale!
- *   - 4-frame Town Idle (chest breathing, scarf wave, eye blink)
- *   - 8-frame Sea-of-Stars Athletic Run Cycle (bent-elbow pump, lifted boots, flowing crimson cape + pixel dust)
- *   - 4-frame Dungeon Martial Guard (holding glowing astral broadsword)
- *   - 4-frame Anime Dash Blink (with crisp horizontal pixel speed lines!)
- *   - 3x4-frame Melee Combo with Hand-Pixelled Smear Arcs (Overhead Cleave -> Rising Uppercut -> Gilded Lance Finisher!)
- *   - 3-frame Skyward Skill Cast (pulsing pixel starlight rune orb)
- *   - Clean 2x Pixel Ranged Weapon Socket for Gun / Alchemy Cannon / Star Staff!
+ * V6 20-Frame 32-Bit HD-Pixel Protagonist Rig (Midnight-Navy Starlight Spellsword):
+ *   - 4-frame breathing Idle with natural occasional eye blink
+ *   - 8-frame mannequin-guided true left/right alternating Run cycle with depth-shaded far limbs + footstep dust
+ *   - 3x2-frame Hand-Crafted Starlight Smear Combo (Overhead Cleave -> Rising Uppercut -> Blazing Golden Lance Thrust)
+ *   - Dedicated horizontal blade-trailing Blink Dash + skyward Arcane Skill Cast pose
+ *   - Per-frame anchor locking (`frameAnchors[idx]`) so wide smear crescents never shift the hero horizontally!
  */
 export class HeroPuppetRig {
   readonly root = new Container();
@@ -65,7 +63,7 @@ export class HeroPuppetRig {
 
     const wSet = assets.get('wpn_cube_gun');
     this.rangedWeaponSprite = new Sprite(wSet.frames[0]);
-    this.rangedWeaponSprite.anchor.set(0.22, 0.52);
+    this.rangedWeaponSprite.anchor.set(wSet.anchorX, wSet.anchorY);
     this.rangedWeaponSprite.scale.set(wSet.baseScale);
     this.rangedWeaponSprite.visible = false;
     this.root.addChild(this.rangedWeaponSprite);
@@ -79,9 +77,9 @@ export class HeroPuppetRig {
         y: -2 + (Math.random() - 0.5) * 4,
         vx: -dirX * (22 + Math.random() * 28) + (Math.random() - 0.5) * 14,
         vy: -(12 + Math.random() * 18),
-        size: Math.random() < 0.5 ? 4 : 6, // Strict 2x pixel blocks (4px or 6px)!
-        life: 0.28 + Math.random() * 0.14,
-        maxLife: 0.42,
+        size: Math.random() < 0.5 ? 3 : 4,
+        life: 0.26 + Math.random() * 0.14,
+        maxLife: 0.4,
       });
     }
   }
@@ -100,10 +98,9 @@ export class HeroPuppetRig {
       d.vx *= Math.pow(0.08, dt);
       const frac = d.life / d.maxLife;
       const sz = frac > 0.35 ? d.size : 2;
-      const sx = snap2(d.x - sz * 0.5);
-      const sy = snap2(d.y - sz * 0.5);
-      // Crisp 2x pixel shadow + warm parchment-dust square!
-      this.dustGfx.rect(sx, sy + 2, sz, sz).fill({ color: 0x261a26, alpha: frac * 0.36 });
+      const sx = snapPx(d.x - sz * 0.5);
+      const sy = snapPx(d.y - sz * 0.5);
+      this.dustGfx.rect(sx, sy + 2, sz, sz).fill({ color: 0x141024, alpha: frac * 0.38 });
       this.dustGfx.rect(sx, sy, sz, sz).fill({ color: 0xf4e6ca, alpha: frac * 0.78 });
     }
   }
@@ -130,79 +127,66 @@ export class HeroPuppetRig {
     const showHurtFlash = isActiveCombat && p.hurtFlash > 0;
     const showInvulnBlink = isActiveCombat && p.invulnTimer > 0 && !isDashing;
 
-    // Exact 2x integer pixel world snap (zero sub-pixel shimmer!)
-    this.root.position.set(snap2(p.x), snap2(p.y + 14));
+    this.root.position.set(snapPx(p.x), snapPx(p.y + 14));
     this.root.zIndex = p.y;
     this.root.alpha = showInvulnBlink && Math.floor(t * 22) % 2 === 0 ? 0.52 : 1;
 
     const faceSign = p.facingLeft ? -1 : 1;
 
-    // Sudden-stop skid dust puff!
     if (this.prevSpeed > 150 && speed < 35 && !isDashing) {
       this.spawnPixelDust(faceSign * 6, faceSign, 4);
     }
     this.prevSpeed += (speed - this.prevSpeed) * Math.min(1, safeDt * 14);
 
-    // ==================== SELECT TRUE PIXEL-ART ANIMATION CLIP & FRAME ====================
+    // ==================== SELECT V6 PIXEL ANIMATION CLIP & FRAME ====================
     let clipKey = 'hero_idle';
     let frameIdx = 0;
 
-    if (showHurtFlash && !isAttacking && !isSkillCast && !isDashing) {
-      clipKey = 'hero_hurt';
-      frameIdx = p.hurtFlash > 0.08 ? 0 : 1;
-    } else if (isDashing) {
-      clipKey = isDungeon && isMelee ? 'hero_dash' : 'hero_dash_u';
-      const dashProg = 1 - Math.min(1, p.dashTime / 0.18);
-      frameIdx = Math.min(3, Math.floor(dashProg * 4));
+    if (isDashing) {
+      clipKey = 'hero_dash';
+      frameIdx = 0;
       if (Math.random() < safeDt * 24) {
         this.spawnPixelDust(-faceSign * 8, faceSign, 1);
       }
     } else if (isSkillCast) {
       clipKey = 'hero_cast';
-      const castProg = 1 - Math.min(1, p.skillCastTimer / 0.36);
-      frameIdx = Math.min(2, Math.floor(castProg * 3));
+      frameIdx = 0;
     } else if (isAttacking && isMelee) {
-      // Exact 3-hit hand-pixelled smear combo!
       const strikeStep = (p.comboStep + 2) % 3;
       clipKey = strikeStep === 0 ? 'hero_atk1' : strikeStep === 1 ? 'hero_atk2' : 'hero_atk3';
-      const dur = Math.max(0.12, p.attackDuration || 0.26);
+      const dur = Math.max(0.14, p.attackDuration || 0.26);
       const prog = 1 - Math.max(0, Math.min(1, p.attackSwingTimer / dur));
-      // Weighted comic timing: crisp anticipation (0..18%) -> BIG PIXEL SMEAR (18..54%) -> impact (54..78%) -> recover!
-      frameIdx = prog < 0.18 ? 0 : prog < 0.54 ? 1 : prog < 0.78 ? 2 : 3;
+      const windupCut = strikeStep === 2 ? 0.30 : 0.25;
+      frameIdx = prog < windupCut ? 0 : 1;
       if (frameIdx === 1 && this.prevRunFrame !== -10 - strikeStep) {
         this.prevRunFrame = -10 - strikeStep;
-        this.spawnPixelDust(-faceSign * 6, faceSign, strikeStep === 2 ? 5 : 3);
+        this.spawnPixelDust(-faceSign * 6, faceSign, strikeStep === 2 ? 6 : 3);
       }
     } else if (isMoving) {
-      clipKey = isDungeon && isMelee ? 'hero_run_sword' : 'hero_run';
-      const speedNorm = Math.max(0.72, Math.min(1.5, speed / 250));
-      this.runTime += safeDt * 12.2 * speedNorm;
+      clipKey = 'hero_run';
+      const speedNorm = Math.max(0.75, Math.min(1.45, speed / 245));
+      this.runTime += safeDt * 12.0 * speedNorm;
       frameIdx = Math.floor(this.runTime) % 8;
-      // Kick up crisp 2x pixel dust right on foot contact frames (0 & 4)!
+      // Symmetric footstep dust on left/right stride contact frames (0 & 4)
       if ((frameIdx === 0 || frameIdx === 4) && frameIdx !== this.prevRunFrame) {
         this.prevRunFrame = frameIdx;
         this.spawnPixelDust(-faceSign * 6, p.vx > 0 ? 1 : p.vx < 0 ? -1 : faceSign, 3);
       }
-    } else if (isDungeon && isMelee) {
-      clipKey = 'hero_guard';
-      frameIdx = Math.floor(t * 5.2) % 4;
-      this.prevRunFrame = -1;
     } else {
       clipKey = 'hero_idle';
-      // Natural JRPG idle rhythm: gentle breathing with occasional blink on frame 3!
-      const cyc = Math.floor(t * 3.8) % 12;
-      frameIdx = cyc === 11 ? 3 : cyc % 3;
+      frameIdx = IDLE_BLINK_SEQ[Math.floor(t * 5.5) % IDLE_BLINK_SEQ.length];
       this.prevRunFrame = -1;
     }
 
     const set = this.assets.get(clipKey);
     const safeIdx = Math.min(set.frames.length - 1, Math.max(0, frameIdx));
+    const anc = set.frameAnchors[safeIdx] ?? { ax: set.anchorX, ay: set.anchorY };
     this.bodySprite.texture = showHurtFlash ? set.flashFrames[safeIdx] : set.frames[safeIdx];
-    this.bodySprite.anchor.set(set.anchorX, set.anchorY);
+    this.bodySprite.anchor.set(anc.ax, anc.ay);
     this.bodySprite.scale.set(faceSign * set.baseScale, set.baseScale);
     this.bodySprite.tint = showHurtFlash ? 0xffe4b5 : 0xffffff;
 
-    // ==================== PIXEL RANGED WEAPON OVERLAY (GUN / CANNON / STAFF) ====================
+    // ==================== RANGED WEAPON OVERLAY (GUN / CANNON / STAFF) ====================
     this.muzzleGfx.clear();
     const showRangedOverlay = isDungeon && !isMelee && !isSkillCast && !isDashing;
     this.rangedWeaponSprite.visible = showRangedOverlay;
@@ -212,24 +196,23 @@ export class HeroPuppetRig {
         this.lastWeaponKey = wKey;
         const wSet = this.assets.get(wKey);
         this.rangedWeaponSprite.texture = wSet.frames[0];
+        this.rangedWeaponSprite.anchor.set(wSet.anchorX, wSet.anchorY);
         this.rangedWeaponSprite.scale.set(wSet.baseScale);
       }
       const wSet = this.assets.get(wKey);
       const recoilPx = Math.round(p.recoil * 1.4);
       const bx = faceSign * 4 - Math.cos(p.aimAngle) * recoilPx;
-      const by = -28 - Math.sin(p.aimAngle) * recoilPx + (isMoving ? (frameIdx % 2 === 0 ? 0 : -2) : 0);
-      this.rangedWeaponSprite.position.set(snap2(bx), snap2(by));
-      // Quantize weapon aim rotation to crisp 15-degree pixel increments so it stays sharp!
+      const by = -32 - Math.sin(p.aimAngle) * recoilPx + (isMoving ? (frameIdx % 2 === 0 ? 0 : -2) : 0);
+      this.rangedWeaponSprite.position.set(snapPx(bx), snapPx(by));
       const quantAim = Math.round(p.aimAngle / (Math.PI / 12)) * (Math.PI / 12);
       this.rangedWeaponSprite.rotation = quantAim;
       this.rangedWeaponSprite.scale.set(wSet.baseScale, p.facingLeft ? -wSet.baseScale : wSet.baseScale);
       this.rangedWeaponSprite.tint = showHurtFlash ? 0xffe4b5 : 0xffffff;
 
-      // Crisp 2x pixel muzzle starburst on firing frame!
       if (p.muzzleFlash > 0) {
-        const mx = snap2(bx + Math.cos(quantAim) * 42);
-        const my = snap2(by + Math.sin(quantAim) * 42);
-        this.muzzleGfx.rect(mx - 6, my - 6, 12, 12).fill({ color: 0x66c7e8, alpha: 0.72 });
+        const mx = snapPx(bx + Math.cos(quantAim) * 40);
+        const my = snapPx(by + Math.sin(quantAim) * 40);
+        this.muzzleGfx.rect(mx - 6, my - 6, 12, 12).fill({ color: 0x38d9ff, alpha: 0.72 });
         this.muzzleGfx.rect(mx - 10, my - 2, 20, 4).fill({ color: 0xf6dc8d, alpha: 0.92 });
         this.muzzleGfx.rect(mx - 2, my - 10, 4, 20).fill({ color: 0xf6dc8d, alpha: 0.92 });
         this.muzzleGfx.rect(mx - 4, my - 4, 8, 8).fill({ color: 0xffffff, alpha: 0.98 });
@@ -241,26 +224,29 @@ export class HeroPuppetRig {
 }
 
 /**
- * True 4-Frame Pixel-Grid Animator for NPCs, Pets, Monsters, and Epic Octopath-Tier Chapter Bosses!
- * Strict 2x integer pixel scale, zero blurry continuous rotation, pixel-snapped positions,
- * pixel telegraph tremble, Boss Stagger pixel stars, and Boss arcane clock/rune pixel orbits!
+ * Crisp 1:1 HD-Pixel Animator for Town NPCs, Companion Pets, 9 Dungeon Monsters, and 4 Giant Bosses.
+ * Preserves exact pixel sharpness (zero rotation blur!), adds subtle pixel-snapped breathing/floating
+ * liveliness, telegraph tremor, hit-flash, and Boss orbiting starlight/clockwork indicators.
  */
 export class ArticulatedSpriteRig {
   readonly root = new Container();
   readonly sprite: Sprite;
   readonly auraGfx = new Graphics();
   private readonly seedOffset: number;
+  private lastX = 0;
+  private lastY = 0;
+  private hasPos = false;
 
   constructor(
     private readonly assets: AssetRegistry,
     private readonly spriteKey: string,
     seed = 0,
-    anchorY = 0.84
+    anchorYOverride?: number
   ) {
     this.seedOffset = seed;
     const set = assets.get(spriteKey);
     this.sprite = new Sprite(set.frames[0]);
-    this.sprite.anchor.set(0.5, anchorY);
+    this.sprite.anchor.set(set.anchorX, anchorYOverride ?? set.anchorY);
     this.sprite.scale.set(set.baseScale);
     this.root.addChild(this.auraGfx);
     this.root.addChild(this.sprite);
@@ -268,26 +254,28 @@ export class ArticulatedSpriteRig {
 
   syncNpc(x: number, y: number, simTime: number, nearby: boolean): void {
     const set = this.assets.get(this.spriteKey);
-    const fps = nearby ? 6.0 : 3.6;
-    const idx = Math.floor(simTime * fps + this.seedOffset) % set.frames.length;
+    const idx = Math.floor(simTime * (nearby ? 5.5 : 3.2) + this.seedOffset) % set.frames.length;
     this.sprite.texture = set.frames[idx];
-    this.root.position.set(snap2(x), snap2(y));
+    this.root.position.set(snapPx(x), snapPx(y));
     this.root.zIndex = y;
     this.sprite.scale.set(set.baseScale);
     this.sprite.rotation = 0;
-    this.sprite.y = nearby ? -snap2(Math.abs(Math.sin(simTime * 5.0)) * 3) : 0;
+    const bobAmp = nearby ? 2.5 : 1.0;
+    this.sprite.y = snapPx(-Math.abs(Math.sin(simTime * (nearby ? 4.8 : 2.2) + this.seedOffset)) * bobAmp);
   }
 
   syncPet(x: number, y: number, facingLeft: boolean, simTime: number, isFlying: boolean): void {
     const set = this.assets.get(this.spriteKey);
-    const idx = Math.floor(simTime * (isFlying ? 7.5 : 6.5)) % set.frames.length;
+    const idx = Math.floor(simTime * (isFlying ? 7.5 : 6.0)) % set.frames.length;
     this.sprite.texture = set.frames[idx];
     const s = set.baseScale;
-    this.root.position.set(snap2(x), snap2(y));
+    this.root.position.set(snapPx(x), snapPx(y));
     this.root.zIndex = y;
     this.sprite.rotation = 0;
     this.sprite.scale.set(facingLeft ? -s : s, s);
-    this.sprite.y = isFlying ? snap2(-8 + Math.sin(simTime * 5.2) * 4) : 0;
+    this.sprite.y = isFlying
+      ? snapPx(-8 + Math.sin(simTime * 5.0) * 4)
+      : snapPx(-Math.abs(Math.sin(simTime * 4.5)) * 2);
   }
 
   syncEnemy(e: EnemyEntity, simTime: number): void {
@@ -301,13 +289,11 @@ export class ArticulatedSpriteRig {
     const isCharging = e.aiState === 'charging';
     const isStaggered = e.staggerTimer > 0;
 
-    const fps = isCharging ? 10 : isWindup ? 9 : isFlying ? 7 : 5.5;
     const frameIdx = isStaggered
       ? 0
-      : Math.floor((simTime + this.seedOffset) * fps) % set.frames.length;
+      : Math.floor((simTime + this.seedOffset) * (isFlying ? 6 : 5)) % set.frames.length;
     this.sprite.texture = e.hitFlash > 0 ? set.flashFrames[frameIdx] : set.frames[frameIdx];
 
-    // Pixel-snapped vibration on Boss stagger / windup telegraph (zero blurry rotation!)
     let shakeX = 0;
     let offsetY = 0;
     if (isStaggered) {
@@ -319,48 +305,55 @@ export class ArticulatedSpriteRig {
       this.sprite.tint = e.hitFlash > 0 ? 0xffffff : 0xffd0b0;
     } else if (isCharging) {
       this.sprite.tint = 0xffffff;
+      offsetY = snapPx(-Math.abs(Math.sin((simTime + this.seedOffset) * 14)) * 3);
     } else {
       this.sprite.tint = e.hitFlash > 0 ? 0xffffff : e.elite ? 0xffe4a0 : 0xffffff;
       if (isFlying) {
-        offsetY = snap2(-6 + Math.sin((simTime + this.seedOffset) * 4.2) * 4);
+        offsetY = snapPx(-7 + Math.sin((simTime + this.seedOffset) * 3.8) * 5);
+      } else {
+        const moving = this.hasPos && Math.hypot(e.x - this.lastX, e.y - this.lastY) > 0.25;
+        offsetY = moving
+          ? snapPx(-Math.abs(Math.sin((simTime + this.seedOffset) * 9)) * 2.5)
+          : snapPx(Math.sin((simTime + this.seedOffset) * 2.6) * 1.0);
       }
     }
+    this.lastX = e.x;
+    this.lastY = e.y;
+    this.hasPos = true;
 
-    this.root.position.set(snap2(e.x) + shakeX, snap2(e.y));
+    this.root.position.set(snapPx(e.x) + shakeX, snapPx(e.y));
     this.root.zIndex = e.y;
 
-    // Exact 2x integer pixel scale (zero mixels!)
     const s = set.baseScale;
     this.sprite.scale.set(e.facingLeft ? -s : s, s);
     this.sprite.rotation = 0;
     this.sprite.y = offsetY;
 
-    // Crisp 2x Pixel-Block Boss Orbiting Stars & Stagger Indicators
     this.auraGfx.clear();
     if (e.isBoss) {
       const t = simTime + this.seedOffset;
       if (isStaggered) {
         for (let k = 0; k < 4; k++) {
           const a = t * 5.2 + (k / 4) * Math.PI * 2;
-          const ox = snap2(Math.cos(a) * 34);
-          const oy = snap2(-e.radius * 1.45 + Math.sin(a) * 10);
+          const ox = snapPx(Math.cos(a) * 38);
+          const oy = snapPx(-e.radius * 1.55 + Math.sin(a) * 10);
           this.auraGfx.rect(ox - 4, oy - 4, 8, 8).fill({ color: 0xf6dc8d, alpha: 0.95 });
           this.auraGfx.rect(ox - 2, oy - 2, 4, 4).fill({ color: 0xffffff, alpha: 1 });
         }
       } else if (e.spriteKey === 'boss_clock') {
-        const r = e.radius * 1.42;
+        const r = e.radius * 1.48;
         for (let h = 0; h < 12; h++) {
           const a = t * 0.55 + (h / 12) * Math.PI * 2;
-          const ox = snap2(Math.cos(a) * r);
-          const oy = snap2(-e.radius * 0.65 + Math.sin(a) * r);
+          const ox = snapPx(Math.cos(a) * r);
+          const oy = snapPx(-e.radius * 0.7 + Math.sin(a) * r);
           this.auraGfx.rect(ox - 2, oy - 2, 4, 4).fill({ color: 0xf6dc8d, alpha: 0.72 });
         }
       } else if (e.spriteKey === 'boss_grimoire') {
         for (let k = 0; k < 5; k++) {
           const a = t * 1.6 + (k / 5) * Math.PI * 2;
-          const ox = snap2(Math.cos(a) * (e.radius * 1.35));
-          const oy = snap2(-e.radius * 0.5 + Math.sin(a) * (e.radius * 0.55));
-          this.auraGfx.rect(ox - 3, oy - 3, 6, 6).fill({ color: 0x66c7e8, alpha: 0.78 });
+          const ox = snapPx(Math.cos(a) * (e.radius * 1.4));
+          const oy = snapPx(-e.radius * 0.55 + Math.sin(a) * (e.radius * 0.55));
+          this.auraGfx.rect(ox - 3, oy - 3, 6, 6).fill({ color: 0x38d9ff, alpha: 0.8 });
           this.auraGfx.rect(ox - 1, oy - 1, 2, 2).fill({ color: 0xffffff, alpha: 0.95 });
         }
       }

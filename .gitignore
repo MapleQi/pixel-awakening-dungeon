@@ -1,6 +1,8 @@
 node_modules/
 dist/
-art_src/painted_raw/
+art_src/
+__pycache__/
+*.pyc
 .DS_Store
 Thumbs.db
 *.local

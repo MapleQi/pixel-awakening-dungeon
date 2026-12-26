@@ -137,7 +137,15 @@ export class PixiRenderer {
         : 1.0;
 
     if (sim.sceneMode === 'town' && sim.town) {
-      this.bakedChunkTextures = bakeSceneTilemap(this.floorLayer, sim.town.grid, sim.town.def.theme, sim.town.def);
+      this.bakedChunkTextures = bakeSceneTilemap(
+        this.floorLayer,
+        sim.town.grid,
+        sim.town.def.theme,
+        sim.town.def,
+        null,
+        this.assets.tilesetImage,
+        this.assets.tileFrames
+      );
       this.entities.populateTownEntities(sim, this.lighting);
     } else if (sim.sceneMode === 'dungeon' && sim.floor) {
       const spireCenter = sim.floor.isSpireArena
@@ -148,7 +156,9 @@ export class PixiRenderer {
         sim.floor.grid,
         sim.currentBiome,
         null,
-        spireCenter
+        spireCenter,
+        this.assets.tilesetImage,
+        this.assets.tileFrames
       );
       this.entities.populateDungeonProps(sim, this.lighting);
     }
