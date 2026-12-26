@@ -8,10 +8,16 @@ import { bakeSceneTilemap } from './tilemapBaker';
 import { TitleBackdrop } from './titleBackdrop';
 import { VfxSystem } from './vfxSystem';
 
+const CAMERA_PREFS_KEY = 'starlight_camera_prefs_v1';
+export const CAMERA_VIEW_MIN = 0.65;
+export const CAMERA_VIEW_MAX = 1.45;
+export const CAMERA_VIEW_DEFAULT = 1.0;
+
 /**
- * Slim HD-2D PixiJS v8 Render Orchestrator (~185 lines):
+ * Slim HD-2D PixiJS v8 Render Orchestrator (~200 lines):
  * Composes TilemapBaker, EntitySync, VfxSystem, LightingSystem, and TitleBackdrop
- * with clean scene-cache lifecycle and responsive camera/zoom/shake tracking.
+ * with clean scene-cache lifecycle, smooth hero-following camera in both Town and Dungeon,
+ * and persistent user-configurable camera view size (FOV).
  */
 export class PixiRenderer {
   app!: Application;
@@ -33,6 +39,47 @@ export class PixiRenderer {
   camY = 0;
   shakeMag = 0;
   zoom = 1.0;
+  /** User-configurable view size multiplier (0.65 = close-up, 1.0 = default, 1.45 = wide panorama). */
+  cameraViewSize = CAMERA_VIEW_DEFAULT;
+
+  constructor() {
+    this.loadCameraPrefs();
+  }
+
+  private loadCameraPrefs(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(CAMERA_PREFS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<{ cameraViewSize: number }>;
+      if (typeof parsed.cameraViewSize === 'number' && Number.isFinite(parsed.cameraViewSize)) {
+        this.cameraViewSize = Math.max(CAMERA_VIEW_MIN, Math.min(CAMERA_VIEW_MAX, parsed.cameraViewSize));
+      }
+    } catch {
+      // Ignore corrupt camera preferences
+    }
+  }
+
+  private saveCameraPrefs(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(CAMERA_PREFS_KEY, JSON.stringify({ cameraViewSize: this.cameraViewSize }));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  setCameraViewSize(size: number): void {
+    const clamped = Math.max(CAMERA_VIEW_MIN, Math.min(CAMERA_VIEW_MAX, size));
+    this.cameraViewSize = Math.round(clamped * 100) / 100;
+    this.saveCameraPrefs();
+  }
+
+  getTargetZoom(): number {
+    const screenH = this.app?.screen?.height ?? 800;
+    const baseZoom = screenH < 460 ? 0.75 : screenH < 640 ? 0.85 : 1.0;
+    return baseZoom / this.cameraViewSize;
+  }
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
     this.app = new Application();
@@ -100,7 +147,7 @@ export class PixiRenderer {
       if (ev.type === 'shake') {
         this.shakeMag = Math.max(this.shakeMag, ev.mag);
       } else if (ev.type === 'zoom_pulse') {
-        this.zoom = Math.min(1.12, this.zoom + ev.amount);
+        this.zoom = Math.min(this.getTargetZoom() * 1.12, this.zoom + ev.amount);
       } else {
         this.vfx.consumeEvent(ev);
       }
@@ -129,12 +176,7 @@ export class PixiRenderer {
 
     this.camX = sim.player.x;
     this.camY = sim.player.y;
-    const isSpire = sim.sceneMode === 'dungeon' && Boolean(sim.floor?.isSpireArena);
-    this.zoom = this.app.screen.height < 460
-      ? (isSpire ? 0.75 : 0.75)
-      : this.app.screen.height < 640
-        ? 0.85
-        : 1.0;
+    this.zoom = this.getTargetZoom();
 
     if (sim.sceneMode === 'town' && sim.town) {
       this.bakedChunkTextures = bakeSceneTilemap(
@@ -185,33 +227,12 @@ export class PixiRenderer {
 
     this.ensureSceneBaked(sim);
 
-    const isSpire = sim.sceneMode === 'dungeon' && Boolean(sim.floor?.isSpireArena);
-    const targetBaseZoom =
-      this.app.screen.height < 460
-        ? 0.75
-        : this.app.screen.height < 640
-          ? 0.85
-          : 1.0;
-    this.zoom += (targetBaseZoom - this.zoom) * Math.min(1, dt * 8);
+    const targetZoom = this.getTargetZoom();
+    this.zoom += (targetZoom - this.zoom) * Math.min(1, dt * 10);
 
-    let targetCamX = sim.player.x;
-    let targetCamY = sim.player.y;
-    if (sim.sceneMode === 'town' && sim.town) {
-      const worldW = sim.town.grid.cols * 40;
-      const worldH = sim.town.grid.rows * 40;
-      const viewW = this.app.screen.width / this.zoom;
-      const viewH = this.app.screen.height / this.zoom;
-      if (viewW >= worldW) {
-        targetCamX = worldW * 0.5;
-      } else {
-        targetCamX = Math.max(viewW * 0.5 - 24, Math.min(worldW - viewW * 0.5 + 24, targetCamX));
-      }
-      if (viewH >= worldH) {
-        targetCamY = worldH * 0.5;
-      } else {
-        targetCamY = Math.max(viewH * 0.5 - 24, Math.min(worldH - viewH * 0.5 + 24, targetCamY));
-      }
-    }
+    // Smoothly follow protagonist in BOTH Academy Town Hall and Dungeons
+    const targetCamX = sim.player.x;
+    const targetCamY = sim.player.y;
     if (this.camX === 0 && this.camY === 0) {
       this.camX = targetCamX;
       this.camY = targetCamY;

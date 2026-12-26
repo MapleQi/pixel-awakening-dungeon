@@ -742,6 +742,51 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
             </div>
           </div>
 
+          <div className="sec-label">镜头与视野调节（大厅与副本实时生效）</div>
+          <div className="audio-slider-box">
+            <div className="vol-row">
+              <span className="vol-lbl inline-pair">
+                <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
+                <span>视野大小</span>
+              </span>
+              <input
+                type="range"
+                min={65}
+                max={145}
+                step={5}
+                value={Math.round(bridge.renderer.cameraViewSize * 100)}
+                onChange={(e) => bridge.setCameraViewSize(Number(e.target.value) / 100)}
+                className="parch-range"
+              />
+              <span className="vol-pct num-font">{Math.round(bridge.renderer.cameraViewSize * 100)}%</span>
+              <button className="mini-btn" onClick={() => bridge.setCameraViewSize(1.0)}>
+                默认
+              </button>
+            </div>
+            <div className="view-preset-row">
+              {[
+                { label: '特写 75%', val: 0.75 },
+                { label: '标准 100%', val: 1.0 },
+                { label: '宽广 125%', val: 1.25 },
+                { label: '全景 145%', val: 1.45 },
+              ].map((preset) => {
+                const isActive = Math.abs(bridge.renderer.cameraViewSize - preset.val) < 0.025;
+                return (
+                  <button
+                    key={preset.val}
+                    className={`mini-btn ${isActive ? 'accent' : ''}`}
+                    onClick={() => bridge.setCameraViewSize(preset.val)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="view-hint-txt">
+              数值越小镜头越近（人物更大、跟随感更强），数值越大视野范围越广。大厅与试炼塔均实时跟随主角移动。
+            </div>
+          </div>
+
           <div className="sec-label">GitHub Pages 跨设备存档备份（防清缓存丢档）</div>
           <div className="btn-row">
             <button className="act-btn primary" onClick={copyCode}>

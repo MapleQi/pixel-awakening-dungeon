@@ -313,6 +313,9 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               <button className="qnav-icon" onClick={() => bridge.openModal('character')} title="查看行囊 (C)">
                 <PxIcon bridge={bridge} name="icon_ui_bag" size="sm" />
               </button>
+              <button className="qnav-icon" onClick={() => bridge.openModal('save_settings')} title="镜头与系统设置 (Esc)">
+                <PxIcon bridge={bridge} name="icon_ui_gear" size="sm" />
+              </button>
               <button className="qnav-icon" onClick={() => bridge.toggleFullscreen()} title="全屏">
                 <PxIcon bridge={bridge} name="icon_ui_fullscreen" size="sm" />
               </button>

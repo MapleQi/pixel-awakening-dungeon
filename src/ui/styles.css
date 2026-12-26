@@ -3266,6 +3266,21 @@ button {
   font-weight: 700;
   color: var(--ink-main);
 }
+.view-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.view-preset-row .mini-btn {
+  flex: 1;
+  min-width: 72px;
+  text-align: center;
+}
+.view-hint-txt {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
 
 @media (max-height: 460px) {
   .portal-interact-cta {

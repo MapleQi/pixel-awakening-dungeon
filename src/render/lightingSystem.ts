@@ -117,8 +117,8 @@ export class LightingSystem {
     const moteColor = sim.sceneMode === 'town' ? 0xf6dc8d : sim.currentBiome.accentGlow;
     const isLibrary = sim.sceneMode === 'dungeon' && sim.currentBiome.id === 'library_cellar';
     const activeGrid = sim.sceneMode === 'town' ? sim.town?.grid : sim.floor?.grid;
-    const halfW = 720;
-    const halfH = 460;
+    const halfW = 1040;
+    const halfH = 680;
     const spanW = halfW * 2;
     const spanH = halfH * 2;
 

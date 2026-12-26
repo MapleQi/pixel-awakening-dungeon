@@ -363,6 +363,11 @@ export class GameBridge {
     this.notify();
   }
 
+  setCameraViewSize(size: number): void {
+    this.renderer.setCameraViewSize(size);
+    this.notify();
+  }
+
   allocateStat(attr: AttributeKey, pts = 1): void {
     this.withCpCheck(() => {
       if (allocateAttribute(this.sim.profile, attr, pts)) {
