@@ -14,6 +14,9 @@ export interface CompiledSpriteTextures {
   baseScale: number;
   /** Multiplier applied to simulation enemy `scale` values so high-res painted sprites match exact world hitboxes. */
   scaleNorm: number;
+  /** Optional normalized joint pivot anchors from atlas metadata (used by 60fps skeletal puppet rigs). */
+  anchorX: number;
+  anchorY: number;
   isPainted: boolean;
   /** Named animation state clips (idle / walk / attack) with graceful fallback to `frames`. */
   clips?: Partial<Record<AnimClipName, Texture[]>>;
@@ -24,6 +27,8 @@ interface AtlasFrameRect {
   y: number;
   w: number;
   h: number;
+  ax?: number;
+  ay?: number;
 }
 
 interface AtlasJson {
@@ -41,11 +46,17 @@ interface AtlasJson {
  *   so they display with ultra-crisp 2x Retina painterly brushwork at exact gameplay hitbox proportions!
  */
 const SPRITE_META: Record<string, { baseScale: number; scaleNorm?: number }> = {
-  // Cohesive Full-Body Hand-Painted Protagonist (152px tall -> ~76px world height matching NPCs!)
+  // Cohesive Full-Body Hand-Painted Protagonist & Surgical 2D Skeletal Rig Parts
   student: { baseScale: 0.52 },
-  hero_idle: { baseScale: 0.52 },
-  hero_run: { baseScale: 0.52 },
-  hero_combat: { baseScale: 0.52 },
+  rig_hero_head: { baseScale: 1.0 },
+  rig_hero_torso: { baseScale: 1.0 },
+  rig_hero_arm_front: { baseScale: 1.0 },
+  rig_hero_arm_back: { baseScale: 1.0 },
+  rig_hero_thigh_f: { baseScale: 1.0 },
+  rig_hero_boot_f: { baseScale: 1.0 },
+  rig_hero_thigh_b: { baseScale: 1.0 },
+  rig_hero_boot_b: { baseScale: 1.0 },
+  rig_hero_cape: { baseScale: 1.0 },
 
   // Town NPCs (tall charismatic hand-painted 148px -> ~74px world height)
   npc_mentor: { baseScale: 0.52 },
@@ -250,6 +261,7 @@ export class AssetRegistry {
         }
       }
 
+      const firstRect = list[0].rect;
       this.sprites.set(key, {
         frames,
         flashFrames,
@@ -258,6 +270,8 @@ export class AssetRegistry {
         height: canvases[0].height,
         baseScale: spec.baseScale,
         scaleNorm: spec.scaleNorm ?? 1,
+        anchorX: firstRect.ax ?? 0.5,
+        anchorY: firstRect.ay ?? 0.5,
         isPainted,
         clips,
       });

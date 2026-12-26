@@ -155,4 +155,37 @@ describe('V5 Anti-Collapse Math, Active Skills, Boss Ward, Reforge & Endless Aby
     sim.finalizeDungeonRun('defeat');
     expect(sim.player.hp).toBe(0);
   });
+
+  it('cycles 3-hit melee combo (Forehand -> Backhand -> Heavy Lunge Finisher) with forward footwork impulse', () => {
+    const profile = createFreshRpgProfile(612);
+    const sim = new GameSimulation(profile, 612);
+    sim.startDungeon(1, 'normal', 612);
+    expect(sim.build.weaponArchetype).toBe('pen_blade');
+    expect(sim.player.comboStep).toBe(0);
+
+    const fireInput: InputState = {
+      ...IDLE_INPUT,
+      aimWorldX: sim.player.x + 120,
+      aimWorldY: sim.player.y,
+      fireHeld: true,
+    };
+
+    // Hit 1: Forehand Cleave -> advances comboStep to 1 + triggers forward lunge
+    sim.step(1 / 60, fireInput);
+    expect(sim.player.comboStep).toBe(1);
+    expect(sim.player.lungeVx).toBeGreaterThan(80);
+    expect(sim.player.attackSwingTimer).toBeGreaterThan(0);
+
+    // Wait out cooldown for Hit 2: Backhand Sweep -> advances comboStep to 2
+    for (let i = 0; i < 45; i++) sim.step(1 / 60, IDLE_INPUT);
+    sim.step(1 / 60, fireInput);
+    expect(sim.player.comboStep).toBe(2);
+    expect(sim.player.lungeVx).toBeGreaterThan(80);
+
+    // Wait out cooldown for Hit 3: Heavy Finisher -> wraps comboStep to 0 with stronger lunge impulse!
+    for (let i = 0; i < 45; i++) sim.step(1 / 60, IDLE_INPUT);
+    sim.step(1 / 60, fireInput);
+    expect(sim.player.comboStep).toBe(0);
+    expect(sim.player.lungeVx).toBeGreaterThan(180);
+  });
 });

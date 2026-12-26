@@ -237,15 +237,16 @@ export class VfxSystem {
       });
     } else if (ev.type === 'afterimage') {
       const heroSet = this.assets.get('student');
-      const sp = new Sprite(heroSet.frames[0]);
-      sp.anchor.set(0.5, 0.78);
-      sp.position.set(ev.x, ev.y + 12);
-      const s = heroSet.baseScale;
+      const sp = new Sprite(heroSet.frames[1] ?? heroSet.frames[0]);
+      sp.anchor.set(0.5, 0.94);
+      sp.position.set(ev.x, ev.y + 14);
+      const s = heroSet.baseScale * 0.96;
       sp.scale.set(ev.flipX ? -s : s, s);
-      sp.tint = 0xf1cf7a;
-      sp.alpha = 0.52;
+      sp.rotation = ev.flipX ? -0.2 : 0.2;
+      sp.tint = 0x8ee4fa;
+      sp.alpha = 0.38;
       this.entityLayer.addChild(sp);
-      this.afterimages.push({ sprite: sp, life: 0.24, maxLife: 0.24 });
+      this.afterimages.push({ sprite: sp, life: 0.2, maxLife: 0.2 });
       this.particles.push({
         x: ev.x + (Math.random() - 0.5) * 14,
         y: ev.y + (Math.random() - 0.5) * 14,

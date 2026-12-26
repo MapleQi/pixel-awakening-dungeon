@@ -242,7 +242,12 @@ export class GameSimulation implements AIHost, SimContext {
       recoil: 0,
       muzzleFlash: 0,
       attackSwingTimer: 0,
+      attackDuration: 0.2,
       attackSwingDir: 1,
+      comboStep: 0,
+      comboResetTimer: 0,
+      lungeVx: 0,
+      lungeVy: 0,
       skillCastTimer: 0,
       hp: this.build.stats.maxHp,
       shield: 0,
@@ -324,6 +329,11 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.muzzleFlash = 0;
     this.player.attackCd = 0;
     this.player.attackSwingTimer = 0;
+    this.player.attackDuration = 0.2;
+    this.player.comboStep = 0;
+    this.player.comboResetTimer = 0;
+    this.player.lungeVx = 0;
+    this.player.lungeVy = 0;
     this.player.skillCastTimer = 0;
     this.player.skillCd = 0;
     this.player.ultCharge = 0;
@@ -376,6 +386,11 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.muzzleFlash = 0;
     this.player.attackCd = 0;
     this.player.attackSwingTimer = 0;
+    this.player.attackDuration = 0.2;
+    this.player.comboStep = 0;
+    this.player.comboResetTimer = 0;
+    this.player.lungeVx = 0;
+    this.player.lungeVy = 0;
     this.player.skillCastTimer = 0;
     this.player.skillCd = 0;
     this.player.skillMaxCd = getTacticalSkill(this.profile.activeSkillId).cooldown;
@@ -594,6 +609,10 @@ export class GameSimulation implements AIHost, SimContext {
     if (p.attackCd > 0) p.attackCd -= dt;
     if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 26);
     if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
+    if (p.comboResetTimer > 0) {
+      p.comboResetTimer -= dt;
+      if (p.comboResetTimer <= 0) p.comboStep = 0;
+    }
     replenishLeechBudget(this, dt);
 
     if (input.potionPressed) this.tryUsePotion();
@@ -655,6 +674,17 @@ export class GameSimulation implements AIHost, SimContext {
         p.animTimer += dt * 7.5;
       } else {
         p.animTimer += dt * 2.2;
+      }
+      // Smooth melee lunge step impulse (exponential decay for snappy combat footwork!)
+      if (Math.hypot(p.lungeVx, p.lungeVy) > 4) {
+        dx += p.lungeVx * dt;
+        dy += p.lungeVy * dt;
+        const decay = Math.pow(0.0008, dt);
+        p.lungeVx *= decay;
+        p.lungeVy *= decay;
+      } else {
+        p.lungeVx = 0;
+        p.lungeVy = 0;
       }
     }
 

@@ -13,6 +13,7 @@ import os
 from collections import deque
 from PIL import Image
 import numpy as np
+from segment_hero_rig import segment_hero_rig
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR = os.path.join(ROOT, "art_src", "painted_raw")
@@ -229,7 +230,13 @@ def compose_hero_preview(parts: dict[str, Image.Image]) -> Image.Image:
     return tight_crop_and_resize(canvas, 128, 136, pad=2)
 
 
-def pack_atlas(sprites: dict[str, Image.Image], out_base: str, max_width: int = 1024, pad: int = 4):
+def pack_atlas(
+    sprites: dict[str, Image.Image],
+    out_base: str,
+    max_width: int = 1024,
+    pad: int = 4,
+    anchors: dict[str, tuple[float, float]] | None = None,
+):
     """Row-shelf sprite packer with 4px padding (prevents WebGL linear sampling edge bleed)."""
     items = sorted(sprites.items(), key=lambda kv: (-kv[1].height, -kv[1].width, kv[0]))
     x, y, row_h = pad, pad, 0
@@ -256,7 +263,11 @@ def pack_atlas(sprites: dict[str, Image.Image], out_base: str, max_width: int = 
     frames_meta = {}
     for name, (px, py, pw, ph) in placements.items():
         atlas.alpha_composite(sprites[name], (px, py))
-        frames_meta[f"{name}_0"] = {"x": px, "y": py, "w": pw, "h": ph}
+        entry: dict[str, float | int] = {"x": px, "y": py, "w": pw, "h": ph}
+        if anchors and name in anchors:
+            entry["ax"] = anchors[name][0]
+            entry["ay"] = anchors[name][1]
+        frames_meta[f"{name}_0"] = entry
 
     png_path = os.path.join(OUT_DIR, f"{out_base}.png")
     json_path = os.path.join(OUT_DIR, f"{out_base}.json")
@@ -303,23 +314,29 @@ def save_proof_sheet(all_sprites: dict[str, Image.Image], out_path: str):
 
 def main():
     entities: dict[str, Image.Image] = {}
+    entity_anchors: dict[str, tuple[float, float]] = {}
     bosses: dict[str, Image.Image] = {}
 
-    # 1. Cohesive Full-Body Hero 3-State Sheet (Idle / Run / Battle Stance — matching Town NPCs 100%!)
-    hero_full = slice_grid_sheet(
-        "hero_full.jpg",
-        1,
-        4,
-        [["hero_idle", "hero_run", None, "hero_combat"]],
-        {
-            "hero_idle": (132, 152),
-            "hero_run": (146, 152),
-            "hero_combat": (148, 152),
-        },
-    )
-    entities.update(hero_full)
-    if "hero_idle" in hero_full:
-        entities["student"] = hero_full["hero_idle"]
+    # 1. Cohesive Full-Body Hero Preview + 9 Surgical 60 FPS Skeletal Rig Parts!
+    hero_full_path = os.path.join(RAW_DIR, "hero_full.jpg")
+    if os.path.exists(hero_full_path):
+        raw_hf = Image.open(hero_full_path)
+        rgba_hf = key_magenta_rgba(raw_hf, soft_glow=False)
+        alpha_hf = np.array(rgba_hf)[:, :, 3]
+        xc = find_valley_cuts(alpha_hf, axis=0, n_segments=4)
+        p1_cell = rgba_hf.crop((xc[0], 0, xc[1], rgba_hf.height))
+        p1_arr = np.array(p1_cell)
+        ys, xs = np.where(p1_arr[:, :, 3] > 20)
+        p1_tight = p1_cell.crop(
+            (max(0, int(xs.min()) - 4), max(0, int(ys.min()) - 4), min(p1_arr.shape[1], int(xs.max()) + 5), min(p1_arr.shape[0], int(ys.max()) + 5))
+        )
+        # Full static preview for Title Screen pedestal, HUD avatar, & dash afterimages
+        entities["student"] = tight_crop_and_resize(p1_tight, 132, 152, pad=2)
+        # 9 overlapping, ball-jointed Retina rig textures (220px tall) + MeshRope cape!
+        rig_texs, rig_ancs = segment_hero_rig(p1_tight, target_height=220)
+        entities.update(rig_texs)
+        entity_anchors.update(rig_ancs)
+        print(f"  [OK] Segmented {len(rig_texs)} surgical 2D skeletal Hero rig parts from hero_full.jpg")
 
     # 2. 4 Hand-Painted Weapons (2x2 grid)
     entities.update(
@@ -474,7 +491,7 @@ def main():
     )
 
     if entities:
-        pack_atlas(entities, "painted_entities_atlas", max_width=1024, pad=4)
+        pack_atlas(entities, "painted_entities_atlas", max_width=1024, pad=4, anchors=entity_anchors)
     if bosses:
         pack_atlas(bosses, "painted_bosses_atlas", max_width=1024, pad=4)
 

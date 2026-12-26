@@ -30,18 +30,42 @@ export function performWeaponAttack(ctx: SimContext): void {
   p.recoil = def.recoil;
   p.muzzleFlash = 0.06;
   p.attackCd = def.baseCd / atkSpd;
-  p.attackSwingTimer = Math.min(0.24, Math.max(0.11, p.attackCd * 0.85));
-  p.attackSwingDir = p.attackSwingDir > 0 ? -1 : 1;
+
+  const isMelee = def.delivery === 'melee_wave';
+  let comboIdx: 0 | 1 | 2 = 0;
+  if (isMelee) {
+    comboIdx = p.comboStep;
+    p.comboStep = ((p.comboStep + 1) % 3) as 0 | 1 | 2;
+    p.comboResetTimer = 0.88;
+  }
+  const isFinisher = isMelee && comboIdx === 2;
+  const swingDur = Math.min(isFinisher ? 0.36 : 0.28, Math.max(0.22, p.attackCd * (isFinisher ? 1.05 : 0.92)));
+  p.attackDuration = swingDur;
+  p.attackSwingTimer = swingDur;
+  p.attackSwingDir = comboIdx === 1 ? -1 : 1;
+
+  // Tactile ARPG forward combat footwork step on every melee strike (stronger lunge on Hit 3 Finisher!)
+  if (isMelee && p.dashTime <= 0) {
+    const lungeSpd = isFinisher ? 260 : 155;
+    p.lungeVx = Math.cos(p.aimAngle) * lungeSpd;
+    p.lungeVy = Math.sin(p.aimAngle) * lungeSpd;
+  }
 
   const effectCtx = createEffectContext(`weapon_${def.archetype}`, ['primary'], 1.0);
-  ctx.emit({ type: 'sfx', name: def.sfx });
-  if (def.shakeMag) ctx.emit({ type: 'shake', mag: def.shakeMag });
+  ctx.emit({ type: 'sfx', name: isFinisher ? 'crit' : def.sfx });
+  if (isFinisher) {
+    ctx.emit({ type: 'shake', mag: 3.5 });
+    ctx.emit({ type: 'hitstop', sec: 0.028 });
+  } else if (def.shakeMag) {
+    ctx.emit({ type: 'shake', mag: def.shakeMag });
+  }
 
   const totalCount = def.baseCount + (hasMulti ? def.multishotBonus : 0);
 
   if (def.delivery === 'melee_wave') {
-    const slashRadius = hasMulti ? (def.meleeMultiRadius ?? 148) : (def.meleeRadius ?? 126);
-    const slashArc = hasMulti ? (def.meleeMultiArc ?? 2.45) : (def.meleeArc ?? 1.95);
+    const finMult = isFinisher ? 1.38 : comboIdx === 1 ? 1.06 : 1.0;
+    const slashRadius = (hasMulti ? (def.meleeMultiRadius ?? 148) : (def.meleeRadius ?? 126)) * (isFinisher ? 1.18 : 1.0);
+    const slashArc = (hasMulti ? (def.meleeMultiArc ?? 2.45) : (def.meleeArc ?? 1.95)) * (isFinisher ? 1.18 : 1.0);
     ctx.emit({
       type: 'slash',
       x: p.x,
@@ -49,8 +73,8 @@ export function performWeaponAttack(ctx: SimContext): void {
       angle: p.aimAngle,
       radius: slashRadius,
       arc: slashArc,
-      color: def.color,
-      life: 0.16,
+      color: isFinisher ? 0xf6dc8d : def.color,
+      life: isFinisher ? 0.21 : 0.16,
     });
 
     const nearby = ctx.enemyGrid.queryRadius(p.x, p.y, slashRadius + 24);
@@ -63,12 +87,12 @@ export function performWeaponAttack(ctx: SimContext): void {
       if (diff <= slashArc * 0.55 || d < 40) {
         ctx.damageEnemy(
           e,
-          baseDmg * def.damageMult,
+          baseDmg * def.damageMult * finMult,
           createEffectContext(def.archetype, ['primary', 'slash'], 1.0),
           true,
           p.x,
           p.y,
-          4
+          isFinisher ? 8 : 4
         );
       }
     }

@@ -170,9 +170,16 @@ export interface PlayerState {
   animTimer: number;
   recoil: number;
   muzzleFlash: number;
-  /** Remaining duration of active swing animation (drives 60fps 2D puppet rig slash pose). */
+  /** Remaining duration & total duration of active swing animation (drives 60fps 3-hit combo rig). */
   attackSwingTimer: number;
+  attackDuration: number;
   attackSwingDir: 1 | -1;
+  /** 3-Hit Melee Combo step (0 = Forehand Cleave, 1 = Backhand Sweep, 2 = Heavy Lunge Finisher). */
+  comboStep: 0 | 1 | 2;
+  comboResetTimer: number;
+  /** Crisp forward combat lunge velocity on melee attacks. */
+  lungeVx: number;
+  lungeVy: number;
   /** Remaining duration of active skill / ultimate cast pose. */
   skillCastTimer: number;
   hp: number;
