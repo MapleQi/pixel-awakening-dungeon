@@ -13,6 +13,8 @@ export interface EnemyEntity {
   roomId: number;
   x: number;
   y: number;
+  prevX: number;
+  prevY: number;
   kbX: number;
   kbY: number;
   radius: number;

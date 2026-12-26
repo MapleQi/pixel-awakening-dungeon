@@ -90,7 +90,7 @@ export class PixiRenderer {
       height: window.innerHeight,
       backgroundColor: 0x17100a,
       antialias: false,
-      roundPixels: true,
+      roundPixels: false,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
     });
@@ -207,7 +207,7 @@ export class PixiRenderer {
     }
   }
 
-  render(sim: GameSimulation, dt: number): void {
+  render(sim: GameSimulation, dt: number, alpha = 1): void {
     if (sim.sceneMode === 'title') {
       this.world.visible = false;
       if (this.titleBackdrop) {
@@ -231,14 +231,14 @@ export class PixiRenderer {
     const targetZoom = this.getTargetZoom();
     this.zoom += (targetZoom - this.zoom) * Math.min(1, dt * 10);
 
-    // Smoothly follow protagonist in BOTH Academy Town Hall and Dungeons
-    const targetCamX = sim.player.x;
-    const targetCamY = sim.player.y;
+    // Interpolated Hero position keeps Camera + Hero + Title + Pet 100% phase-locked on 60/120/144/240Hz monitors!
+    const targetCamX = sim.player.prevX + (sim.player.x - sim.player.prevX) * alpha;
+    const targetCamY = sim.player.prevY + (sim.player.y - sim.player.prevY) * alpha;
     if (this.camX === 0 && this.camY === 0) {
       this.camX = targetCamX;
       this.camY = targetCamY;
     } else {
-      const lerp = 1 - Math.exp(-dt * 11);
+      const lerp = 1 - Math.exp(-dt * 14);
       this.camX += (targetCamX - this.camX) * lerp;
       this.camY += (targetCamY - this.camY) * lerp;
     }
@@ -253,12 +253,12 @@ export class PixiRenderer {
 
     this.world.scale.set(this.zoom);
     this.world.position.set(
-      Math.round(this.app.screen.width / 2 - this.camX * this.zoom + sx),
-      Math.round(this.app.screen.height / 2 - this.camY * this.zoom + sy)
+      this.app.screen.width * 0.5 - this.camX * this.zoom + sx,
+      this.app.screen.height * 0.5 - this.camY * this.zoom + sy
     );
 
     this.vfx.clearFrame();
-    this.entities.syncFrame(sim, dt);
+    this.entities.syncFrame(sim, dt, alpha);
     if (sim.sceneMode === 'dungeon') {
       this.vfx.renderDungeonProjectilesAndLoot(sim);
     } else {

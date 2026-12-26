@@ -153,6 +153,8 @@ export interface OrbPosition {
 export interface PetRuntime {
   x: number;
   y: number;
+  prevX: number;
+  prevY: number;
   facingLeft: boolean;
   animTimer: number;
   assistCd: number;
@@ -162,6 +164,8 @@ export interface PetRuntime {
 export interface PlayerState {
   x: number;
   y: number;
+  prevX: number;
+  prevY: number;
   vx: number;
   vy: number;
   radius: number;

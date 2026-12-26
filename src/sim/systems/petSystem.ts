@@ -65,10 +65,12 @@ export function stepPet(ctx: SimContext, dt: number, inDungeon: boolean): void {
   const dx = goalX - pet.x;
   const dy = goalY - pet.y;
   const d = Math.hypot(dx, dy);
-  if (d > 8) {
-    const step = Math.min(d, moveSpeed * dt);
+  if (d > 0.5) {
+    // Smooth exponential-damped velocity following (eliminates start-stop deadzone stutter while walking!)
+    const desiredStep = d * (1 - Math.exp(-dt * 9.5));
+    const step = Math.min(d, Math.min(moveSpeed * dt, desiredStep));
     pet.x += (dx / d) * step;
     pet.y += (dy / d) * step;
-    pet.facingLeft = dx < -4;
+    if (Math.abs(dx) > 4) pet.facingLeft = dx < 0;
   }
 }

@@ -127,7 +127,7 @@ export class GameSimulation implements AIHost, SimContext {
 
   // Entities
   player: PlayerState;
-  pet: PetRuntime = { x: 0, y: 0, facingLeft: false, animTimer: 0, assistCd: 1.5, targetPickupId: null };
+  pet: PetRuntime = { x: 0, y: 0, prevX: 0, prevY: 0, facingLeft: false, animTimer: 0, assistCd: 1.5, targetPickupId: null };
   enemies: EnemyEntity[] = [];
   enemyGrid = new SpatialHash<EnemyEntity>(96);
   playerProjs: ObjectPool<PlayerProjectile>;
@@ -233,6 +233,8 @@ export class GameSimulation implements AIHost, SimContext {
     return {
       x: 560,
       y: 380,
+      prevX: 560,
+      prevY: 380,
       vx: 0,
       vy: 0,
       radius: 15,
@@ -318,6 +320,8 @@ export class GameSimulation implements AIHost, SimContext {
     this.syncBuildFromProfile(false);
     this.player.x = this.town.spawnX;
     this.player.y = this.town.spawnY;
+    this.player.prevX = this.player.x;
+    this.player.prevY = this.player.y;
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.shield = 0;
@@ -343,6 +347,8 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.orbPositions = [];
     this.pet.x = this.player.x - 36;
     this.pet.y = this.player.y + 18;
+    this.pet.prevX = this.pet.x;
+    this.pet.prevY = this.pet.y;
     this.nearbyTownNpc = null;
 
     this.emit({ type: 'bgm', mode: 'town' });
@@ -374,6 +380,8 @@ export class GameSimulation implements AIHost, SimContext {
     this.currentRoomId = startRoom.id;
     this.player.x = this.floor.arenaCenterX;
     this.player.y = this.floor.arenaCenterY;
+    this.player.prevX = this.player.x;
+    this.player.prevY = this.player.y;
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.shield = 0;
@@ -399,6 +407,8 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.potionCd = 0;
     this.pet.x = this.player.x - 34;
     this.pet.y = this.player.y + 18;
+    this.pet.prevX = this.pet.x;
+    this.pet.prevY = this.pet.y;
     this.pet.targetPickupId = null;
 
     this.replenishArenaCrates();
@@ -486,8 +496,12 @@ export class GameSimulation implements AIHost, SimContext {
     if (this.floor) {
       this.player.x = this.floor.arenaCenterX;
       this.player.y = this.floor.arenaCenterY;
+      this.player.prevX = this.player.x;
+      this.player.prevY = this.player.y;
       this.pet.x = this.player.x - 34;
       this.pet.y = this.player.y + 18;
+      this.pet.prevX = this.pet.x;
+      this.pet.prevY = this.pet.y;
     }
     this.state = 'dungeon_playing';
     this.emit({ type: 'sfx', name: 'warp' });
@@ -564,11 +578,22 @@ export class GameSimulation implements AIHost, SimContext {
 
   // ==================== MAIN FIXED-TIMESTEP LOOP ====================
   step(dt: number, input: InputState): void {
+    // Snapshot previous tick positions for silky-smooth high-refresh-rate render interpolation
+    this.player.prevX = this.player.x;
+    this.player.prevY = this.player.y;
+    this.pet.prevX = this.pet.x;
+    this.pet.prevY = this.pet.y;
+
     if (this.state === 'town') {
       stepTown(this, dt, input);
       return;
     }
     if (this.state !== 'dungeon_playing' || !this.floor) return;
+
+    for (let i = 0; i < this.enemies.length; i++) {
+      this.enemies[i].prevX = this.enemies[i].x;
+      this.enemies[i].prevY = this.enemies[i].y;
+    }
 
     this.simTime += dt;
     this.bus.resetTickBudget(this.simTime);

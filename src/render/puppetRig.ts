@@ -105,15 +105,15 @@ export class HeroPuppetRig {
     }
   }
 
-  sync(sim: GameSimulation, dt: number): void {
+  sync(sim: GameSimulation, dt: number, renderX = sim.player.x, renderY = sim.player.y, animT = sim.simTime): void {
     const p = sim.player;
-    const t = sim.simTime;
+    const t = animT;
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
 
-    const dxWorld = this.posInited ? p.x - this.lastPlayerX : 0;
-    const dyWorld = this.posInited ? p.y - this.lastPlayerY : 0;
-    this.lastPlayerX = p.x;
-    this.lastPlayerY = p.y;
+    const dxWorld = this.posInited ? renderX - this.lastPlayerX : 0;
+    const dyWorld = this.posInited ? renderY - this.lastPlayerY : 0;
+    this.lastPlayerX = renderX;
+    this.lastPlayerY = renderY;
     this.posInited = true;
 
     const speed = Math.hypot(p.vx, p.vy);
@@ -127,8 +127,8 @@ export class HeroPuppetRig {
     const showHurtFlash = isActiveCombat && p.hurtFlash > 0;
     const showInvulnBlink = isActiveCombat && p.invulnTimer > 0 && !isDashing;
 
-    this.root.position.set(snapPx(p.x), snapPx(p.y + 14));
-    this.root.zIndex = p.y;
+    this.root.position.set(renderX, renderY + 14);
+    this.root.zIndex = renderY;
     this.root.alpha = showInvulnBlink && Math.floor(t * 22) % 2 === 0 ? 0.52 : 1;
 
     const faceSign = p.facingLeft ? -1 : 1;
@@ -264,21 +264,21 @@ export class ArticulatedSpriteRig {
     this.sprite.y = snapPx(-Math.abs(Math.sin(simTime * (nearby ? 4.8 : 2.2) + this.seedOffset)) * bobAmp);
   }
 
-  syncPet(x: number, y: number, facingLeft: boolean, simTime: number, isFlying: boolean): void {
+  syncPet(x: number, y: number, facingLeft: boolean, animTime: number, isFlying: boolean): void {
     const set = this.assets.get(this.spriteKey);
-    const idx = Math.floor(simTime * (isFlying ? 7.5 : 6.0)) % set.frames.length;
+    const idx = Math.floor(animTime * (isFlying ? 7.5 : 6.0)) % set.frames.length;
     this.sprite.texture = set.frames[idx];
     const s = set.baseScale;
-    this.root.position.set(snapPx(x), snapPx(y));
+    this.root.position.set(x, y);
     this.root.zIndex = y;
     this.sprite.rotation = 0;
     this.sprite.scale.set(facingLeft ? -s : s, s);
     this.sprite.y = isFlying
-      ? snapPx(-8 + Math.sin(simTime * 5.0) * 4)
-      : snapPx(-Math.abs(Math.sin(simTime * 4.5)) * 2);
+      ? -8 + Math.sin(animTime * 5.0) * 4
+      : -Math.abs(Math.sin(animTime * 4.5)) * 2;
   }
 
-  syncEnemy(e: EnemyEntity, simTime: number): void {
+  syncEnemy(e: EnemyEntity, simTime: number, renderX = e.x, renderY = e.y): void {
     const set = this.assets.get(e.spriteKey);
     const isFlying = FLYING_ENEMY_KEYS.has(e.spriteKey);
     const isWindup =
@@ -311,18 +311,18 @@ export class ArticulatedSpriteRig {
       if (isFlying) {
         offsetY = snapPx(-7 + Math.sin((simTime + this.seedOffset) * 3.8) * 5);
       } else {
-        const moving = this.hasPos && Math.hypot(e.x - this.lastX, e.y - this.lastY) > 0.25;
+        const moving = Math.hypot(e.x - e.prevX, e.y - e.prevY) > 0.25;
         offsetY = moving
-          ? snapPx(-Math.abs(Math.sin((simTime + this.seedOffset) * 9)) * 2.5)
-          : snapPx(Math.sin((simTime + this.seedOffset) * 2.6) * 1.0);
+          ? -Math.abs(Math.sin((simTime + this.seedOffset) * 9)) * 2.5
+          : Math.sin((simTime + this.seedOffset) * 2.6) * 1.0;
       }
     }
-    this.lastX = e.x;
-    this.lastY = e.y;
+    this.lastX = renderX;
+    this.lastY = renderY;
     this.hasPos = true;
 
-    this.root.position.set(snapPx(e.x) + shakeX, snapPx(e.y));
-    this.root.zIndex = e.y;
+    this.root.position.set(renderX + shakeX, renderY);
+    this.root.zIndex = renderY;
 
     const s = set.baseScale;
     this.sprite.scale.set(e.facingLeft ? -s : s, s);

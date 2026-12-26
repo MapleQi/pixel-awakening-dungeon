@@ -104,7 +104,8 @@ async function bootstrap(): Promise<void> {
     renderer.pointerNormX = (input.mouseScreenX / Math.max(1, window.innerWidth) - 0.5) * 2;
     renderer.pointerNormY = (input.mouseScreenY / Math.max(1, window.innerHeight) - 0.5) * 2;
 
-    renderer.render(sim, rawDt);
+    const renderAlpha = paused || hitstopTimer > 0 ? 1 : Math.max(0, Math.min(1, accumulator / FIXED_DT));
+    renderer.render(sim, rawDt, renderAlpha);
     requestAnimationFrame(frame);
   };
 

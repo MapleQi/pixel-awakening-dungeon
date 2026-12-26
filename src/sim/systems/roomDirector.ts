@@ -536,6 +536,8 @@ export function materializeEnemy(
     roomId,
     x,
     y,
+    prevX: x,
+    prevY: y,
     kbX: 0,
     kbY: 0,
     radius: def.radius * (elite ? (spire?.eventType === 'arcane_duel' ? 1.28 : 1.15) : 1.0),

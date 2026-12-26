@@ -33,6 +33,7 @@ export class EntitySync {
   private spirePortalSprite: Sprite;
   private playerTitleText: Text;
   private npcInteractPrompt: Text;
+  private renderTime = 0;
 
   private lampSprites: Sprite[] = [];
   private decorProps: AnimatedDecorProp[] = [];
@@ -57,6 +58,7 @@ export class EntitySync {
 
     this.playerTitleText = new Text({
       text: '',
+      resolution: 3,
       style: new TextStyle({
         fontFamily: '"Noto Serif SC", "Songti SC", Georgia, serif',
         fontSize: 11.5,
@@ -70,6 +72,7 @@ export class EntitySync {
 
     this.npcInteractPrompt = new Text({
       text: '',
+      resolution: 3,
       style: new TextStyle({
         fontFamily: '"Noto Serif SC", "Songti SC", Georgia, serif',
         fontSize: 12.5,
@@ -164,6 +167,7 @@ export class EntitySync {
 
       const lbl = new Text({
         text: `${npc.name}\n[${npc.roleTag}]`,
+        resolution: 3,
         style: new TextStyle({
           fontFamily: '"Noto Serif SC", "Songti SC", Georgia, serif',
           fontSize: 11.5,
@@ -196,10 +200,18 @@ export class EntitySync {
     }
   }
 
-  syncFrame(sim: GameSimulation, dt = 1 / 60): void {
+  syncFrame(sim: GameSimulation, dt = 1 / 60, alpha = 1): void {
+    const safeDt = Math.min(0.05, Math.max(0, dt));
+    this.renderTime += safeDt;
+    const animT = this.renderTime;
+    const px = sim.player.prevX + (sim.player.x - sim.player.prevX) * alpha;
+    const py = sim.player.prevY + (sim.player.y - sim.player.prevY) * alpha;
+    const petX = sim.pet.prevX + (sim.pet.x - sim.pet.prevX) * alpha;
+    const petY = sim.pet.prevY + (sim.pet.y - sim.pet.prevY) * alpha;
+
     const lampSet = this.assets.get('lamp');
     if (lampSet.frames.length > 1) {
-      const lampIdx = Math.floor(sim.simTime * 7) % lampSet.frames.length;
+      const lampIdx = Math.floor(animT * 7) % lampSet.frames.length;
       for (const ls of this.lampSprites) ls.texture = lampSet.frames[lampIdx];
     }
     // Wrought-iron streetlamps stay 100% rigid & stationary; only the fire halo in LightingSystem flickers!
@@ -208,7 +220,7 @@ export class EntitySync {
       if (dp.fps <= 0) continue;
       const frames = this.assets.get(dp.spriteKey).frames;
       if (frames.length > 1) {
-        dp.sprite.texture = frames[Math.floor(sim.simTime * dp.fps) % frames.length];
+        dp.sprite.texture = frames[Math.floor(animT * dp.fps) % frames.length];
       }
     }
 
@@ -216,21 +228,22 @@ export class EntitySync {
     this.gateGfx.clear();
     this.enemyHpGfx.clear();
 
-    // 1. Protagonist 60 FPS Modular Puppet Rig + Soft Shadow + Title
-    this.heroRig.sync(sim, dt);
-    this.groundFxLayer.ellipse(sim.player.x, sim.player.y + 14, 18, 7.5).fill({ color: 0x160e09, alpha: 0.45 });
+    // 1. Protagonist Interpolated 32-Bit HD-Pixel Rig + Ground Shadow + Rigidly Locked Title
+    this.heroRig.sync(sim, safeDt, px, py, animT);
+    this.groundFxLayer.ellipse(px, py + 14, 18, 7.5).fill({ color: 0x160e09, alpha: 0.45 });
 
     const title = sim.build.activeTitle;
     if (title) {
       this.playerTitleText.visible = true;
-      this.playerTitleText.text = `【${title.name}】`;
-      this.playerTitleText.style.fill = title.color;
-      this.playerTitleText.position.set(Math.round(sim.player.x * 0.5) * 2, Math.round((sim.player.y - 76) * 0.5) * 2);
+      const nextText = `【${title.name}】`;
+      if (this.playerTitleText.text !== nextText) this.playerTitleText.text = nextText;
+      if (this.playerTitleText.style.fill !== title.color) this.playerTitleText.style.fill = title.color;
+      this.playerTitleText.position.set(px, py - 76);
     } else {
       this.playerTitleText.visible = false;
     }
 
-    // 2. Active Companion Pet Articulated Rig
+    // 2. Active Companion Pet Interpolated Rig
     const petDef = sim.build.activePet;
     if (petDef) {
       if (this.petRigKey !== petDef.spriteKey || !this.petRig) {
@@ -241,26 +254,26 @@ export class EntitySync {
       }
       this.petRig.root.visible = true;
       this.petRig.syncPet(
-        sim.pet.x,
-        sim.pet.y + 8,
+        petX,
+        petY + 8,
         sim.pet.facingLeft,
-        sim.simTime,
+        animT,
         FLYING_PETS.has(petDef.spriteKey)
       );
-      this.groundFxLayer.ellipse(sim.pet.x, sim.pet.y + 11, 13, 5.2).fill({ color: 0x160e09, alpha: 0.36 });
+      this.groundFxLayer.ellipse(petX, petY + 11, 13, 5.2).fill({ color: 0x160e09, alpha: 0.36 });
     } else if (this.petRig) {
       this.petRig.root.visible = false;
     }
 
     if (sim.sceneMode === 'town') {
       this.spirePortalSprite.visible = false;
-      this.syncTownDynamic(sim);
+      this.syncTownDynamic(sim, animT);
     } else if (sim.sceneMode === 'dungeon') {
-      this.syncDungeonDynamic(sim);
+      this.syncDungeonDynamic(sim, alpha, animT, px, py);
     }
   }
 
-  private syncTownDynamic(sim: GameSimulation): void {
+  private syncTownDynamic(sim: GameSimulation, animT: number): void {
     if (!sim.town) return;
     const questReady = isMainQuestReadyToClaim(sim.profile);
 
@@ -322,7 +335,7 @@ export class EntitySync {
       const pulse = 1 + Math.sin(sim.simTime * 5.5) * 0.08;
       this.groundFxLayer.circle(wx, wy + 8, (isPortal ? 50 : 36) * pulse).stroke({ color: 0xf6dc8d, width: 2.5, alpha: 0.88 });
       this.groundFxLayer.circle(wx, wy + 8, (isPortal ? 42 : 30) * pulse).stroke({ color: 0xc89131, width: 1.4, alpha: 0.65 });
-      const promptBob = Math.round(Math.sin(sim.simTime * 5) * 2);
+      const promptBob = Math.sin(animT * 5) * 2;
       const actionLabel =
         sim.nearbyTownNpc.id === 'portal_dungeon'
           ? '[E] 进入试炼塔'
@@ -330,7 +343,7 @@ export class EntitySync {
             ? '[E] 查验推荐门'
             : '[E] 交谈';
       this.npcInteractPrompt.visible = true;
-      this.npcInteractPrompt.text = actionLabel;
+      if (this.npcInteractPrompt.text !== actionLabel) this.npcInteractPrompt.text = actionLabel;
       // Clear 12px vertical gap strictly ABOVE the 2-line NPC/portal name label (zero overlap!)
       this.npcInteractPrompt.position.set(wx, wy - (isPortal ? 156 : 130) + promptBob);
     } else {
@@ -338,7 +351,13 @@ export class EntitySync {
     }
   }
 
-  private syncDungeonDynamic(sim: GameSimulation): void {
+  private syncDungeonDynamic(
+    sim: GameSimulation,
+    alpha: number,
+    animT: number,
+    px: number,
+    py: number
+  ): void {
     if (!sim.floor) return;
     const grid = sim.floor.grid;
 
@@ -543,8 +562,9 @@ export class EntitySync {
     const interactLbl = sim.getNearbyDungeonInteractLabel();
     if (interactLbl) {
       this.npcInteractPrompt.visible = true;
-      this.npcInteractPrompt.text = `[E] ${interactLbl}`;
-      this.npcInteractPrompt.position.set(sim.player.x, sim.player.y - 74);
+      const nextLbl = `[E] ${interactLbl}`;
+      if (this.npcInteractPrompt.text !== nextLbl) this.npcInteractPrompt.text = nextLbl;
+      this.npcInteractPrompt.position.set(px, py - 92);
     } else {
       this.npcInteractPrompt.visible = false;
     }
@@ -553,53 +573,55 @@ export class EntitySync {
     const activeEnemyIds = new Set<number>();
     for (const e of sim.enemies) {
       activeEnemyIds.add(e.id);
+      const ex = e.prevX + (e.x - e.prevX) * alpha;
+      const ey = e.prevY + (e.y - e.prevY) * alpha;
       let rig = this.enemyRigs.get(e.id);
       if (!rig) {
         rig = new ArticulatedSpriteRig(this.assets, e.spriteKey, (e.id * 1.37) % 10);
         this.entityLayer.addChild(rig.root);
         this.enemyRigs.set(e.id, rig);
       }
-      rig.syncEnemy(e, sim.simTime);
+      rig.syncEnemy(e, animT, ex, ey);
 
       this.groundFxLayer
-        .ellipse(e.x, e.y + e.radius * 0.62, e.radius * 1.05, e.radius * 0.4)
+        .ellipse(ex, ey + e.radius * 0.62, e.radius * 1.05, e.radius * 0.4)
         .fill({ color: 0x160e09, alpha: 0.44 });
 
       if (e.isBoss) {
         const sealCol = e.staggerTimer > 0 ? 0xf6dc8d : e.phase >= 2 ? 0xe63946 : 0xf1cf7a;
         const r = e.radius * 1.52;
-        const rot = sim.simTime * (e.phase >= 2 ? 1.4 : 0.65);
-        this.groundFxLayer.circle(e.x, e.y + 8, r).stroke({ color: sealCol, width: 2.4, alpha: 0.7 });
-        this.groundFxLayer.circle(e.x, e.y + 8, r * 0.78).stroke({ color: 0xfff2c2, width: 1.2, alpha: 0.42 });
+        const rot = animT * (e.phase >= 2 ? 1.4 : 0.65);
+        this.groundFxLayer.circle(ex, ey + 8, r).stroke({ color: sealCol, width: 2.4, alpha: 0.7 });
+        this.groundFxLayer.circle(ex, ey + 8, r * 0.78).stroke({ color: 0xfff2c2, width: 1.2, alpha: 0.42 });
         for (let k = 0; k < 3; k++) {
           const a1 = rot + (k * Math.PI * 2) / 3;
           const a2 = rot + ((k + 1) * Math.PI * 2) / 3;
           this.groundFxLayer
-            .moveTo(e.x + Math.cos(a1) * r, e.y + 8 + Math.sin(a1) * r)
-            .lineTo(e.x + Math.cos(a2) * r, e.y + 8 + Math.sin(a2) * r)
+            .moveTo(ex + Math.cos(a1) * r, ey + 8 + Math.sin(a1) * r)
+            .lineTo(ex + Math.cos(a2) * r, ey + 8 + Math.sin(a2) * r)
             .stroke({ color: sealCol, width: 1.5, alpha: 0.5 });
         }
       } else if (e.elite) {
-        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 9).stroke({ color: 0xf1cf7a, width: 2.2, alpha: 0.82 });
+        this.groundFxLayer.circle(ex, ey + 6, e.radius + 9).stroke({ color: 0xf1cf7a, width: 2.2, alpha: 0.82 });
       } else if (sim.spire?.eventType === 'treasure_rush' || sim.spire?.eventType === 'meteor_vault') {
-        this.groundFxLayer.circle(e.x, e.y + 6, e.radius + 6).stroke({ color: 0xf6dc8d, width: 1.8, alpha: 0.72 });
+        this.groundFxLayer.circle(ex, ey + 6, e.radius + 6).stroke({ color: 0xf6dc8d, width: 1.8, alpha: 0.72 });
       }
 
       if (e.aiState === 'telegraph' || e.aiState === 'laser_windup' || e.aiState === 'clock_windup') {
         this.groundFxLayer
-          .moveTo(e.x, e.y)
-          .lineTo(e.x + Math.cos(e.aimAngle) * 440, e.y + Math.sin(e.aimAngle) * 440)
+          .moveTo(ex, ey)
+          .lineTo(ex + Math.cos(e.aimAngle) * 440, ey + Math.sin(e.aimAngle) * 440)
           .stroke({ color: 0xe63946, width: 6, alpha: 0.28 });
         this.groundFxLayer
-          .moveTo(e.x, e.y)
-          .lineTo(e.x + Math.cos(e.aimAngle) * 440, e.y + Math.sin(e.aimAngle) * 440)
+          .moveTo(ex, ey)
+          .lineTo(ex + Math.cos(e.aimAngle) * 440, ey + Math.sin(e.aimAngle) * 440)
           .stroke({ color: 0xf6dc8d, width: 2.2, alpha: 0.92 });
       }
 
       if (!e.isBoss && e.hp < e.maxHp) {
         const bw = e.elite ? 52 : 38;
-        const bx = e.x - bw / 2;
-        const by = e.y - e.radius * 2.1 - 10;
+        const bx = ex - bw / 2;
+        const by = ey - e.radius * 2.1 - 10;
         this.enemyHpGfx.rect(bx - 1.5, by - 1.5, bw + 3, 7).fill({ color: 0x160e09, alpha: 0.92 });
         this.enemyHpGfx
           .rect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4)
