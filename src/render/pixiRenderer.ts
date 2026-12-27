@@ -86,6 +86,7 @@ export class PixiRenderer {
     this.app = new Application();
     await this.app.init({
       canvas,
+      preference: 'webgl',
       width: window.innerWidth,
       height: window.innerHeight,
       backgroundColor: 0x17100a,

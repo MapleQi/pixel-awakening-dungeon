@@ -390,6 +390,32 @@ export interface RpgSaveProfile {
   abyssBestTier?: number;
 }
 
+export type HeroPaletteId =
+  | 'academy_default'
+  | 'librarian'
+  | 'alchemist'
+  | 'iron_guard'
+  | 'chronos';
+
+export interface HeroVisualLoadout {
+  /** Active outfit palette driven by 4pc/2pc Set or equipped Body armor. */
+  paletteId: HeroPaletteId;
+  /** Human-readable outfit appearance name shown on the Character sheet. */
+  outfitLabel: string;
+  /** Equipped weapon tier (1..4), rarity, enhance level (+0..+15), and combat/glow colors. */
+  weaponTier: number;
+  weaponRarity: ItemRarity;
+  weaponEnhance: number;
+  weaponAccentColor: number;
+  weaponSpriteTint: number;
+  /** Boots/set-driven dash afterimage & sprint spark trail color. */
+  trailColor: number;
+  hasEnhancedTrail: boolean;
+  /** Subtle ambient mastery aura tier (0 = none, 1 = 2pc/+4/Epic, 2 = 4pc/+8/Legendary). */
+  auraTier: 0 | 1 | 2;
+  auraColor: number;
+}
+
 export interface BuildSummary {
   stats: Record<StatKey, number>;
   combatPower: number;
@@ -399,6 +425,7 @@ export interface BuildSummary {
   leechCapPerSec: number;
   weaponArchetype: WeaponArchetype;
   weaponSpriteKey: string;
+  visualLoadout: HeroVisualLoadout;
   activeSets: Array<{ setId: string; name: string; count: number; activeTiers: number[] }>;
   activeMechanics: MechanicId[];
   /** Overflow mechanics that exceeded the 3-Core Build Limit. */

@@ -3,9 +3,17 @@ import { BASE_HERO } from '../../content/hero';
 import { getItemTemplate, ITEM_SETS, MECHANIC_RUNES, RARITY_META } from '../../content/items/items';
 import { getPetDef } from '../../content/pets';
 import { getTitleDef } from '../../content/titles';
-import { EquipSlot, WeaponArchetype } from '../core/types';
+import { EquipSlot, ItemRarity, WeaponArchetype } from '../core/types';
 import { computeArmorMitigation, StatKey, StatPipeline } from '../stats/statPipeline';
-import { BuildSummary, ItemInstance, MechanicId, RpgSaveProfile, SpireBlessingDef } from './types';
+import {
+  BuildSummary,
+  HeroPaletteId,
+  HeroVisualLoadout,
+  ItemInstance,
+  MechanicId,
+  RpgSaveProfile,
+  SpireBlessingDef,
+} from './types';
 
 export const MAX_ACTIVE_MECHANICS = 3;
 export const LEECH_CAP_MAX_HP_RATIO = 0.12; // Max 12% MaxHP recovered per second from lifesteal
@@ -14,6 +22,132 @@ export function getEnhanceMultiplier(enhanceLevel: number): number {
   // V5 Smooth +5% per enhance level (+15 = 1.75x) — steady & impactful without breaking combat power!
   return 1 + enhanceLevel * 0.05;
 }
+
+const ARCHETYPE_DEFAULT_COLORS: Record<WeaponArchetype, number> = {
+  pen_blade: 0x38bdf8,
+  cube_gun: 0x60a5fa,
+  alch_cannon: 0xf97316,
+  star_staff: 0xa78bfa,
+};
+
+const OUTFIT_LABELS: Record<HeroPaletteId, string> = {
+  academy_default: '星辉见习制服',
+  librarian: '秘银学者礼袍',
+  alchemist: '炼金翡翠大衣',
+  iron_guard: '铁血玄钢战袍',
+  chronos: '时律星辰圣袍',
+};
+
+function resolveHeroVisualLoadout(
+  profile: RpgSaveProfile,
+  weaponArchetype: WeaponArchetype,
+  activeSets: BuildSummary['activeSets']
+): HeroVisualLoadout {
+  const wpnItem = profile.equipped.weapon;
+  const bodyItem = profile.equipped.body;
+  const feetItem = profile.equipped.feet;
+
+  const wpnTpl = wpnItem ? getItemTemplate(wpnItem.templateId) : null;
+  const bodyTpl = bodyItem ? getItemTemplate(bodyItem.templateId) : null;
+  const feetTpl = feetItem ? getItemTemplate(feetItem.templateId) : null;
+
+  const fourPcSet = activeSets.find((s) => s.activeTiers.includes(4));
+  const twoPcSet = activeSets.find((s) => s.activeTiers.includes(2));
+
+  // 1. Outfit palette priority: 4pc Set > Equipped Body Robe > 2pc Set > Classic Academy Default
+  let paletteId: HeroPaletteId = 'academy_default';
+  if (fourPcSet) {
+    if (fourPcSet.setId === 'set_chronos') paletteId = 'chronos';
+    else if (fourPcSet.setId === 'set_alchemist') paletteId = 'alchemist';
+    else if (fourPcSet.setId === 'set_librarian') paletteId = 'librarian';
+  } else if (bodyItem && bodyTpl) {
+    if (bodyTpl.id === 'body_t4' || bodyTpl.setId === 'set_chronos') paletteId = 'chronos';
+    else if (bodyTpl.id === 'body_t3') paletteId = 'iron_guard';
+    else if (bodyTpl.id === 'body_t2' || bodyTpl.setId === 'set_alchemist') paletteId = 'alchemist';
+    else if (
+      bodyTpl.id === 'body_t1' &&
+      (bodyItem.rarity === 'rare' ||
+        bodyItem.rarity === 'epic' ||
+        bodyItem.rarity === 'legendary' ||
+        twoPcSet?.setId === 'set_librarian')
+    ) {
+      paletteId = 'librarian';
+    }
+  } else if (twoPcSet) {
+    if (twoPcSet.setId === 'set_chronos') paletteId = 'chronos';
+    else if (twoPcSet.setId === 'set_alchemist') paletteId = 'alchemist';
+    else if (twoPcSet.setId === 'set_librarian') paletteId = 'librarian';
+  }
+
+  // 2. Weapon visual tier, rarity glow & subtle metallic sheen tint
+  const weaponTier = wpnTpl?.tier ?? 1;
+  const weaponRarity: ItemRarity = wpnItem?.rarity ?? 'common';
+  const weaponEnhance = wpnItem?.enhanceLevel ?? 0;
+
+  let weaponAccentColor = ARCHETYPE_DEFAULT_COLORS[weaponArchetype];
+  if (weaponRarity === 'legendary') weaponAccentColor = 0xf7c954;
+  else if (weaponRarity === 'epic') weaponAccentColor = 0xc084fc;
+  else if (weaponRarity === 'rare') weaponAccentColor = 0x38bdf8;
+  else if (weaponRarity === 'uncommon') weaponAccentColor = 0x4ade80;
+  else if (weaponTier >= 4) weaponAccentColor = 0xf6dc8d;
+
+  const weaponSpriteTint =
+    weaponTier >= 4 || weaponRarity === 'legendary'
+      ? 0xfff0b8
+      : weaponTier === 3 || weaponRarity === 'epic'
+        ? 0xf3e4ff
+        : weaponTier === 2
+          ? 0xdcf7ff
+          : 0xffffff;
+
+  // 3. Boots & set-driven sprint sparks + dash afterimage color
+  const feetTier = feetTpl?.tier ?? 1;
+  const feetRarity = feetItem?.rarity ?? 'common';
+  let trailColor = 0x5ae2ff;
+  if (feetTpl?.id === 'feet_t4' || paletteId === 'chronos') trailColor = 0xf6dc8d;
+  else if (feetTpl?.id === 'feet_t3' || paletteId === 'iron_guard') trailColor = 0xfb923c;
+  else if (feetTpl?.id === 'feet_t2' || paletteId === 'alchemist') trailColor = 0x34d399;
+  else if (paletteId === 'librarian' || feetRarity === 'rare' || feetRarity === 'epic' || feetRarity === 'legendary') {
+    trailColor = 0x38d9ff;
+  }
+  const hasEnhancedTrail =
+    feetTier >= 2 ||
+    feetRarity === 'rare' ||
+    feetRarity === 'epic' ||
+    feetRarity === 'legendary' ||
+    Boolean(twoPcSet);
+
+  // 4. Mastery aura tier (restrained pixel stardust motes for high-investment builds)
+  let auraTier: 0 | 1 | 2 = 0;
+  if (fourPcSet || weaponEnhance >= 8 || weaponRarity === 'legendary') auraTier = 2;
+  else if (twoPcSet || weaponEnhance >= 4 || weaponRarity === 'epic') auraTier = 1;
+
+  const setColorMap: Record<string, number> = {
+    set_librarian: 0x38bdf8,
+    set_alchemist: 0x34d399,
+    set_chronos: 0xf6dc8d,
+  };
+  const auraColor =
+    (fourPcSet && setColorMap[fourPcSet.setId]) ||
+    (twoPcSet && setColorMap[twoPcSet.setId]) ||
+    weaponAccentColor;
+
+  return {
+    paletteId,
+    outfitLabel: OUTFIT_LABELS[paletteId],
+    weaponTier,
+    weaponRarity,
+    weaponEnhance,
+    weaponAccentColor,
+    weaponSpriteTint,
+    trailColor,
+    hasEnhancedTrail,
+    auraTier,
+    auraColor,
+  };
+}
+
+  // (anchor marker replaced below)
 
 /**
  * Single Source of Truth: computes exact final stats, Combat Power (CP),
@@ -247,6 +381,8 @@ export function computeCharacterBuild(
   const leechCapPerSec = Math.round(stats.maxHp * LEECH_CAP_MAX_HP_RATIO);
   const combatPower = calculateCombatPower(stats, activeMechanics, armorDrPreview);
 
+  const visualLoadout = resolveHeroVisualLoadout(profile, weaponArchetype, activeSets);
+
   return {
     stats,
     combatPower,
@@ -254,6 +390,7 @@ export function computeCharacterBuild(
     leechCapPerSec,
     weaponArchetype,
     weaponSpriteKey,
+    visualLoadout,
     activeSets,
     activeMechanics,
     overflowMechanics,

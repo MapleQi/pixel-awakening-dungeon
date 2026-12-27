@@ -112,4 +112,4 @@ export type SimPresentationEvent =
   | { type: 'beam'; x1: number; y1: number; x2: number; y2: number; width: number; color: number; life: number }
   | { type: 'lightning'; points: Array<{ x: number; y: number }>; color: number; thick?: boolean; life: number }
   | { type: 'ring'; x: number; y: number; radius: number; color: number; life: number }
-  | { type: 'afterimage'; x: number; y: number; scale: number; flipX: boolean };
+  | { type: 'afterimage'; x: number; y: number; scale: number; flipX: boolean; tint?: number };

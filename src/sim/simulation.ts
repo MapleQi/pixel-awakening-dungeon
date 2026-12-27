@@ -670,7 +670,14 @@ export class GameSimulation implements AIHost, SimContext {
       p.invulnTimer = Math.max(p.invulnTimer, 0.34);
       p.dashCd = this.build.stats.dashCd;
       this.emit({ type: 'sfx', name: 'dash' });
-      this.emit({ type: 'afterimage', x: p.x, y: p.y, scale: this.build.stats.scale, flipX: p.facingLeft });
+      this.emit({
+        type: 'afterimage',
+        x: p.x,
+        y: p.y,
+        scale: this.build.stats.scale,
+        flipX: p.facingLeft,
+        tint: this.build.visualLoadout.trailColor,
+      });
       this.bus.emit('OnDash', {
         startX: p.x,
         startY: p.y,
@@ -688,7 +695,14 @@ export class GameSimulation implements AIHost, SimContext {
       dx = p.dashDirX * dashSpd * dt;
       dy = p.dashDirY * dashSpd * dt;
       if (Math.random() < 0.55) {
-        this.emit({ type: 'afterimage', x: p.x, y: p.y, scale: this.build.stats.scale, flipX: p.facingLeft });
+        this.emit({
+          type: 'afterimage',
+          x: p.x,
+          y: p.y,
+          scale: this.build.stats.scale,
+          flipX: p.facingLeft,
+          tint: this.build.visualLoadout.trailColor,
+        });
       }
     } else {
       const mag = Math.hypot(input.moveX, input.moveY);

@@ -61,6 +61,9 @@ export function performWeaponAttack(ctx: SimContext): void {
   }
 
   const totalCount = def.baseCount + (hasMulti ? def.multishotBonus : 0);
+  const vis = ctx.build.visualLoadout;
+  const useCustomColor = vis.weaponRarity !== 'common' || vis.weaponTier >= 4;
+  const attackColor = useCustomColor ? vis.weaponAccentColor : def.color;
 
   if (def.delivery === 'melee_wave') {
     const finMult = isFinisher ? 1.38 : comboIdx === 1 ? 1.06 : 1.0;
@@ -73,7 +76,7 @@ export function performWeaponAttack(ctx: SimContext): void {
       angle: p.aimAngle,
       radius: slashRadius,
       arc: slashArc,
-      color: isFinisher ? 0xf6dc8d : def.color,
+      color: isFinisher ? 0xf6dc8d : attackColor,
       life: isFinisher ? 0.21 : 0.16,
     });
 
@@ -113,7 +116,7 @@ export function performWeaponAttack(ctx: SimContext): void {
         def.speed,
         waveDmg,
         def.projShape,
-        def.waveColor ?? def.color,
+        useCustomColor ? attackColor : (def.waveColor ?? def.color),
         def.pierce,
         def.radius,
         def.explosiveRadius,
@@ -126,7 +129,7 @@ export function performWeaponAttack(ctx: SimContext): void {
     const beamAngles = computeFanAngles(p.aimAngle, totalCount, def.spreadRad);
     const dmg = baseDmg * (hasMulti && def.multishotDmgMult ? def.multishotDmgMult : def.damageMult);
     for (const ang of beamAngles) {
-      ctx.firePiercingBeam(ang, dmg, def.color, effectCtx);
+      ctx.firePiercingBeam(ang, dmg, attackColor, effectCtx);
     }
   } else {
     // projectile_fan, mortar_blast, homing_orb
@@ -143,7 +146,7 @@ export function performWeaponAttack(ctx: SimContext): void {
         spd,
         dmg,
         def.projShape,
-        def.color,
+        attackColor,
         def.pierce,
         def.radius,
         def.explosiveRadius,

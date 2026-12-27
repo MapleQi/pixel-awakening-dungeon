@@ -66,7 +66,16 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
         <div className="modal-cols">
           {/* LEFT PAGE: 6-Slot Leather Paperdoll + Free Attribute Points + Live Stats */}
           <div className="modal-pane left-pane">
-            <div className="sec-label">当前穿戴（六处栏位）</div>
+            <div className="sec-label row-between">
+              <span>当前穿戴（六处栏位）</span>
+              <span className="outfit-status-pill">
+                <PxIcon bridge={bridge} name="icon_ui_crest" size="xs" />
+                <span>外观：{b.visualLoadout.outfitLabel}</span>
+                {b.visualLoadout.auraTier > 0 && (
+                  <b className="num-font">· 光环Lv.{b.visualLoadout.auraTier}</b>
+                )}
+              </span>
+            </div>
             <div className="paperdoll-grid">
               {SLOTS.map((slot) => {
                 const it = p.equipped[slot];

@@ -215,6 +215,7 @@ export class VfxSystem {
       const isBig = ev.size >= 18;
       const node = new Text({
         text: ev.text,
+        resolution: 3,
         style: new TextStyle({
           fontFamily: '"Noto Serif SC", "Silkscreen", Georgia, serif',
           fontSize: ev.size,
@@ -236,24 +237,25 @@ export class VfxSystem {
         isBig,
       });
     } else if (ev.type === 'afterimage') {
+      const trailCol = ev.tint ?? 0x5ae2ff;
       const heroSet = this.assets.get('hero_dash');
       const sp = new Sprite(heroSet.frames[0]);
       const anc = heroSet.frameAnchors[0] ?? { ax: heroSet.anchorX, ay: heroSet.anchorY };
       sp.anchor.set(anc.ax, anc.ay);
-      sp.position.set(Math.round(ev.x), Math.round(ev.y + 14));
+      sp.position.set(ev.x, ev.y + 14);
       const s = heroSet.baseScale;
       sp.scale.set(ev.flipX ? -s : s, s);
-      sp.tint = 0x5ae2ff;
-      sp.alpha = 0.48;
+      sp.tint = trailCol;
+      sp.alpha = 0.52;
       this.entityLayer.addChild(sp);
-      this.afterimages.push({ sprite: sp, life: 0.18, maxLife: 0.18 });
+      this.afterimages.push({ sprite: sp, life: 0.2, maxLife: 0.2 });
       this.particles.push({
         x: ev.x + (Math.random() - 0.5) * 14,
         y: ev.y + (Math.random() - 0.5) * 14,
         vx: (Math.random() - 0.5) * 45,
         vy: -25 - Math.random() * 35,
         size: 4,
-        color: 0xf6dc8d,
+        color: trailCol,
         life: 0.28,
         maxLife: 0.28,
         star: true,
@@ -386,6 +388,7 @@ export class VfxSystem {
         if ((pk.kind === 'equip' || pk.kind === 'gem') && pk.label) {
           const lbl = new Text({
             text: pk.label,
+            resolution: 3,
             style: new TextStyle({
               fontFamily: '"Noto Serif SC", "Songti SC", Georgia, serif',
               fontSize: rarity === 'legendary' ? 12.5 : 11,

@@ -185,4 +185,45 @@ describe('Starlight Anomaly RPG Progression, Forge & Save Systems', () => {
     }
     expect(seenTypes.size).toBeGreaterThanOrEqual(7);
   });
+
+  it('derives deterministic visual loadout palettes, weapon tiers, trails, and auras from equipped gear', () => {
+    const rng = new SeededRNG(4242);
+    const profile = createFreshRpgProfile(4242);
+    profile.level = 20;
+
+    // 1. Fresh apprentice profile starts with classic academy_default uniform & zero aura
+    let build = computeCharacterBuild(profile);
+    expect(build.visualLoadout.paletteId).toBe('academy_default');
+    expect(build.visualLoadout.auraTier).toBe(0);
+
+    // 2. Equipping Alchemist coat + T2 boots activates alchemist emerald palette & enhanced sprint trail
+    const bodyT2 = createItemInstance('body_t2', 'rare', rng);
+    const feetT2 = createItemInstance('feet_t2', 'uncommon', rng);
+    profile.inventory.push(bodyT2, feetT2);
+    expect(equipInventoryItem(profile, bodyT2.uid).ok).toBe(true);
+    expect(equipInventoryItem(profile, feetT2.uid).ok).toBe(true);
+    build = computeCharacterBuild(profile);
+    expect(build.visualLoadout.paletteId).toBe('alchemist');
+    expect(build.visualLoadout.hasEnhancedTrail).toBe(true);
+    expect(build.visualLoadout.trailColor).toBe(0x34d399);
+
+    // 3. Equipping Iron Guard T3 armor switches to iron_guard charcoal-crimson armor
+    const bodyT3 = createItemInstance('body_t3', 'rare', rng);
+    profile.inventory.push(bodyT3);
+    expect(equipInventoryItem(profile, bodyT3.uid).ok).toBe(true);
+    build = computeCharacterBuild(profile);
+    expect(build.visualLoadout.paletteId).toBe('iron_guard');
+
+    // 4. Equipping Chronos T4 robe + Legendary staff activates chronos palette, gold weapon glow, and Tier-2 aura
+    const bodyT4 = createItemInstance('body_t4', 'epic', rng);
+    const wpnT4 = createItemInstance('wpn_staff_t4', 'legendary', rng);
+    profile.inventory.push(bodyT4, wpnT4);
+    expect(equipInventoryItem(profile, bodyT4.uid).ok).toBe(true);
+    expect(equipInventoryItem(profile, wpnT4.uid).ok).toBe(true);
+    build = computeCharacterBuild(profile);
+    expect(build.weaponArchetype).toBe('star_staff');
+    expect(build.visualLoadout.paletteId).toBe('chronos');
+    expect(build.visualLoadout.weaponAccentColor).toBe(0xf7c954);
+    expect(build.visualLoadout.auraTier).toBe(2);
+  });
 });

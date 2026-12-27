@@ -3281,6 +3281,19 @@ button {
   line-height: 1.45;
   color: var(--ink-muted);
 }
+.outfit-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: var(--wood-dark);
+  border: 1.5px solid var(--brass-mid);
+  color: var(--ink-cream);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
 
 @media (max-height: 460px) {
   .portal-interact-cta {

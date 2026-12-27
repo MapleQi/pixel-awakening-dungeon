@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { EnemyEntity } from '../sim/ai/brains';
 import { GameSimulation } from '../sim/simulation';
 import { AssetRegistry } from './assetRegistry';
+import { HeroPaletteFilter } from './heroPaletteFilter';
 
 const FLYING_ENEMY_KEYS = new Set([
   'origami',
@@ -21,27 +22,41 @@ interface PixelDustPuff {
   size: number;
   life: number;
   maxLife: number;
+  color: number;
+  glow: boolean;
 }
+
+const CLIP_HEAD_CUT_Y: Record<string, number> = {
+  hero_idle: 0.33,
+  hero_run: 0.35,
+  hero_atk1: 0.38,
+  hero_atk2: 0.36,
+  hero_atk3: 0.37,
+  hero_dash: 0.36,
+  hero_cast: 0.46,
+};
 
 function snapPx(v: number): number {
   return Math.round(v);
 }
 
 /**
- * V6 20-Frame 32-Bit HD-Pixel Protagonist Rig (Midnight-Navy Starlight Spellsword):
- *   - 4-frame breathing Idle with natural occasional eye blink
- *   - 8-frame mannequin-guided true left/right alternating Run cycle with depth-shaded far limbs + footstep dust
- *   - 3x2-frame Hand-Crafted Starlight Smear Combo (Overhead Cleave -> Rising Uppercut -> Blazing Golden Lance Thrust)
- *   - Dedicated horizontal blade-trailing Blink Dash + skyward Arcane Skill Cast pose
- *   - Per-frame anchor locking (`frameAnchors[idx]`) so wide smear crescents never shift the hero horizontally!
+ * V6 Phase-1 Equipment-Aware 20-Frame 32-Bit HD-Pixel Protagonist Rig:
+ *   - Real-time PixiJS v8 GLSL Palette-Swap Filter for Body Robes & Armor Sets across all 20 frames
+ *     (protecting face, eyes, hair, and #141024 ink outlines!) + dynamic melee blade energy tinting
+ *   - Always-visible carried weapon in BOTH Academy Town Hall and Dungeons with 4 differentiated
+ *     archetype stances & combat feedback (Pen-Blade, Cube-Gun, Alch-Cannon, Star-Staff)
+ *   - Tier/Rarity/Enhancement weapon sparkles, Boots-driven sprint dust sparks, and Set Mastery aura
  */
 export class HeroPuppetRig {
   readonly root = new Container();
 
+  private readonly auraBackGfx = new Graphics();
   private readonly dustGfx = new Graphics();
   private readonly muzzleGfx = new Graphics();
   private readonly bodySprite: Sprite;
-  private readonly rangedWeaponSprite: Sprite;
+  private readonly heldWeaponSprite: Sprite;
+  private readonly paletteFilter: HeroPaletteFilter | null = null;
 
   private readonly dustPuffs: PixelDustPuff[] = [];
   private runTime = 0;
@@ -51,8 +66,11 @@ export class HeroPuppetRig {
   private lastPlayerY = 0;
   private posInited = false;
   private lastWeaponKey = '';
+  private sparkleCd = 0;
+  private filterActive = false;
 
   constructor(private readonly assets: AssetRegistry) {
+    this.root.addChild(this.auraBackGfx);
     this.root.addChild(this.dustGfx);
 
     const idleSet = assets.get('hero_idle');
@@ -61,25 +79,40 @@ export class HeroPuppetRig {
     this.bodySprite.scale.set(idleSet.baseScale);
     this.root.addChild(this.bodySprite);
 
-    const wSet = assets.get('wpn_cube_gun');
-    this.rangedWeaponSprite = new Sprite(wSet.frames[0]);
-    this.rangedWeaponSprite.anchor.set(wSet.anchorX, wSet.anchorY);
-    this.rangedWeaponSprite.scale.set(wSet.baseScale);
-    this.rangedWeaponSprite.visible = false;
-    this.root.addChild(this.rangedWeaponSprite);
+    try {
+      this.paletteFilter = new HeroPaletteFilter();
+    } catch {
+      this.paletteFilter = null;
+    }
+
+    const wSet = assets.get('wpn_pen_blade');
+    this.heldWeaponSprite = new Sprite(wSet.frames[0]);
+    this.heldWeaponSprite.anchor.set(wSet.anchorX, wSet.anchorY);
+    this.heldWeaponSprite.scale.set(wSet.baseScale);
+    this.heldWeaponSprite.visible = false;
+    this.root.addChild(this.heldWeaponSprite);
     this.root.addChild(this.muzzleGfx);
   }
 
-  private spawnPixelDust(offsetX: number, dirX: number, count = 3): void {
+  private spawnPixelDust(
+    offsetX: number,
+    dirX: number,
+    count = 3,
+    color = 0xf4e6ca,
+    glow = false,
+    offsetY = -2
+  ): void {
     for (let i = 0; i < count; i++) {
       this.dustPuffs.push({
         x: offsetX + (Math.random() - 0.5) * 8,
-        y: -2 + (Math.random() - 0.5) * 4,
+        y: offsetY + (Math.random() - 0.5) * 4,
         vx: -dirX * (22 + Math.random() * 28) + (Math.random() - 0.5) * 14,
         vy: -(12 + Math.random() * 18),
         size: Math.random() < 0.5 ? 3 : 4,
         life: 0.26 + Math.random() * 0.14,
         maxLife: 0.4,
+        color,
+        glow,
       });
     }
   }
@@ -100,13 +133,45 @@ export class HeroPuppetRig {
       const sz = frac > 0.35 ? d.size : 2;
       const sx = snapPx(d.x - sz * 0.5);
       const sy = snapPx(d.y - sz * 0.5);
-      this.dustGfx.rect(sx, sy + 2, sz, sz).fill({ color: 0x141024, alpha: frac * 0.38 });
-      this.dustGfx.rect(sx, sy, sz, sz).fill({ color: 0xf4e6ca, alpha: frac * 0.78 });
+      if (d.glow) {
+        this.dustGfx.rect(sx - 1, sy - 1, sz + 2, sz + 2).fill({ color: d.color, alpha: frac * 0.42 });
+        this.dustGfx.rect(sx, sy, sz, sz).fill({ color: 0xfff8dc, alpha: frac * 0.92 });
+      } else {
+        this.dustGfx.rect(sx, sy + 2, sz, sz).fill({ color: 0x141024, alpha: frac * 0.38 });
+        this.dustGfx.rect(sx, sy, sz, sz).fill({ color: d.color, alpha: frac * 0.78 });
+      }
+    }
+  }
+
+  private drawMasteryAura(t: number, auraTier: 0 | 1 | 2, auraColor: number): void {
+    this.auraBackGfx.clear();
+    if (auraTier === 0) return;
+
+    // Subtle grounded mastery crest ring for Tier-2 (4pc Set / +8 / Legendary)
+    if (auraTier >= 2) {
+      const pulse = 1 + Math.sin(t * 3.4) * 0.05;
+      this.auraBackGfx
+        .ellipse(0, -1, 22 * pulse, 8.5 * pulse)
+        .stroke({ color: auraColor, width: 1.4, alpha: 0.34 });
+    }
+
+    // Restrained pixel-snapped rising stardust motes orbiting the Hero silhouette
+    const moteCount = auraTier >= 2 ? 5 : 3;
+    for (let i = 0; i < moteCount; i++) {
+      const phase = (t * 0.42 + i / moteCount) % 1;
+      const ang = t * 1.35 + i * ((Math.PI * 2) / moteCount);
+      const rx = 18 + (i % 2) * 5;
+      const mx = snapPx(Math.cos(ang) * rx);
+      const my = snapPx(-6 - phase * 58);
+      const fade = Math.sin(phase * Math.PI);
+      this.auraBackGfx.rect(mx - 2, my - 2, 4, 4).fill({ color: auraColor, alpha: fade * 0.35 });
+      this.auraBackGfx.rect(mx - 1, my - 1, 2, 2).fill({ color: 0xfff8dc, alpha: fade * 0.85 });
     }
   }
 
   sync(sim: GameSimulation, dt: number, renderX = sim.player.x, renderY = sim.player.y, animT = sim.simTime): void {
     const p = sim.player;
+    const vis = sim.build.visualLoadout;
     const t = animT;
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
 
@@ -121,7 +186,8 @@ export class HeroPuppetRig {
     const isDashing = p.dashTime > 0;
     const isDungeon = sim.sceneMode === 'dungeon';
     const isActiveCombat = isDungeon && sim.state === 'dungeon_playing';
-    const isMelee = sim.build.weaponArchetype === 'pen_blade';
+    const archetype = sim.build.weaponArchetype;
+    const isMelee = archetype === 'pen_blade';
     const isAttacking = isDungeon && p.attackSwingTimer > 0;
     const isSkillCast = isDungeon && p.skillCastTimer > 0;
     const showHurtFlash = isActiveCombat && p.hurtFlash > 0;
@@ -132,9 +198,10 @@ export class HeroPuppetRig {
     this.root.alpha = showInvulnBlink && Math.floor(t * 22) % 2 === 0 ? 0.52 : 1;
 
     const faceSign = p.facingLeft ? -1 : 1;
+    const dustCol = vis.hasEnhancedTrail ? vis.trailColor : 0xf4e6ca;
 
     if (this.prevSpeed > 150 && speed < 35 && !isDashing) {
-      this.spawnPixelDust(faceSign * 6, faceSign, 4);
+      this.spawnPixelDust(faceSign * 6, faceSign, 4, dustCol, vis.hasEnhancedTrail);
     }
     this.prevSpeed += (speed - this.prevSpeed) * Math.min(1, safeDt * 14);
 
@@ -146,7 +213,7 @@ export class HeroPuppetRig {
       clipKey = 'hero_dash';
       frameIdx = 0;
       if (Math.random() < safeDt * 24) {
-        this.spawnPixelDust(-faceSign * 8, faceSign, 1);
+        this.spawnPixelDust(-faceSign * 8, faceSign, 1, vis.trailColor, true);
       }
     } else if (isSkillCast) {
       clipKey = 'hero_cast';
@@ -156,11 +223,17 @@ export class HeroPuppetRig {
       clipKey = strikeStep === 0 ? 'hero_atk1' : strikeStep === 1 ? 'hero_atk2' : 'hero_atk3';
       const dur = Math.max(0.14, p.attackDuration || 0.26);
       const prog = 1 - Math.max(0, Math.min(1, p.attackSwingTimer / dur));
-      const windupCut = strikeStep === 2 ? 0.30 : 0.25;
+      const windupCut = strikeStep === 2 ? 0.3 : 0.25;
       frameIdx = prog < windupCut ? 0 : 1;
       if (frameIdx === 1 && this.prevRunFrame !== -10 - strikeStep) {
         this.prevRunFrame = -10 - strikeStep;
-        this.spawnPixelDust(-faceSign * 6, faceSign, strikeStep === 2 ? 6 : 3);
+        this.spawnPixelDust(
+          -faceSign * 6,
+          faceSign,
+          strikeStep === 2 ? 6 : 3,
+          vis.weaponAccentColor,
+          vis.weaponRarity !== 'common' || strikeStep === 2
+        );
       }
     } else if (isMoving) {
       clipKey = 'hero_run';
@@ -170,7 +243,13 @@ export class HeroPuppetRig {
       // Symmetric footstep dust on left/right stride contact frames (0 & 4)
       if ((frameIdx === 0 || frameIdx === 4) && frameIdx !== this.prevRunFrame) {
         this.prevRunFrame = frameIdx;
-        this.spawnPixelDust(-faceSign * 6, p.vx > 0 ? 1 : p.vx < 0 ? -1 : faceSign, 3);
+        this.spawnPixelDust(
+          -faceSign * 6,
+          p.vx > 0 ? 1 : p.vx < 0 ? -1 : faceSign,
+          3,
+          dustCol,
+          vis.hasEnhancedTrail
+        );
       }
     } else {
       clipKey = 'hero_idle';
@@ -186,39 +265,168 @@ export class HeroPuppetRig {
     this.bodySprite.scale.set(faceSign * set.baseScale, set.baseScale);
     this.bodySprite.tint = showHurtFlash ? 0xffe4b5 : 0xffffff;
 
-    // ==================== RANGED WEAPON OVERLAY (GUN / CANNON / STAFF) ====================
+    // ==================== LIVE GLSL PALETTE-SWAP FILTER (ROBES / SETS / BLADE ENERGY) ====================
+    if (this.paletteFilter) {
+      const headCutY = CLIP_HEAD_CUT_Y[clipKey] ?? 0.35;
+      const isBladeSwing = clipKey === 'hero_atk1' || clipKey === 'hero_atk2' || clipKey === 'hero_atk3';
+      const shouldTintBlade = isBladeSwing && (vis.weaponRarity !== 'common' || vis.weaponTier >= 4);
+      const wantFilter =
+        !showHurtFlash &&
+        this.paletteFilter.configure(vis.paletteId, headCutY, shouldTintBlade, vis.weaponAccentColor);
+      if (wantFilter !== this.filterActive) {
+        this.filterActive = wantFilter;
+        this.bodySprite.filters = wantFilter ? [this.paletteFilter] : null;
+      }
+    }
+
+    // ==================== ALWAYS-VISIBLE CARRIED WEAPON & 4-ARCHETYPE COMBAT RIG ====================
     this.muzzleGfx.clear();
-    const showRangedOverlay = isDungeon && !isMelee && !isSkillCast && !isDashing;
-    this.rangedWeaponSprite.visible = showRangedOverlay;
-    if (showRangedOverlay) {
+    const hideForBakedPose = isSkillCast || isDashing || (isMelee && isAttacking);
+    this.heldWeaponSprite.visible = !hideForBakedPose;
+
+    if (!hideForBakedPose) {
       const wKey = sim.build.weaponSpriteKey;
       if (wKey !== this.lastWeaponKey) {
         this.lastWeaponKey = wKey;
         const wSet = this.assets.get(wKey);
-        this.rangedWeaponSprite.texture = wSet.frames[0];
-        this.rangedWeaponSprite.anchor.set(wSet.anchorX, wSet.anchorY);
-        this.rangedWeaponSprite.scale.set(wSet.baseScale);
+        this.heldWeaponSprite.texture = wSet.frames[0];
+        this.heldWeaponSprite.anchor.set(wSet.anchorX, wSet.anchorY);
+        this.heldWeaponSprite.scale.set(wSet.baseScale);
       }
       const wSet = this.assets.get(wKey);
-      const recoilPx = Math.round(p.recoil * 1.4);
-      const bx = faceSign * 4 - Math.cos(p.aimAngle) * recoilPx;
-      const by = -32 - Math.sin(p.aimAngle) * recoilPx + (isMoving ? (frameIdx % 2 === 0 ? 0 : -2) : 0);
-      this.rangedWeaponSprite.position.set(snapPx(bx), snapPx(by));
-      const quantAim = Math.round(p.aimAngle / (Math.PI / 12)) * (Math.PI / 12);
-      this.rangedWeaponSprite.rotation = quantAim;
-      this.rangedWeaponSprite.scale.set(wSet.baseScale, p.facingLeft ? -wSet.baseScale : wSet.baseScale);
-      this.rangedWeaponSprite.tint = showHurtFlash ? 0xffe4b5 : 0xffffff;
+      const strideBob = isMoving ? (frameIdx % 2 === 0 ? 0 : -2) : Math.sin(t * 2.6) * 0.9;
+      const strideSway = isMoving ? Math.sin(this.runTime * Math.PI * 0.25) * 0.14 : Math.sin(t * 2.2) * 0.04;
 
-      if (p.muzzleFlash > 0) {
-        const mx = snapPx(bx + Math.cos(quantAim) * 40);
-        const my = snapPx(by + Math.sin(quantAim) * 40);
-        this.muzzleGfx.rect(mx - 6, my - 6, 12, 12).fill({ color: 0x38d9ff, alpha: 0.72 });
-        this.muzzleGfx.rect(mx - 10, my - 2, 20, 4).fill({ color: 0xf6dc8d, alpha: 0.92 });
-        this.muzzleGfx.rect(mx - 2, my - 10, 4, 20).fill({ color: 0xf6dc8d, alpha: 0.92 });
-        this.muzzleGfx.rect(mx - 4, my - 4, 8, 8).fill({ color: 0xffffff, alpha: 0.98 });
+      let wx = faceSign * 8;
+      let wy = -28 + strideBob;
+      let wRot = 0;
+      let flipY = p.facingLeft;
+      let tipDist = 36;
+      const wScale = wSet.baseScale * (isDungeon ? 1.0 : 0.92);
+
+      if (!isDungeon) {
+        // Academy Town Hall: Natural differentiated carry stances for all 4 weapon archetypes!
+        if (archetype === 'pen_blade') {
+          wx = faceSign * 9;
+          wy = -24 + strideBob;
+          wRot = (faceSign > 0 ? -0.42 : Math.PI + 0.42) + strideSway * faceSign;
+          tipDist = 38;
+        } else if (archetype === 'cube_gun') {
+          wx = faceSign * 9;
+          wy = -27 + strideBob;
+          wRot = (faceSign > 0 ? 0.08 : Math.PI - 0.08) + strideSway * 0.5;
+          tipDist = 32;
+        } else if (archetype === 'alch_cannon') {
+          wx = faceSign * 6;
+          wy = -24 + strideBob;
+          wRot = (faceSign > 0 ? -0.1 : Math.PI + 0.1) + strideSway * 0.4;
+          tipDist = 36;
+        } else {
+          // star_staff: upright tilted mage staff stance
+          wx = faceSign * 11;
+          wy = -27 + strideBob;
+          wRot = (faceSign > 0 ? -1.04 : Math.PI + 1.04) + strideSway * 0.6;
+          tipDist = 42;
+        }
+      } else {
+        // Dungeon Combat: Archetype-specific aiming, recoil kick, heavy cannon pitch, & staff thrust!
+        const quantAim = Math.round(p.aimAngle / (Math.PI / 16)) * (Math.PI / 16);
+        if (archetype === 'pen_blade') {
+          // Ready melee guard between swings
+          wx = faceSign * 9;
+          wy = -26 + strideBob;
+          wRot = (faceSign > 0 ? -0.58 : Math.PI + 0.58) + strideSway * faceSign;
+          tipDist = 38;
+        } else if (archetype === 'cube_gun') {
+          const recoilPx = p.recoil * 1.45;
+          wx = faceSign * 5 - Math.cos(quantAim) * recoilPx;
+          wy = -31 - Math.sin(quantAim) * recoilPx + strideBob;
+          wRot = quantAim;
+          tipDist = 34;
+        } else if (archetype === 'alch_cannon') {
+          // Heavy cannon kickback + upward muzzle pitch!
+          const recoilPx = p.recoil * 2.15;
+          const kickPitch = -faceSign * Math.min(0.28, p.recoil * 0.032);
+          wx = faceSign * 4 - Math.cos(quantAim) * recoilPx;
+          wy = -28 - Math.sin(quantAim) * recoilPx + strideBob;
+          wRot = quantAim + kickPitch;
+          tipDist = 40;
+        } else {
+          // star_staff: rhythmic forward cast thrust & subtle arcane sweep!
+          const castProg =
+            isAttacking && p.attackDuration > 0
+              ? Math.sin((1 - Math.max(0, Math.min(1, p.attackSwingTimer / p.attackDuration))) * Math.PI)
+              : 0;
+          const thrustPx = castProg * 8.5 - p.recoil * 0.4;
+          const sweepRad = faceSign * castProg * 0.24;
+          wx = faceSign * 6 + Math.cos(quantAim) * thrustPx;
+          wy = -31 + Math.sin(quantAim) * thrustPx + strideBob;
+          wRot = quantAim + sweepRad;
+          tipDist = 46;
+        }
+      }
+
+      this.heldWeaponSprite.position.set(wx, wy);
+      this.heldWeaponSprite.rotation = wRot;
+      this.heldWeaponSprite.scale.set(wScale, flipY ? -wScale : wScale);
+      this.heldWeaponSprite.tint = showHurtFlash ? 0xffe4b5 : vis.weaponSpriteTint;
+
+      const tipX = wx + Math.cos(wRot) * tipDist;
+      const tipY = wy + Math.sin(wRot) * tipDist;
+
+      // Subtle living glint at the Star Staff orb tip (both Town & Dungeon!)
+      if (archetype === 'star_staff') {
+        const pulse = 0.55 + Math.sin(t * 5.2) * 0.3;
+        const tx = snapPx(tipX);
+        const ty = snapPx(tipY);
+        this.muzzleGfx.rect(tx - 4, ty - 4, 8, 8).fill({ color: vis.weaponAccentColor, alpha: 0.28 * pulse });
+        this.muzzleGfx.rect(tx - 2, ty - 2, 4, 4).fill({ color: 0xfff8dc, alpha: 0.8 * pulse });
+      }
+
+      // Weapon Enhancement / High-Rarity pixel sparkles (+4 or Epic/Legendary!)
+      if (vis.weaponEnhance >= 4 || vis.weaponRarity === 'epic' || vis.weaponRarity === 'legendary') {
+        this.sparkleCd -= safeDt;
+        if (this.sparkleCd <= 0) {
+          this.sparkleCd = vis.weaponEnhance >= 8 || vis.weaponRarity === 'legendary' ? 0.16 : 0.28;
+          this.spawnPixelDust(
+            tipX + (Math.random() - 0.5) * 10,
+            faceSign * 0.2,
+            1,
+            vis.weaponAccentColor,
+            true,
+            tipY + (Math.random() - 0.5) * 8
+          );
+        }
+      }
+
+      // Differentiated Combat Muzzle / Cast VFX per Ranged Weapon Archetype!
+      if (isDungeon && p.muzzleFlash > 0) {
+        const mx = snapPx(tipX);
+        const my = snapPx(tipY);
+        if (archetype === 'cube_gun') {
+          // Snappy cross-star laser flash
+          this.muzzleGfx.rect(mx - 6, my - 6, 12, 12).fill({ color: vis.weaponAccentColor, alpha: 0.72 });
+          this.muzzleGfx.rect(mx - 11, my - 2, 22, 4).fill({ color: 0xf6dc8d, alpha: 0.92 });
+          this.muzzleGfx.rect(mx - 2, my - 11, 4, 22).fill({ color: 0xf6dc8d, alpha: 0.92 });
+          this.muzzleGfx.rect(mx - 4, my - 4, 8, 8).fill({ color: 0xffffff, alpha: 0.98 });
+        } else if (archetype === 'alch_cannon') {
+          // Heavy fiery blast flash + pixel smoke puff!
+          this.muzzleGfx.circle(mx, my, 13).fill({ color: 0xf97316, alpha: 0.62 });
+          this.muzzleGfx.circle(mx, my, 8).fill({ color: vis.weaponAccentColor, alpha: 0.85 });
+          this.muzzleGfx.rect(mx - 5, my - 5, 10, 10).fill({ color: 0xfff8dc, alpha: 0.98 });
+          if (Math.random() < 0.6) {
+            this.spawnPixelDust(tipX, -Math.cos(wRot) * 1.4, 2, 0xc7bba6, false, tipY);
+          }
+        } else if (archetype === 'star_staff') {
+          // Concentric arcane casting seal ring at the staff crystal!
+          this.muzzleGfx.circle(mx, my, 12).stroke({ color: vis.weaponAccentColor, width: 2.2, alpha: 0.92 });
+          this.muzzleGfx.circle(mx, my, 6).fill({ color: vis.weaponAccentColor, alpha: 0.65 });
+          this.muzzleGfx.rect(mx - 3, my - 3, 6, 6).fill({ color: 0xffffff, alpha: 0.98 });
+        }
       }
     }
 
+    this.drawMasteryAura(t, vis.auraTier, vis.auraColor);
     this.stepPixelDust(safeDt, dxWorld, dyWorld);
   }
 }
