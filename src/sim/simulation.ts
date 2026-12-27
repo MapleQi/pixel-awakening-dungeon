@@ -324,6 +324,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.prevY = this.player.y;
     this.player.vx = 0;
     this.player.vy = 0;
+    this.player.aimAngle = Math.PI * 0.5;
     this.player.shield = 0;
     this.player.invulnTimer = 0;
     this.player.hurtFlash = 0;
@@ -384,6 +385,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.prevY = this.player.y;
     this.player.vx = 0;
     this.player.vy = 0;
+    this.player.aimAngle = Math.PI * 0.5;
     this.player.shield = 0;
     this.player.leechBudget = this.build.stats.maxHp * LEECH_CAP_MAX_HP_RATIO;
     this.player.invulnTimer = 0;

@@ -75,18 +75,18 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
             <h1 className="game-logo">星辉异象录</h1>
             <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="lg" />
           </div>
-          <div className="logo-en">STARLIGHT ANOMALY CHRONICLES · 32-BIT HD PIXEL ARPG</div>
+          <div className="logo-en">STARLIGHT ANOMALY CHRONICLES · 3D VOXEL ARPG</div>
 
           <p className="title-desc">
-            32位高精像素魔导动作与硬核长线养成：探索星辉学院主城、挑战 5 层星辉试炼塔，巧用主动战技与终极奥义击破首领韧性，打造洗练毕业神装，毕业后直探无尽星渊与第 99 号异象大厦。
+            3D 方块体素地牢动作与硬核长线养成：原生支持导入你的 Minecraft 皮肤与贴身外穿 3D 护甲！探索星辉学院主城、挑战 5 层试炼塔，巧用主动战技与终极奥义击破首领韧性，毕业后直探无尽星渊与第 99 号异象大厦。
           </p>
 
           <div className="title-feature-strip">
             <span style={{ animationDelay: '0.06s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_scroll" size="xs" /> 高精像素 · 8帧动作
+              <PxIcon bridge={bridge} name="icon_ui_crest" size="xs" /> 3D体素 · 原生MC换肤
             </span>
             <span style={{ animationDelay: '0.14s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" /> 战技奥义 · 首领破韧
+              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" /> 贴身护甲 · 3D雕刻神兵
             </span>
             <span style={{ animationDelay: '0.22s' }}>
               <PxIcon bridge={bridge} name="icon_ui_anvil" size="xs" /> 锻造洗练 · 3核博弈

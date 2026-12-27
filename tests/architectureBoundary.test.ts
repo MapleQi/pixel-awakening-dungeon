@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import uiAtlas from '../src/assets/ui_atlas.json';
-import v6HeroAtlas from '../src/assets/v6_hero_atlas.json';
-import v6WorldAtlas from '../src/assets/v6_world_atlas.json';
-import v6TilesetAtlas from '../src/assets/v6_tileset_atlas.json';
 import { CRAFT_RECIPES, GEM_SPECS, SHOP_OFFERS } from '../src/content/crafting/crafting';
 import { ENEMIES } from '../src/content/enemies';
 import { ITEM_SETS, ITEM_TEMPLATES, MECHANIC_RUNES } from '../src/content/items/items';
@@ -13,6 +10,7 @@ import { GEAR_CATALOG } from '../src/content/shop/gearShop';
 import { SPIRE_BLESSINGS, SPIRE_EVENTS } from '../src/content/spire/spireEvents';
 import { TITLES } from '../src/content/titles';
 import { WEAPON_ATTACK_DEFS } from '../src/content/weapons/attackDefs';
+import { VOXEL_ENTITY_KEYS } from '../src/render/voxel/voxelMobFactory';
 
 const SIM_SOURCE_MODULES = import.meta.glob('../src/sim/**/*.ts', {
   query: '?raw',
@@ -20,29 +18,13 @@ const SIM_SOURCE_MODULES = import.meta.glob('../src/sim/**/*.ts', {
   eager: true,
 }) as Record<string, string>;
 
-function collectBaseSpriteKeys(frames: Record<string, unknown>): Set<string> {
-  const baseKeys = new Set<string>();
-  for (const frameName of Object.keys(frames)) {
-    baseKeys.add(frameName);
-    const clipMatch = frameName.match(/^(.+)_(idle|walk|attack)_\d+$/);
-    if (clipMatch) {
-      baseKeys.add(clipMatch[1]);
-      continue;
-    }
-    const idxMatch = frameName.match(/^(.+)_\d+$/);
-    if (idxMatch) {
-      baseKeys.add(idxMatch[1]);
-    }
-  }
-  return baseKeys;
-}
-
-describe('V4 Architecture Boundaries & Referential Integrity', () => {
-  it('enforces 100% pure headless simulation in src/sim/ (zero Pixi, React, UI, Audio, or DOM imports)', () => {
+describe('V6 3D Voxel Architecture Boundaries & Referential Integrity', () => {
+  it('enforces 100% pure headless simulation in src/sim/ (zero Three, Pixi, React, UI, Audio, or DOM imports)', () => {
     const entries = Object.entries(SIM_SOURCE_MODULES);
     expect(entries.length).toBeGreaterThanOrEqual(15);
 
     const forbiddenPatterns: Array<{ label: string; regex: RegExp }> = [
+      { label: 'three import', regex: /from\s+['"]three(\/|['"])/ },
       { label: 'pixi.js import', regex: /from\s+['"]pixi\.js['"]/ },
       { label: 'react import', regex: /from\s+['"]react(-dom)?['"]/ },
       { label: 'render layer import', regex: /from\s+['"][^'"]*\/render(\/|['"])/ },
@@ -65,10 +47,8 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
     expect(violations).toEqual([]);
   });
 
-  it('validates complete referential integrity across Acts, Town, Chapters, Items, Recipes, Enemies, Quests, and V6 Split Atlases', () => {
+  it('validates complete referential integrity across Acts, Town, Chapters, Items, Recipes, Enemies, Quests, UI Atlas, and 3D Voxel Registry', () => {
     const uiFrames = new Set(Object.keys(uiAtlas.frames));
-    const act1Sprites = collectBaseSpriteKeys({ ...v6HeroAtlas.frames, ...v6WorldAtlas.frames });
-    expect(Object.keys(v6TilesetAtlas.frames).length).toBe(18);
     const allMaterials = getAllMaterials();
     const itemById = new Map(ITEM_TEMPLATES.map((t) => [t.id, t]));
     const petById = new Set(PETS.map((p) => p.id));
@@ -79,13 +59,13 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
     expect(acts.length).toBeGreaterThanOrEqual(1);
 
     for (const act of acts) {
-      // Town NPCs & architectural props must resolve in split atlas
+      // Town NPCs & architectural props must resolve in the 3D Voxel Entity Factory
       expect(act.townDef.npcs.length).toBeGreaterThan(0);
       for (const npc of act.townDef.npcs) {
-        expect(act1Sprites.has(npc.spriteKey), `Town NPC sprite missing: ${npc.spriteKey}`).toBe(true);
+        expect(VOXEL_ENTITY_KEYS.has(npc.spriteKey), `Town NPC 3D rig missing: ${npc.spriteKey}`).toBe(true);
       }
       for (const prop of act.townDef.decorProps) {
-        expect(act1Sprites.has(prop.spriteKey), `Town prop sprite missing: ${prop.spriteKey}`).toBe(true);
+        expect(VOXEL_ENTITY_KEYS.has(prop.spriteKey), `Town prop 3D rig missing: ${prop.spriteKey}`).toBe(true);
       }
 
       // Materials must resolve UI icons
@@ -111,16 +91,16 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
       }
     }
 
-    // Enemies
+    // All 9 Dungeon Monsters & 4 Giant Bosses must have 3D Voxel rigs
     for (const enemy of Object.values(ENEMIES)) {
-      expect(act1Sprites.has(enemy.spriteKey), `Enemy sprite missing: ${enemy.spriteKey}`).toBe(true);
+      expect(VOXEL_ENTITY_KEYS.has(enemy.spriteKey), `Enemy 3D rig missing: ${enemy.spriteKey}`).toBe(true);
     }
 
     // Items & Weapons
     for (const tpl of ITEM_TEMPLATES) {
       expect(uiFrames.has(tpl.iconKey), `Item icon missing in ui_atlas: ${tpl.iconKey}`).toBe(true);
       if (tpl.spriteKey) {
-        expect(act1Sprites.has(tpl.spriteKey), `Weapon sprite missing in act1_atlas: ${tpl.spriteKey}`).toBe(true);
+        expect(VOXEL_ENTITY_KEYS.has(tpl.spriteKey), `Weapon 3D rig missing: ${tpl.spriteKey}`).toBe(true);
       }
       if (tpl.setId) {
         expect(ITEM_SETS[tpl.setId], `Set missing for item ${tpl.id}: ${tpl.setId}`).toBeDefined();
@@ -164,14 +144,9 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
     }
     expect(uiFrames.has('icon_ui_armory')).toBe(true);
 
-    // Verify V6 20-frame Hero animation clips & core world entities
-    for (let i = 0; i < 4; i++) expect(v6HeroAtlas.frames).toHaveProperty(`hero_idle_${i}`);
-    for (let i = 0; i < 8; i++) expect(v6HeroAtlas.frames).toHaveProperty(`hero_run_${i}`);
-    for (const k of ['hero_atk1_0', 'hero_atk1_1', 'hero_atk2_0', 'hero_atk2_1', 'hero_atk3_0', 'hero_atk3_1', 'hero_dash_0', 'hero_cast_0', 'student_0']) {
-      expect(v6HeroAtlas.frames, `Missing V6 Hero frame ${k}`).toHaveProperty(k);
-    }
-    for (const k of ['npc_mentor_0', 'npc_blacksmith_0', 'npc_merchant_0', 'npc_armorer_0', 'wpn_pen_blade_0', 'wpn_cube_gun_0', 'wpn_alch_cannon_0', 'wpn_star_staff_0', 'portal_blackhole_0', 'portal_dungeon_0', 'portal_tower_0']) {
-      expect(v6WorldAtlas.frames, `Missing V6 World sprite ${k}`).toHaveProperty(k);
+    // Core 3D world portals & interactive props
+    for (const k of ['student', 'portal_blackhole', 'portal_dungeon', 'portal_tower', 'crate', 'chest', 'shrine', 'lamp']) {
+      expect(VOXEL_ENTITY_KEYS.has(k), `Core 3D entity missing: ${k}`).toBe(true);
     }
 
     // Runes, Gems, Spire Events & Blessings, Pets, Quests
@@ -188,11 +163,11 @@ describe('V4 Architecture Boundaries & Referential Integrity', () => {
       expect(uiFrames.has(bl.iconKey), `Spire blessing icon missing: ${bl.iconKey}`).toBe(true);
     }
     for (const pet of PETS) {
-      expect(act1Sprites.has(pet.spriteKey), `Pet sprite missing: ${pet.spriteKey}`).toBe(true);
+      expect(VOXEL_ENTITY_KEYS.has(pet.spriteKey), `Pet 3D rig missing: ${pet.spriteKey}`).toBe(true);
     }
     for (const quest of MAIN_QUESTS) {
       for (const line of [...quest.introDialogue, ...quest.completeDialogue]) {
-        expect(act1Sprites.has(line.avatarKey), `Quest dialogue avatar missing: ${line.avatarKey}`).toBe(true);
+        expect(VOXEL_ENTITY_KEYS.has(line.avatarKey), `Quest dialogue avatar missing: ${line.avatarKey}`).toBe(true);
       }
       if (quest.rewards.materials) {
         for (const matId of Object.keys(quest.rewards.materials)) {

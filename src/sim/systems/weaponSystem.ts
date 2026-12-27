@@ -44,12 +44,9 @@ export function performWeaponAttack(ctx: SimContext): void {
   p.attackSwingTimer = swingDur;
   p.attackSwingDir = comboIdx === 1 ? -1 : 1;
 
-  // Tactile ARPG forward combat footwork step on every melee strike (stronger lunge on Hit 3 Finisher!)
-  if (isMelee && p.dashTime <= 0) {
-    const lungeSpd = isFinisher ? 260 : 155;
-    p.lungeVx = Math.cos(p.aimAngle) * lungeSpd;
-    p.lungeVy = Math.sin(p.aimAngle) * lungeSpd;
-  }
+  // Keep basic sword swings cleanly in place (no unwanted forward push into enemy hitboxes!)
+  p.lungeVx = 0;
+  p.lungeVy = 0;
 
   const effectCtx = createEffectContext(`weapon_${def.archetype}`, ['primary'], 1.0);
   ctx.emit({ type: 'sfx', name: isFinisher ? 'crit' : def.sfx });

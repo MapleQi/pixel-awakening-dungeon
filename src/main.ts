@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AudioEngine } from './audio/audioEngine';
 import { InputManager } from './platform/inputManager';
 import { SaveManager } from './platform/saveManager';
-import { PixiRenderer } from './render/pixiRenderer';
+import { VoxelRenderer } from './render/voxel/voxelRenderer';
 import { GameSimulation } from './sim/simulation';
 import { App } from './ui/App';
 import { GameBridge } from './ui/gameBridge';
@@ -16,7 +16,7 @@ async function bootstrap(): Promise<void> {
   const save = new SaveManager();
   const audio = new AudioEngine();
   const sim = new GameSimulation(save.profile);
-  const renderer = new PixiRenderer();
+  const renderer = new VoxelRenderer();
   await renderer.init(canvas);
 
   let bridge!: GameBridge;

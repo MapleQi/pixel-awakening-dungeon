@@ -21,6 +21,7 @@ export function stepTown(ctx: SimContext, dt: number, input: InputState): void {
   if (mag > 0.05) {
     p.vx = (input.moveX / mag) * spd;
     p.vy = (input.moveY / mag) * spd;
+    p.aimAngle = Math.atan2(p.vy, p.vx);
     p.facingLeft = p.vx < -10;
     p.animTimer += dt * 7;
   } else {

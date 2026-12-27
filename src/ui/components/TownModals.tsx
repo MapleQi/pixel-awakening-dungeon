@@ -782,8 +782,31 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
                 );
               })}
             </div>
+            <div className="vol-row" style={{ marginTop: 6 }}>
+              <span className="vol-lbl inline-pair">
+                <PxIcon bridge={bridge} name="icon_ui_gear" size="xs" />
+                <span>3D 清晰度</span>
+              </span>
+              <div className="view-preset-row" style={{ flex: 1, marginTop: 0 }}>
+                {(
+                  [
+                    { label: '1.0× 流畅', val: 1.0 },
+                    { label: '1.25× 推荐', val: 1.25 },
+                    { label: '1.5× 锐利', val: 1.5 },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.val}
+                    className={`mini-btn ${Math.abs(bridge.renderer.renderDpr - opt.val) < 0.05 ? 'accent' : ''}`}
+                    onClick={() => bridge.setRenderDpr(opt.val)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="view-hint-txt">
-              数值越小镜头越近（人物更大、跟随感更强），数值越大视野范围越广。大厅与试炼塔均实时跟随主角移动。
+              数值越小镜头越近（人物更大、更贴身），数值越大视野越广；若电脑帧率偏低可将 3D 清晰度切至 1.0× 流畅档。
             </div>
           </div>
 

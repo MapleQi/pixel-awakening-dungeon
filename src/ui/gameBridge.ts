@@ -9,7 +9,8 @@ import {
 } from '../content/shop/gearShop';
 import { InputManager } from '../platform/inputManager';
 import { SaveManager } from '../platform/saveManager';
-import { PixiRenderer } from '../render/pixiRenderer';
+import { McSkinPresetId } from '../render/voxel/mcSkinLoader';
+import { RenderDprSetting, VoxelRenderer } from '../render/voxel/voxelRenderer';
 import { Difficulty } from '../sim/core/types';
 import {
   craftFromRecipe,
@@ -81,7 +82,7 @@ export class GameBridge {
 
   constructor(
     public readonly sim: GameSimulation,
-    public readonly renderer: PixiRenderer,
+    public readonly renderer: VoxelRenderer,
     public readonly audio: AudioEngine,
     public readonly input: InputManager,
     public readonly save: SaveManager
@@ -195,6 +196,7 @@ export class GameBridge {
     fn();
     syncAchievementTitles(this.sim.profile);
     this.sim.syncBuildFromProfile(this.sim.sceneMode === 'dungeon');
+    this.renderer.refreshHeroPortrait(this.sim);
     const afterCp = this.sim.build.combatPower;
     if (afterCp !== beforeCp) {
       this.cpDeltaBanner = { id: this.seq++, delta: afterCp - beforeCp };
@@ -215,6 +217,7 @@ export class GameBridge {
     this.settlement = null;
     this.modal = 'none';
     this.sim.enterTown();
+    this.renderer.refreshHeroPortrait(this.sim);
     if (returningFromDungeon || this.featuredGearStock.length === 0) {
       this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
     }
@@ -365,6 +368,61 @@ export class GameBridge {
 
   setCameraViewSize(size: number): void {
     this.renderer.setCameraViewSize(size);
+    this.notify();
+  }
+
+  setRenderDpr(dpr: RenderDprSetting): void {
+    this.renderer.setRenderDpr(dpr);
+    this.showToast(`3D 渲染清晰度已切换为 ${dpr.toFixed(2).replace(/\.00$/, '.0')}×`, true);
+    this.notify();
+  }
+
+  async setMcSkinPreset(preset: McSkinPresetId): Promise<void> {
+    await this.renderer.setMcSkinPreset(preset);
+    this.audio.play('pickup');
+    const label = preset === 'user_hoodie' ? '经典卫衣耳机皮肤' : preset === 'academy' ? '星辉学院默认皮肤' : '自定义 MC 皮肤';
+    this.showToast(`已切换为【${label}】！`, true);
+    this.notify();
+  }
+
+  async uploadCustomMcSkin(file: File): Promise<void> {
+    if (!file.type.startsWith('image/')) {
+      this.showToast('请选择标准的 PNG 格式 Minecraft 皮肤贴图（64×64 或 64×32）', false);
+      return;
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = (err) => reject(err);
+      reader.readAsDataURL(file);
+    }).catch(() => '');
+    if (!dataUrl) {
+      this.showToast('读取皮肤图片失败，请重试', false);
+      return;
+    }
+    const res = await this.renderer.setCustomMcSkinDataUrl(dataUrl);
+    if (res.ok) {
+      this.audio.play('loot_rare');
+      const armTag = res.isSlim ? 'Alex 3px 细臂' : 'Steve 4px 标准臂';
+      const fmtTag = res.isLegacy64x32 ? '64×32 经典版' : '64×64 双层版';
+      this.showToast(`MC 皮肤换装成功！已自动识别：${armTag} · ${fmtTag}`, true);
+    } else {
+      this.showToast('无法解析该图片为 Minecraft 皮肤，请换一张 PNG 试试', false);
+    }
+    this.notify();
+  }
+
+  setShowSkinOverlay(show: boolean): void {
+    this.renderer.setShowSkinOverlay(show);
+    this.audio.play('pickup');
+    this.notify();
+  }
+
+  setHideOuterArmor(hide: boolean): void {
+    this.renderer.setHideOuterArmor(hide);
+    this.renderer.refreshHeroPortrait(this.sim);
+    this.audio.play('pickup');
+    this.showToast(hide ? '已隐藏外穿护甲（纯展示你的 MC 皮肤）' : '已开启贴身 3D 外穿护甲展示', true);
     this.notify();
   }
 

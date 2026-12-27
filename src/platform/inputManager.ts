@@ -178,7 +178,7 @@ export class InputManager {
       else if (e.button === 2) this.skillBufferSec = 0.16;
     });
 
-    this.canvas.addEventListener('pointermove', (e) => {
+    window.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
       this.mouseScreenX = e.clientX;
       this.mouseScreenY = e.clientY;

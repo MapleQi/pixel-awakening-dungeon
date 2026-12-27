@@ -74,7 +74,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               <div className="hp-fill" style={{ width: `${hpPct}%` }} />
               {shieldPct > 0 && <div className="shield-fill" style={{ width: `${shieldPct}%` }} />}
               <span className="hp-txt">
-                {Math.ceil(sim.player.hp)} / {Math.round(b.stats.maxHp)}
+                {Math.min(Math.round(b.stats.maxHp), Math.ceil(sim.player.hp))} / {Math.round(b.stats.maxHp)}
               </span>
             </div>
             <div className="currency-row">

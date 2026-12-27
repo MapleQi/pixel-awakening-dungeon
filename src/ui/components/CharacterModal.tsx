@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { GEM_SPECS } from '../../content/crafting/crafting';
 import { getItemTemplate, ITEM_SETS, MECHANIC_RUNES, RARITY_META, SLOT_LABELS } from '../../content/items/items';
 import { TACTICAL_SKILL_LIST, ULTIMATE_SKILL_LIST } from '../../content/skills/skills';
@@ -28,6 +28,9 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
   const b = sim.build;
   const [selectedUid, setSelectedUid] = useState<string | null>(p.inventory[0]?.uid ?? p.equipped.weapon?.uid ?? null);
   const [filterSlot, setFilterSlot] = useState<'all' | EquipSlot>('all');
+  const skinInputRef = useRef<HTMLInputElement | null>(null);
+  const skinPrefs = renderer.mcSkinPrefs;
+  const skinSummary = renderer.getSkinSummary();
 
   const equippedList = SLOTS.map((s) => p.equipped[s]).filter((x): x is ItemInstance => Boolean(x));
   const selectedItem =
@@ -103,6 +106,65 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                   </button>
                 );
               })}
+            </div>
+
+            <div className="sec-label row-between">
+              <span>Minecraft 皮肤与外穿护甲</span>
+              <span className="num-font" style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                {skinSummary.isSlim ? 'Alex 3px' : 'Steve 4px'} · {skinSummary.isLegacy64x32 ? '64×32' : '64×64'}
+              </span>
+            </div>
+            <div className="mc-skin-card">
+              <div className="mc-skin-preview">
+                <img src={renderer.assets.getIconUrl('student')} alt="3D角色皮肤" />
+              </div>
+              <div className="mc-skin-controls">
+                <div className="mc-skin-btn-row">
+                  <button
+                    className={`mini-btn ${skinPrefs.preset === 'user_hoodie' ? 'accent' : ''}`}
+                    onClick={() => void bridge.setMcSkinPreset('user_hoodie')}
+                  >
+                    经典卫衣皮肤
+                  </button>
+                  <button
+                    className={`mini-btn ${skinPrefs.preset === 'academy' ? 'accent' : ''}`}
+                    onClick={() => void bridge.setMcSkinPreset('academy')}
+                  >
+                    学院见习皮肤
+                  </button>
+                  <button
+                    className={`mini-btn ${skinPrefs.preset === 'custom' ? 'accent' : ''}`}
+                    onClick={() => skinInputRef.current?.click()}
+                  >
+                    导入 MC 皮肤(.png)
+                  </button>
+                  <input
+                    ref={skinInputRef}
+                    type="file"
+                    accept="image/png"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void bridge.uploadCustomMcSkin(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+                <div className="mc-skin-btn-row">
+                  <button
+                    className={`mini-btn ${!skinPrefs.hideOuterArmor ? 'accent' : ''}`}
+                    onClick={() => bridge.setHideOuterArmor(!skinPrefs.hideOuterArmor)}
+                  >
+                    {skinPrefs.hideOuterArmor ? '外穿护甲：隐藏(纯皮肤)' : '外穿护甲：贴身显示'}
+                  </button>
+                  <button
+                    className={`mini-btn ${skinPrefs.showOverlay ? 'accent' : ''}`}
+                    onClick={() => bridge.setShowSkinOverlay(!skinPrefs.showOverlay)}
+                  >
+                    皮肤二层：{skinPrefs.showOverlay ? '开' : '关'}
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="sec-label row-between">
