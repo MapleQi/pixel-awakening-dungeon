@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import heroAcademySkinUrl from '../../assets/skins/hero_academy.png';
 import userDefaultSkinUrl from '../../assets/user_mc_skin.png';
 import { SimPresentationEvent } from '../../sim/core/types';
 import { GameSimulation } from '../../sim/simulation';
@@ -14,7 +15,7 @@ import {
   saveMcSkinPrefs,
 } from './mcSkinLoader';
 import { resolveHeroVoxelConfig, VoxelHeroRig } from './voxelHeroRig';
-import { createVoxelEntityRig, VoxelRigHandle } from './voxelMobFactory';
+import { createVoxelEntityRig, preloadNpcSkins, VoxelRigHandle } from './voxelMobFactory';
 import { disposeSubtreeGeometries } from './voxelOpt';
 import {
   buildDungeonVoxelWorld,
@@ -243,7 +244,7 @@ export class VoxelRenderer {
     this.scene.add(this.heroRig.root);
     this.scene.add(this.vfx.group);
 
-    await this.applySavedMcSkin();
+    await Promise.all([this.applySavedMcSkin(), preloadNpcSkins()]);
     this.bakeAllEntityPortraits();
 
     window.addEventListener('resize', () => this.resize());
@@ -260,7 +261,8 @@ export class VoxelRenderer {
         const img = await loadImageFromUrl(userDefaultSkinUrl);
         this.heroRig.setMinecraftSkin(img);
       } else {
-        this.heroRig.setMinecraftSkin(createAcademyDefaultMcSkinCanvas());
+        const img = await loadImageFromUrl(heroAcademySkinUrl);
+        this.heroRig.setMinecraftSkin(img);
       }
     } catch {
       this.heroRig.setMinecraftSkin(createAcademyDefaultMcSkinCanvas());

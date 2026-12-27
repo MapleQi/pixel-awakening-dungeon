@@ -1,0 +1,4 @@
+﻿Repository: https://github.com/BLCNYY/minecraft-skin-maker
+Commit: 49a86798d0112fb39e1f1124e8cf6b82aaec10ba
+License: MIT (code, docs, reusable templates; examples/og excluded and not copied)
+Installed path: .agents/skills/minecraft-skin-maker

@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import npcArmorerSkinUrl from '../../assets/skins/npc_armorer.png';
+import npcBlacksmithSkinUrl from '../../assets/skins/npc_blacksmith.png';
+import npcMentorSkinUrl from '../../assets/skins/npc_mentor.png';
+import npcMerchantSkinUrl from '../../assets/skins/npc_merchant.png';
+import { loadImageFromUrl, MinecraftSkinBundle, parseMinecraftSkin } from './mcSkinLoader';
 import { buildMergedSculpt, SculptPart } from './voxelOpt';
 import { createBookshelfMaterial, createCrateMaterial, makeMaterialFromGrid } from './voxelTextures';
 
@@ -143,7 +148,188 @@ function makeSimpleFaceMat(key: string, skin: string, hair: string, eye: string,
   );
 }
 
-// ==================== 1. TOWN NPCs & PORTALS ====================
+// ==================== 1. TOWN NPCs (FULL 64x64 2-LAYER MC SKINS!) & PORTALS ====================
+
+const NPC_SKIN_URLS: Record<string, string> = {
+  npc_mentor: npcMentorSkinUrl,
+  npc_blacksmith: npcBlacksmithSkinUrl,
+  npc_armorer: npcArmorerSkinUrl,
+  npc_merchant: npcMerchantSkinUrl,
+};
+
+const cachedNpcSkins = new Map<string, MinecraftSkinBundle>();
+
+/**
+ * Preloads and parses all 4 Town NPC 64x64 double-layer MC skins once at renderer startup.
+ * Automatically supports Classic 4px (Erwin/Hawk/Baron) and Slim 3px Alex arms (Lina)!
+ */
+export async function preloadNpcSkins(): Promise<void> {
+  await Promise.all(
+    Object.entries(NPC_SKIN_URLS).map(async ([key, url]) => {
+      if (cachedNpcSkins.has(key)) return;
+      try {
+        const img = await loadImageFromUrl(url);
+        cachedNpcSkins.set(key, parseMinecraftSkin(img));
+      } catch {
+        // Fallback to procedural humanoid if image fails
+      }
+    })
+  );
+}
+
+function makeSharedSkinMesh(geo: THREE.BufferGeometry, mat: THREE.Material, castShadow = true): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = castShadow;
+  m.receiveShadow = true;
+  m.userData.sharedGeo = true;
+  return m;
+}
+
+function buildMcSkinHumanoidNpc(
+  skin: MinecraftSkinBundle,
+  opts?: {
+    headAddon?: THREE.Object3D;
+    rightHandProp?: THREE.Object3D;
+    leftHandProp?: THREE.Object3D;
+    floatingProp?: THREE.Object3D;
+    shatterColors?: number[];
+  }
+): VoxelRigHandle {
+  const root = new THREE.Group();
+  const hipPivot = new THREE.Group();
+  hipPivot.position.set(0, 12 * U, 0);
+  root.add(hipPivot);
+
+  const g = skin.geometries;
+  const armPivotX = skin.isSlim ? 5.55 * U : 6.05 * U;
+
+  // Legs (2-segment seamless standing posture)
+  const rLeg = new THREE.Group();
+  rLeg.position.set(-2.05 * U, 0, 0);
+  const rThigh = makeSharedSkinMesh(g.rLegUpper, skin.baseMat);
+  rThigh.position.y = -3 * U;
+  const rShin = makeSharedSkinMesh(g.rLegLower, skin.baseMat);
+  rShin.position.y = -9 * U;
+  rLeg.add(rThigh, rShin);
+  if (skin.hasRightPants) {
+    const p1 = makeSharedSkinMesh(g.rPantsUpper, skin.overlayMat, false);
+    p1.position.y = -3 * U;
+    const p2 = makeSharedSkinMesh(g.rPantsLower, skin.overlayMat, false);
+    p2.position.y = -9 * U;
+    rLeg.add(p1, p2);
+  }
+
+  const lLeg = new THREE.Group();
+  lLeg.position.set(2.05 * U, 0, 0);
+  const lThigh = makeSharedSkinMesh(g.lLegUpper, skin.baseMat);
+  lThigh.position.y = -3 * U;
+  const lShin = makeSharedSkinMesh(g.lLegLower, skin.baseMat);
+  lShin.position.y = -9 * U;
+  lLeg.add(lThigh, lShin);
+  if (skin.hasLeftPants) {
+    const p1 = makeSharedSkinMesh(g.lPantsUpper, skin.overlayMat, false);
+    p1.position.y = -3 * U;
+    const p2 = makeSharedSkinMesh(g.lPantsLower, skin.overlayMat, false);
+    p2.position.y = -9 * U;
+    lLeg.add(p1, p2);
+  }
+  hipPivot.add(rLeg, lLeg);
+
+  // Torso + 2nd Jacket Layer
+  const torsoPivot = new THREE.Group();
+  const torsoMesh = makeSharedSkinMesh(g.torso, skin.baseMat);
+  torsoMesh.position.y = 6 * U;
+  torsoPivot.add(torsoMesh);
+  if (skin.hasJacket) {
+    const jacketMesh = makeSharedSkinMesh(g.jacket, skin.overlayMat, false);
+    jacketMesh.position.y = 6 * U;
+    torsoPivot.add(jacketMesh);
+  }
+  hipPivot.add(torsoPivot);
+
+  // Head + 2nd Hat/Hair/Goggles/Monocle Layer
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 12.05 * U, 0);
+  const headMesh = makeSharedSkinMesh(g.head, skin.baseMat);
+  headMesh.position.y = 4 * U;
+  headPivot.add(headMesh);
+  if (skin.hasHat) {
+    const hatMesh = makeSharedSkinMesh(g.hat, skin.overlayMat, false);
+    hatMesh.position.y = 4 * U;
+    headPivot.add(hatMesh);
+  }
+  if (opts?.headAddon) headPivot.add(opts.headAddon);
+  torsoPivot.add(headPivot);
+
+  // Right Arm (-X) + Optional Held Tool
+  const rArmPivot = new THREE.Group();
+  rArmPivot.position.set(-armPivotX, 10.3 * U, 0);
+  const rUA = makeSharedSkinMesh(g.rArmUpper, skin.baseMat);
+  rUA.position.y = -2.0 * U;
+  const rFA = makeSharedSkinMesh(g.rArmLower, skin.baseMat);
+  rFA.position.y = -7.7 * U;
+  rArmPivot.add(rUA, rFA);
+  if (skin.hasRightSleeve) {
+    const s1 = makeSharedSkinMesh(g.rSleeveUpper, skin.overlayMat, false);
+    s1.position.y = -2.0 * U;
+    const s2 = makeSharedSkinMesh(g.rSleeveLower, skin.overlayMat, false);
+    s2.position.y = -7.7 * U;
+    rArmPivot.add(s1, s2);
+  }
+  if (opts?.rightHandProp) {
+    opts.rightHandProp.position.set(0, -9.8 * U, 1.5 * U);
+    rArmPivot.add(opts.rightHandProp);
+  }
+
+  // Left Arm (+X) + Optional Held Tool
+  const lArmPivot = new THREE.Group();
+  lArmPivot.position.set(armPivotX, 10.3 * U, 0);
+  const lUA = makeSharedSkinMesh(g.lArmUpper, skin.baseMat);
+  lUA.position.y = -2.0 * U;
+  const lFA = makeSharedSkinMesh(g.lArmLower, skin.baseMat);
+  lFA.position.y = -7.7 * U;
+  lArmPivot.add(lUA, lFA);
+  if (skin.hasLeftSleeve) {
+    const s1 = makeSharedSkinMesh(g.lSleeveUpper, skin.overlayMat, false);
+    s1.position.y = -2.0 * U;
+    const s2 = makeSharedSkinMesh(g.lSleeveLower, skin.overlayMat, false);
+    s2.position.y = -7.7 * U;
+    lArmPivot.add(s1, s2);
+  }
+  if (opts?.leftHandProp) {
+    opts.leftHandProp.position.set(0, -9.8 * U, 1.5 * U);
+    lArmPivot.add(opts.leftHandProp);
+  }
+
+  torsoPivot.add(rArmPivot, lArmPivot);
+
+  if (opts?.floatingProp) {
+    torsoPivot.add(opts.floatingProp);
+  }
+
+  const hasRightProp = Boolean(opts?.rightHandProp);
+  const hasLeftProp = Boolean(opts?.leftHandProp);
+
+  return {
+    root,
+    shatterColors: opts?.shatterColors ?? [0xd4a246, 0x38bdf8],
+    height: 2.3,
+    update: (_dt, time) => {
+      const b = Math.sin(time * 2.3);
+      hipPivot.position.y = 12 * U + b * 0.018;
+      headPivot.rotation.y = Math.sin(time * 1.15) * 0.14;
+      headPivot.rotation.x = Math.sin(time * 1.8) * 0.035;
+      rArmPivot.rotation.x = (hasRightProp ? -0.52 : -0.1) + b * 0.05;
+      rArmPivot.rotation.z = 0.09;
+      lArmPivot.rotation.x = (hasLeftProp ? -0.52 : -0.06) - b * 0.05;
+      lArmPivot.rotation.z = -0.09;
+      if (opts?.floatingProp) {
+        opts.floatingProp.position.y = 12.5 * U + Math.sin(time * 3.2) * 0.09;
+        opts.floatingProp.rotation.y = time * 0.95;
+      }
+    },
+  };
+}
 
 function buildHumanoidNpc(opts: {
   key: string;
@@ -1156,7 +1342,17 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
         { geo: new THREE.BoxGeometry(0.26, 0.05, 0.34), mat: MATS.parchment, pos: [0.14, 0, 0], rot: [0, 0, -0.28] },
         { geo: new THREE.OctahedronGeometry(0.09, 0), mat: MATS.cyanGlow, pos: [0, 0.14, 0] },
       ]);
-      book.position.set(0.65, 1.5, 0.25);
+      book.position.set(0.68, 0.85, 0.26);
+      const mcSkin = cachedNpcSkins.get('npc_mentor');
+      if (mcSkin) {
+        const hat = buildMergedSculpt([
+          { geo: new THREE.BoxGeometry(11.6 * U, 0.85 * U, 11.6 * U), mat: MATS.navy, pos: [0, 8.5 * U, 0] },
+          { geo: new THREE.BoxGeometry(9.3 * U, 1.3 * U, 9.3 * U), mat: MATS.crimson, pos: [0, 9.4 * U, 0] },
+          { geo: new THREE.BoxGeometry(6.8 * U, 3.0 * U, 6.8 * U), mat: MATS.navy, pos: [0, 11.4 * U, -0.3 * U], rot: [-0.14, 0, 0] },
+          { geo: new THREE.BoxGeometry(3.8 * U, 2.6 * U, 3.8 * U), mat: MATS.navy, pos: [0, 13.7 * U, -1.1 * U], rot: [-0.34, 0, 0] },
+        ]);
+        return buildMcSkinHumanoidNpc(mcSkin, { headAddon: hat, floatingProp: book, shatterColors: [0x1e2e5c, 0xd9a53b] });
+      }
       return buildHumanoidNpc({
         key: 'mentor',
         robeMat: MATS.navy,
@@ -1173,7 +1369,16 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
         floatingProp: book,
       });
     }
-    case 'npc_blacksmith':
+    case 'npc_blacksmith': {
+      const mcSkin = cachedNpcSkins.get('npc_blacksmith');
+      if (mcSkin) {
+        const hammer = buildMergedSculpt([
+          { geo: new THREE.BoxGeometry(1.2 * U, 1.2 * U, 9.5 * U), mat: MATS.wood, pos: [0, 0, 3.2 * U] },
+          { geo: new THREE.BoxGeometry(4.4 * U, 3.4 * U, 3.4 * U), mat: MATS.darkIron, pos: [0, 0, 8.2 * U] },
+          { geo: new THREE.BoxGeometry(4.6 * U, 0.8 * U, 1.0 * U), mat: MATS.copper, pos: [0, 0, 8.2 * U] },
+        ]);
+        return buildMcSkinHumanoidNpc(mcSkin, { rightHandProp: hammer, shatterColors: [0x59321b, 0xd99438] });
+      }
       return buildHumanoidNpc({
         key: 'blacksmith',
         robeMat: MATS.leather,
@@ -1186,12 +1391,20 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
           { geo: new THREE.BoxGeometry(8.8 * U, 1.8 * U, 8.8 * U), mat: MATS.copper, pos: [0, 31.2 * U, 0] },
           { geo: new THREE.BoxGeometry(2.2 * U, 2.2 * U, 1.2 * U), mat: MATS.amberGlow, pos: [-2 * U, 31.2 * U, 4.4 * U] },
           { geo: new THREE.BoxGeometry(2.2 * U, 2.2 * U, 1.2 * U), mat: MATS.amberGlow, pos: [2 * U, 31.2 * U, 4.4 * U] },
-          // Forging hammer in right hand
           { geo: new THREE.BoxGeometry(1.2 * U, 11 * U, 1.2 * U), mat: MATS.wood, pos: [-6.6 * U, 15 * U, 4.5 * U], rot: [0.9, 0, 0] },
           { geo: new THREE.BoxGeometry(4.2 * U, 3.2 * U, 5.2 * U), mat: MATS.darkIron, pos: [-6.6 * U, 18.2 * U, 8.6 * U] },
         ],
       });
-    case 'npc_merchant':
+    }
+    case 'npc_merchant': {
+      const mcSkin = cachedNpcSkins.get('npc_merchant');
+      if (mcSkin) {
+        const potion = buildMergedSculpt([
+          { geo: new THREE.BoxGeometry(2.4 * U, 2.8 * U, 2.4 * U), mat: MATS.greenGlow, pos: [0, 0.6 * U, 1.8 * U] },
+          { geo: new THREE.BoxGeometry(1.2 * U, 1.1 * U, 1.2 * U), mat: MATS.wood, pos: [0, 2.4 * U, 1.8 * U] },
+        ]);
+        return buildMcSkinHumanoidNpc(mcSkin, { leftHandProp: potion, shatterColors: [0x1d6b4a, 0x4ade80] });
+      }
       return buildHumanoidNpc({
         key: 'merchant',
         robeMat: MATS.emerald,
@@ -1204,7 +1417,12 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
           { geo: new THREE.BoxGeometry(2.6 * U, 3.4 * U, 2.6 * U), mat: MATS.greenGlow, pos: [5.5 * U, 13.8 * U, 2.8 * U] },
         ],
       });
-    case 'npc_armorer':
+    }
+    case 'npc_armorer': {
+      const mcSkin = cachedNpcSkins.get('npc_armorer');
+      if (mcSkin) {
+        return buildMcSkinHumanoidNpc(mcSkin, { shatterColors: [0x4d1e4a, 0xdba73d] });
+      }
       return buildHumanoidNpc({
         key: 'armorer',
         robeMat: MATS.plum,
@@ -1219,6 +1437,7 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
           { geo: new THREE.BoxGeometry(8.8 * U, 1.8 * U, 8.8 * U), mat: MATS.gold, pos: [0, 32.0 * U, 0] },
         ],
       });
+    }
     case 'portal_dungeon':
       return buildPortalDungeon();
     case 'portal_tower':
