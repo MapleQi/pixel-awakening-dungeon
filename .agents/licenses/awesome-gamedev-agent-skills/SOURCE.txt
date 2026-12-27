@@ -1,0 +1,4 @@
+﻿Upstream: https://github.com/gamedev-skills/awesome-gamedev-agent-skills
+Commit: 2edd54a
+License: Apache-2.0
+Installed Skills (22): ai-behavior-trees-utility-ai audio-design camera-systems create-game-assets dialogue-systems game-ai game-docs game-feel game-loop game-ui-ux game-visuals input-systems level-design performance-optimization physics-tuning pixijs-rendering procedural-gen roguelike rpg save-systems shader-programming web-game-playtest
