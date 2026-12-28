@@ -3899,6 +3899,20 @@ button {
 }
 
 
+html,
+body {
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+
 /* ==================== CHAPTER 1 BENCHMARK ADDITIONS (PARCHMENT & BRASS) ==================== */
 .starter-weapon-grid {
   display: grid;

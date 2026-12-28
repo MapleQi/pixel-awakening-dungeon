@@ -199,7 +199,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
               ))}
             </div>
 
-            <div className="sec-label">主动战技 [右键/1] 与终极奥义 [T]</div>
+            <div className="sec-label">主动战技 [Shift/1/右键] 与终极奥义 [T]</div>
             <div className="skill-loadout-box">
               <div className="skill-row-group">
                 {TACTICAL_SKILL_LIST.map((sk) => {

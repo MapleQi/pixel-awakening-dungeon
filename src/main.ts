@@ -45,6 +45,14 @@ async function bootstrap(): Promise<void> {
 
   bridge = new GameBridge(sim, renderer, audio, input, save);
 
+  // Guard against accidental tab close from Edge / browser mouse gestures during active play!
+  window.addEventListener('beforeunload', (e) => {
+    if (sim.sceneMode === 'dungeon' || sim.sceneMode === 'town') {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
   // Portrait Orientation Guard (automatically pauses dungeon combat if mobile is held upright!)
   const checkOrientation = () => {
     const isNarrowPortrait = window.innerWidth < window.innerHeight && window.innerWidth < 900;

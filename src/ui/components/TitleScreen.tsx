@@ -125,7 +125,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
           </div>
 
           <div className="title-ctrl-hint">
-            PC：WASD 移动 · 左键/F 普攻 · R 换弹 · 右键/1 战技 · T 奥义 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆
+            PC：WASD 移动 · 左键/F 普攻 · R 换弹 · Shift/1/右键 战技 · T 奥义 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆
           </div>
         </div>
       </div>

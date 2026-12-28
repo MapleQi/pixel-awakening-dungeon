@@ -316,7 +316,7 @@ export class VoxelHeroRig {
     // 6. Sculpted Merged 3D Weapons & Floating Grimoire
     this.weapons = buildAllSculptedWeapons(this.enchantMat);
     for (const [id, w] of Object.entries(this.weapons)) {
-      w.root.visible = id === 'pen_blade';
+      w.root.visible = id === this.currentWeapon;
       this.weaponGripPivot.add(w.root);
     }
 
@@ -525,9 +525,9 @@ export class VoxelHeroRig {
     }
     if (this.currentWeapon !== cfg.weaponId) {
       this.currentWeapon = cfg.weaponId;
-      for (const [id, w] of Object.entries(this.weapons)) {
-        w.root.visible = id === cfg.weaponId;
-      }
+    }
+    for (const [id, w] of Object.entries(this.weapons)) {
+      w.root.visible = id === cfg.weaponId;
     }
     if (this.currentHeadgear !== cfg.headgearId) {
       this.currentHeadgear = cfg.headgearId;

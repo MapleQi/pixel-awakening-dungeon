@@ -409,9 +409,9 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
           <button
             className={`pc-slot skill-slot ${sim.player.skillCd > 0 ? 'cooling' : 'ready'}`}
             onClick={() => input.triggerVirtualSkill()}
-            title={activeSkill.desc}
+            title={`${activeSkill.desc}（推荐按 Shift 或 1 释放，避免触发 Edge 右键鼠标手势）`}
           >
-            <kbd>RMB / 1</kbd>
+            <kbd>SHIFT / 1</kbd>
             <span className="inline-pair">
               <PxIcon bridge={bridge} name={activeSkill.iconKey} size="xs" />
               {sim.player.skillCd > 0 ? `${sim.player.skillCd.toFixed(1)}s` : activeSkill.name}

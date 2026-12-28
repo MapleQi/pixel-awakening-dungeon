@@ -144,13 +144,14 @@ export class InputManager {
       this.keys.add(e.code);
       if (e.repeat) return;
 
-      if (e.code === 'Space' || e.code === 'ShiftLeft') {
+      if (e.code === 'Space') {
         e.preventDefault();
         this.dashBufferSec = 0.15;
+      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Digit1') {
+        e.preventDefault();
+        this.skillBufferSec = 0.16;
       } else if (e.code === 'KeyR') {
         this.reloadBufferSec = 0.16;
-      } else if (e.code === 'Digit1') {
-        this.skillBufferSec = 0.16;
       } else if (e.code === 'KeyT' || e.code === 'Digit2') {
         this.ultBufferSec = 0.18;
       } else if (e.code === 'KeyE') {
@@ -184,9 +185,26 @@ export class InputManager {
       if (this.cb.isModalOpen()) return;
       this.mouseScreenX = e.clientX;
       this.mouseScreenY = e.clientY;
-      if (e.button === 0) this.mouseDown = true;
-      else if (e.button === 2) this.skillBufferSec = 0.16;
+      if (e.button === 0) {
+        this.mouseDown = true;
+      } else if (e.button === 2) {
+        e.preventDefault();
+        this.skillBufferSec = 0.16;
+      }
     });
+
+    // Prevent right-click drag / auxclick / contextmenu across the whole game window
+    window.addEventListener(
+      'mousedown',
+      (e) => {
+        if (e.button === 2) e.preventDefault();
+      },
+      { passive: false }
+    );
+    window.addEventListener('auxclick', (e) => {
+      if (e.button === 1 || e.button === 2) e.preventDefault();
+    });
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
@@ -197,8 +215,6 @@ export class InputManager {
     window.addEventListener('pointerup', (e) => {
       if (e.pointerType === 'mouse' && e.button === 0) this.mouseDown = false;
     });
-
-    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   sample(dt: number, aimWorldX: number, aimWorldY: number): InputState {
