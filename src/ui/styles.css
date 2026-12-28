@@ -40,7 +40,7 @@
   --ink-cream: #f8ecd3;
 
   --font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', 'Noto Serif CJK SC', Georgia, serif;
-  --font-num: 'Silkscreen', 'Courier New', Consolas, monospace;
+  --font-num: 'Consolas', 'Cascadia Mono', 'SFMono-Regular', 'Courier New', monospace;
 
   /* Subtle tactile aged-paper speckle texture (zero external network assets) */
   --parch-tex: radial-gradient(rgba(120, 79, 32, 0.08) 1px, transparent 0),
@@ -1299,13 +1299,37 @@ button {
 .mh-sub {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--parch-mid);
 }
 .mh-sub b {
   color: var(--brass-hi);
+}
+.mh-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: var(--leather-deep);
+  border: 1px solid var(--wood-light);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  color: var(--ink-cream);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.mh-chip b {
+  color: var(--brass-hi);
+  font-weight: 800;
+}
+.mh-sep {
+  color: var(--wood-light);
+  font-weight: 700;
 }
 .mh-actions {
   display: flex;
@@ -2122,101 +2146,296 @@ button {
   font-weight: 800;
 }
 
-/* Sockets & Gem Grid */
-.socket-slots-row {
-  display: flex;
-  gap: 8px;
+/* Sockets & Gem Jewel-Bench */
+.gr-sock-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
 }
-.socket-box {
-  flex: 1;
-  padding: 8px;
+.socket-bench-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.socket-bonus-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
   border-radius: 2px;
   background: var(--leather-well);
+  border: 1px solid var(--brass-mid);
+  color: var(--brass-hi);
+}
+.socket-slots-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.socket-box {
+  padding: 9px 10px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #372216 0%, #24150d 100%);
   border: 2px solid var(--wood-light);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 210, 125, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 3px 0 rgba(16, 10, 6, 0.52);
   color: var(--ink-cream);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
   cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.08s ease;
+}
+.socket-box:hover:not(.locked) {
+  border-color: var(--brass-mid);
 }
 .socket-box.selected {
   border-color: var(--brass-hi);
-  box-shadow: 0 0 0 1px var(--ink-void);
+  box-shadow:
+    inset 0 2px 0 rgba(243, 210, 125, 0.32),
+    0 0 0 1px var(--ink-void),
+    0 3px 0 rgba(16, 10, 6, 0.65);
+}
+.socket-box.locked {
+  background: linear-gradient(180deg, #2a1b12 0%, #1d120b 100%);
+  border: 2px dashed var(--wood-light);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
+  cursor: default;
+  opacity: 0.8;
+}
+.sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 .sb-title {
-  font-size: 10px;
-  color: var(--parch-dark);
+  font-size: 11.5px;
+  color: var(--parch-mid);
   font-weight: 800;
+  letter-spacing: 0.3px;
 }
-.sb-val {
+.sb-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--leather-deep);
+  border: 1px solid var(--wood-light);
+  color: var(--parch-dark);
+}
+.sb-badge.active {
+  background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid));
+  border-color: var(--ink-void);
+  color: var(--ink-void);
+}
+.sb-badge.locked {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
+  color: #b49a7e;
+}
+.sb-content {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.gem-icon-well {
+  width: 38px;
+  height: 38px;
+  border-radius: 3px;
+  background: var(--leather-deep);
+  border: 2px solid var(--wood-light);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.65);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.gem-icon-well.empty {
+  border-style: dashed;
+  border-color: #7c5b3e;
+  color: #a98966;
+  font-size: 18px;
+  font-weight: 700;
+}
+.sb-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sb-gem-name {
+  font-size: 12.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+}
+.gem-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
   gap: 4px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: var(--leather-deep);
+  border: 1px solid rgba(200, 150, 62, 0.45);
+  color: var(--ink-cream);
   font-size: 11px;
   font-weight: 800;
-  color: var(--brass-hi);
 }
 .sb-empty {
-  font-size: 11px;
-  color: #9e8468;
+  font-size: 11.5px;
+  color: #c2aa8b;
+  line-height: 1.35;
+}
+.sb-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+  border-top: 1px solid rgba(200, 150, 62, 0.18);
 }
 
 .gem-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 .gem-card {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px;
-  border-radius: 2px;
-  background: var(--leather-well);
-  border: 1.5px solid var(--wood-light);
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #352116 0%, #23150d 100%);
+  border: 2px solid var(--wood-light);
+  border-left-width: 4px;
+  box-shadow:
+    inset 0 1px 0 rgba(243, 210, 125, 0.12),
+    0 3px 0 rgba(16, 10, 6, 0.55);
   color: var(--ink-cream);
   text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.08s ease, filter 0.12s ease;
 }
 .gem-card.is-rune {
   border-color: var(--brass-mid);
 }
 .gem-card:hover:not(:disabled) {
-  border-color: var(--brass-hi);
+  border-top-color: var(--brass-hi);
+  border-right-color: var(--brass-hi);
+  border-bottom-color: var(--brass-hi);
+  filter: brightness(1.08);
+}
+.gem-card:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(16, 10, 6, 0.6);
 }
 .gem-card:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 .gc-body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
-.gc-body b {
-  font-size: 11px;
+.gc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
-.gc-body small {
-  font-size: 10px;
-  color: var(--parch-mid);
+.gc-title {
+  font-size: 12.5px;
+  font-weight: 900;
   line-height: 1.25;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+}
+.gc-qty {
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--wood-dark);
+  border: 1px solid var(--brass-mid);
+  color: var(--brass-hi);
+  flex-shrink: 0;
+}
+.gc-stat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gc-role {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(243, 210, 125, 0.12);
+  border: 1px solid rgba(200, 150, 62, 0.35);
+  color: var(--parch-mid);
+}
+.gc-cta {
+  font-size: 10.5px;
+  color: #d6be9b;
+  line-height: 1.25;
+}
+.gem-empty-card {
+  padding: 14px 12px;
+  border-radius: 3px;
+  background: rgba(46, 29, 19, 0.1);
+  border: 1.5px dashed var(--parch-edge);
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.gem-empty-card .mini-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .merge-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .merge-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  gap: 8px;
+  font-size: 11.5px;
   font-weight: 800;
-  padding: 5px 8px;
-  border-radius: 2px;
-  background: var(--leather-well);
-  border: 1px solid var(--wood-light);
+  padding: 7px 10px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #352116 0%, #24150d 100%);
+  border: 1.5px solid var(--wood-light);
+  box-shadow: 0 2px 0 rgba(16, 10, 6, 0.45);
   color: var(--ink-cream);
+}
+.merge-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.merge-info small {
+  color: var(--parch-dark);
+  font-weight: 700;
 }
 
 /* Quest Story Parchment Card */
@@ -4210,5 +4429,26 @@ textarea {
   }
   .swc-wpn-desc {
     display: none;
+  }
+  .mh-chip {
+    padding: 1px 5px;
+    font-size: 10.5px;
+  }
+  .socket-slots-row,
+  .gem-grid {
+    gap: 6px;
+  }
+  .socket-box,
+  .gem-card {
+    padding: 7px 8px;
+    gap: 6px;
+  }
+  .gem-icon-well {
+    width: 32px;
+    height: 32px;
+  }
+  .sb-gem-name,
+  .gc-title {
+    font-size: 11.5px;
   }
 }

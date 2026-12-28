@@ -46,13 +46,24 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
             <PxIcon bridge={bridge} name="icon_ui_armory" size="md" />
             <span>换装行 · 装备商 巴伦</span>
             <span className="mh-sub">
-              <span className="inline-pair">
+              <span className="mh-chip">
                 <PxIcon bridge={bridge} name="icon_credits" size="xs" />
-                <b className="num-font">{p.credits}</b> 币
+                <b className="num-font">{p.credits}</b>
+                <span>币</span>
               </span>
-              <span className="inline-pair num-font">
-                图纸 武{p.materials.blueprint_weapon_t1 ?? 0}/防{p.materials.blueprint_armor_t1 ?? 0}/饰
-                {p.materials.blueprint_accessory_t1 ?? 0}
+              <span className="mh-chip">
+                <span>图纸</span>
+                <span>
+                  武<b className="num-font">{p.materials.blueprint_weapon_t1 ?? 0}</b>
+                </span>
+                <span className="mh-sep">/</span>
+                <span>
+                  防<b className="num-font">{p.materials.blueprint_armor_t1 ?? 0}</b>
+                </span>
+                <span className="mh-sep">/</span>
+                <span>
+                  饰<b className="num-font">{p.materials.blueprint_accessory_t1 ?? 0}</b>
+                </span>
               </span>
             </span>
           </div>

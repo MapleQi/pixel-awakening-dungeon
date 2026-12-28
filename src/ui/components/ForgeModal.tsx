@@ -13,6 +13,20 @@ interface Props {
 
 type ForgeTab = 'enhance' | 'socket';
 
+const GEM_COLOR_ORDER: GemColor[] = ['red', 'yellow', 'green', 'purple'];
+const GEM_ROLE_LABELS: Record<GemColor, string> = {
+  red: '输出',
+  yellow: '攻速',
+  green: '生存',
+  purple: '防御',
+};
+
+function formatGemValue(color: GemColor, tier: number): string {
+  const spec = GEM_SPECS[color];
+  const val = spec.tierValues[Math.max(0, Math.min(4, tier - 1))];
+  return spec.kind === 'pct' ? `+${Math.round(val * 100)}%` : `+${Math.round(val)}`;
+}
+
 /**
  * Hawk's Alchemy Forge (霍克):
  * Strictly Enhancement (+1..+20 with +10->+11 & +15->+16 5-shard breakthroughs, 100% success)
@@ -36,14 +50,18 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
   const [forgePulseKey, setForgePulseKey] = useState<number>(0);
 
   const selectedGear = allGear.find((g) => g.item.uid === targetUid)?.item ?? allGear[0]?.item ?? null;
+  const safeSocketIdx = selectedGear ? Math.min(selectedSocketIdx, Math.max(0, selectedGear.socketCount - 1)) : 0;
 
-  const gemBuckets: Array<{ color: GemColor; tier: number; count: number }> = [];
-  for (const color of ['red', 'green', 'yellow', 'purple'] as GemColor[]) {
-    for (let tier = 1; tier <= 4; tier++) {
-      const count = p.gems.filter((g) => g.kind === 'gem' && g.gemColor === color && g.tier === tier).length;
-      if (count > 0) gemBuckets.push({ color, tier, count });
+  const gemStacks: Array<{ color: GemColor; tier: number; count: number; firstUid: string }> = [];
+  for (let tier = 5; tier >= 1; tier--) {
+    for (const color of GEM_COLOR_ORDER) {
+      const matching = p.gems.filter((g) => g.kind === 'gem' && g.gemColor === color && g.tier === tier);
+      if (matching.length > 0) {
+        gemStacks.push({ color, tier, count: matching.length, firstUid: matching[0].uid });
+      }
     }
   }
+  const mergeableStacks = gemStacks.filter((b) => b.count >= 3 && b.tier < 5);
 
   return (
     <div className="modal-backdrop" onClick={() => bridge.closeModal()}>
@@ -53,17 +71,29 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
             <PxIcon bridge={bridge} name="icon_ui_anvil" size="md" />
             <span>炼金工坊 · 主管霍克</span>
             <span className="mh-sub">
-              <span className="inline-pair">
+              <span className="mh-chip">
                 <PxIcon bridge={bridge} name="icon_credits" size="xs" />
-                <b className="num-font">{p.credits}</b> 币
+                <b className="num-font">{p.credits}</b>
+                <span>币</span>
               </span>
-              <span className="inline-pair">
+              <span className="mh-chip">
                 <PxIcon bridge={bridge} name="icon_enhance_stone" size="xs" />
-                材料 <b className="num-font">×{p.materials.mat_enhance ?? 0}</b>
+                <span>强化材料</span>
+                <b className="num-font">×{p.materials.mat_enhance ?? 0}</b>
               </span>
-              <span className="inline-pair num-font">
-                碎片 武{p.materials.shard_weapon_t1 ?? 0}/防{p.materials.shard_armor_t1 ?? 0}/饰
-                {p.materials.shard_accessory_t1 ?? 0}
+              <span className="mh-chip">
+                <span>碎片</span>
+                <span>
+                  武<b className="num-font">{p.materials.shard_weapon_t1 ?? 0}</b>
+                </span>
+                <span className="mh-sep">/</span>
+                <span>
+                  防<b className="num-font">{p.materials.shard_armor_t1 ?? 0}</b>
+                </span>
+                <span className="mh-sep">/</span>
+                <span>
+                  饰<b className="num-font">{p.materials.shard_accessory_t1 ?? 0}</b>
+                </span>
               </span>
             </span>
           </div>
@@ -238,6 +268,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                   const tpl = getItemTemplate(item.templateId);
                   const rMeta = RARITY_META[item.rarity];
                   const isSel = selectedGear?.uid === item.uid;
+                  const filledCount = item.sockets.filter(Boolean).length;
                   return (
                     <button
                       key={item.uid}
@@ -252,13 +283,34 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                       </div>
                       <div className="gr-info">
                         <span style={{ color: isSel ? rMeta.color : rMeta.inkColor }}>
-                          {equipped ? '[穿] ' : ''}
-                          {item.name} +{item.enhanceLevel}
+                          <span className={`rarity-badge r-badge-${item.rarity}`}>{rMeta.name}</span>{' '}
+                          {equipped ? '[穿] ' : '[备] '}
+                          {item.name}
                         </span>
-                        <small>
-                          已镶 {item.sockets.filter(Boolean).length}/{item.socketCount} 孔
+                        <small className="gr-sock-row">
+                          <span className="sock-dots" aria-hidden="true">
+                            {Array.from({ length: item.socketCount }, (_, sIdx) => {
+                              const sg = item.sockets[sIdx];
+                              const sSpec = sg ? GEM_SPECS[sg.gemColor] : null;
+                              return (
+                                <span
+                                  key={sIdx}
+                                  className={`sdot ${sSpec ? 'filled' : ''}`}
+                                  style={
+                                    sSpec
+                                      ? { background: sSpec.hex, borderColor: '#fff6dc' }
+                                      : undefined
+                                  }
+                                />
+                              );
+                            })}
+                          </span>
+                          <span>
+                            已镶 {filledCount}/{item.socketCount} 孔
+                          </span>
                         </small>
                       </div>
+                      <span className="gr-enh num-font">+{item.enhanceLevel}</span>
                     </button>
                   );
                 })}
@@ -268,69 +320,158 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
             <div className="modal-pane right-pane">
               {selectedGear && (
                 <>
-                  <div className="sec-label">【{selectedGear.name}】宝石孔位</div>
+                  <div className="socket-bench-head">
+                    <div className="sec-label">【{selectedGear.name}】宝石孔位</div>
+                    <span className="socket-bonus-pill">
+                      {selectedGear.sockets.some(Boolean)
+                        ? selectedGear.sockets
+                            .filter((x): x is NonNullable<typeof x> => Boolean(x))
+                            .map((g) => `${GEM_SPECS[g.gemColor].statLabel} ${formatGemValue(g.gemColor, g.tier)}`)
+                            .join(' · ')
+                        : '尚未镶嵌宝石'}
+                    </span>
+                  </div>
+
                   <div className="socket-slots-row">
                     {Array.from({ length: selectedGear.socketCount }, (_, idx) => {
                       const g = selectedGear.sockets[idx];
                       const spec = g ? GEM_SPECS[g.gemColor] : null;
+                      const isSelSlot = safeSocketIdx === idx;
                       return (
                         <div
                           key={idx}
-                          className={`socket-slot-card ${selectedSocketIdx === idx ? 'selected' : ''}`}
+                          className={`socket-box ${isSelSlot ? 'selected' : ''}`}
                           onClick={() => setSelectedSocketIdx(idx)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedSocketIdx(idx);
+                            }
+                          }}
                         >
-                          <div className="ss-title">孔位 #{idx + 1}</div>
+                          <div className="sb-head">
+                            <span className="sb-title">孔位 #{idx + 1}</span>
+                            <span className={`sb-badge ${isSelSlot ? 'active' : ''}`}>
+                              {isSelSlot ? '当前目标' : g ? '已镶嵌' : '待镶嵌'}
+                            </span>
+                          </div>
                           {g && spec ? (
                             <>
-                              <img src={renderer.assets.getIconUrl(spec.iconKey)} alt="" className="item-px-icon sm" />
-                              <div style={{ color: spec.hex, fontWeight: 700, fontSize: 12 }}>
-                                Lv.{g.tier} {spec.name}
+                              <div className="sb-content">
+                                <div className="gem-icon-well" style={{ borderColor: spec.hex }}>
+                                  <img
+                                    src={renderer.assets.getIconUrl(spec.iconKey)}
+                                    alt={spec.name}
+                                    className="item-px-icon sm"
+                                  />
+                                </div>
+                                <div className="sb-info">
+                                  <div className="sb-gem-name" style={{ color: spec.hex }}>
+                                    Lv.{g.tier} {spec.name}
+                                  </div>
+                                  <span className="gem-stat-pill">
+                                    {spec.statLabel} <b className="num-font">{formatGemValue(g.gemColor, g.tier)}</b>
+                                  </span>
+                                </div>
                               </div>
-                              <button
-                                className="mini-btn"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  bridge.unsocketGem(selectedGear.uid, idx);
-                                }}
-                              >
-                                无损拆下
-                              </button>
+                              <div className="sb-actions">
+                                <button
+                                  className="mini-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    bridge.unsocketGem(selectedGear.uid, idx);
+                                  }}
+                                >
+                                  无损拆下
+                                </button>
+                              </div>
                             </>
                           ) : (
-                            <div className="slot-empty">空孔位（点下方宝石镶嵌）</div>
+                            <div className="sb-content">
+                              <div className="gem-icon-well empty">+</div>
+                              <div className="sb-info">
+                                <div className="sb-gem-name" style={{ color: 'var(--parch-light)' }}>
+                                  空宝石孔位
+                                </div>
+                                <div className="sb-empty">点击下方宝石库卡片即可直接镶入此孔</div>
+                              </div>
+                            </div>
                           )}
                         </div>
                       );
                     })}
+
+                    {selectedGear.socketCount < 2 && (
+                      <div className="socket-box locked" aria-disabled="true">
+                        <div className="sb-head">
+                          <span className="sb-title">孔位 #2</span>
+                          <span className="sb-badge locked">
+                            <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />
+                            <span>二阶解锁</span>
+                          </span>
+                        </div>
+                        <div className="sb-content">
+                          <div className="gem-icon-well empty">
+                            <PxIcon bridge={bridge} name="icon_ui_lock" size="sm" />
+                          </div>
+                          <div className="sb-info">
+                            <div className="sb-empty">强化至 +20 后找【巴伦】进阶二阶自动开启第 2 孔并继承宝石</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="sec-label" style={{ marginTop: 12 }}>
-                    宝石库（可在补给店主莉娜处购买 1 级基础宝石）
+                  <div className="sec-label" style={{ marginTop: 10 }}>
+                    宝石库（共 {p.gems.length} 颗 · 可在补给店主莉娜处购买 1 级基础宝石）
                   </div>
-                  {p.gems.length === 0 ? (
-                    <div className="empty-hint">
-                      当前宝石库为空，可前往【补给店主 · 莉娜】购买赤炎/翠玉/流光/星渊宝石。
+                  {gemStacks.length === 0 ? (
+                    <div className="gem-empty-card">
+                      <span>当前宝石库为空，可前往【补给店主 · 莉娜】购买赤炎/翠玉/流光/星渊宝石。</span>
+                      <button className="mini-btn accent" onClick={() => bridge.openModal('shop')}>
+                        前往购买
+                      </button>
                     </div>
                   ) : (
-                    <div className="gem-bag-grid">
-                      {p.gems.map((g) => {
-                        const spec = GEM_SPECS[g.gemColor];
-                        const val = spec.tierValues[Math.max(0, Math.min(4, g.tier - 1))];
-                        const valStr = spec.kind === 'pct' ? `+${Math.round(val * 100)}%` : `+${Math.round(val)}`;
+                    <div className="gem-grid">
+                      {gemStacks.map((st) => {
+                        const spec = GEM_SPECS[st.color];
+                        const valStr = formatGemValue(st.color, st.tier);
+                        const willReplace = Boolean(selectedGear.sockets[safeSocketIdx]);
                         return (
                           <button
-                            key={g.uid}
-                            className="gem-pick-btn"
-                            onClick={() => bridge.socketGem(selectedGear.uid, selectedSocketIdx, g.uid)}
+                            key={`${st.color}_${st.tier}`}
+                            className="gem-card"
+                            style={{ borderLeftColor: spec.hex }}
+                            onClick={() => bridge.socketGem(selectedGear.uid, safeSocketIdx, st.firstUid)}
                           >
-                            <img src={renderer.assets.getIconUrl(spec.iconKey)} alt="" className="mini-px" />
-                            <div>
-                              <div style={{ color: spec.hex, fontWeight: 700 }}>
-                                Lv.{g.tier} {spec.name}
+                            <div className="gem-icon-well" style={{ borderColor: spec.hex }}>
+                              <img
+                                src={renderer.assets.getIconUrl(spec.iconKey)}
+                                alt={spec.name}
+                                className="item-px-icon sm"
+                              />
+                            </div>
+                            <div className="gc-body">
+                              <div className="gc-head">
+                                <span className="gc-title" style={{ color: spec.hex }}>
+                                  Lv.{st.tier} {spec.name}
+                                </span>
+                                <span className="gc-qty">×{st.count}</span>
                               </div>
-                              <small>
-                                {spec.statLabel} {valStr} · 点击镶入孔 #{selectedSocketIdx + 1}
-                              </small>
+                              <div className="gc-stat-row">
+                                <span className="gem-stat-pill">
+                                  {spec.statLabel} <b className="num-font">{valStr}</b>
+                                </span>
+                                <span className="gc-role">{GEM_ROLE_LABELS[st.color]}</span>
+                              </div>
+                              <div className="gc-cta">
+                                {willReplace
+                                  ? `点击替换 孔位 #${safeSocketIdx + 1} · 原宝石退回`
+                                  : `点击镶入 孔位 #${safeSocketIdx + 1}`}
+                              </div>
                             </div>
                           </button>
                         );
@@ -338,26 +479,44 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                     </div>
                   )}
 
-                  {gemBuckets.some((b) => b.count >= 3) && (
+                  {mergeableStacks.length > 0 && (
                     <>
-                      <div className="sec-label" style={{ marginTop: 12 }}>
-                        宝石三合一进阶
+                      <div className="sec-label" style={{ marginTop: 10 }}>
+                        宝石三合一进阶（3 颗同色同级合成更高一阶）
                       </div>
-                      <div className="btn-row">
-                        {gemBuckets
-                          .filter((b) => b.count >= 3)
-                          .map((b) => {
-                            const spec = GEM_SPECS[b.color];
-                            return (
+                      <div className="merge-list">
+                        {mergeableStacks.map((b) => {
+                          const spec = GEM_SPECS[b.color];
+                          const mergeCost = b.tier * 60;
+                          const canAfford = p.credits >= mergeCost;
+                          return (
+                            <div key={`${b.color}_${b.tier}`} className="merge-row">
+                              <div className="merge-info">
+                                <img
+                                  src={renderer.assets.getIconUrl(spec.iconKey)}
+                                  alt=""
+                                  className="mini-px"
+                                />
+                                <div>
+                                  <div style={{ color: spec.hex }}>
+                                    3× Lv.{b.tier} {spec.name} → Lv.{b.tier + 1}
+                                  </div>
+                                  <small>
+                                    属性提升：{spec.statLabel} {formatGemValue(b.color, b.tier)} →{' '}
+                                    {formatGemValue(b.color, b.tier + 1)}
+                                  </small>
+                                </div>
+                              </div>
                               <button
-                                key={`${b.color}_${b.tier}`}
                                 className="mini-btn accent"
+                                disabled={!canAfford}
                                 onClick={() => bridge.mergeGems(b.color, b.tier)}
                               >
-                                3× Lv.{b.tier} {spec.name} → Lv.{b.tier + 1}（{b.tier * 60}币）
+                                合成（{mergeCost}币）
                               </button>
-                            );
-                          })}
+                            </div>
+                          );
+                        })}
                       </div>
                     </>
                   )}
