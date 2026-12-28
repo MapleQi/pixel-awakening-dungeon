@@ -2,70 +2,84 @@ import { resolveWeaponAttackDef } from '../../content/weapons/attackDefs';
 import { createEffectContext } from '../core/types';
 import { dist, SimContext } from './simContext';
 
-function computeFanAngles(baseAngle: number, count: number, spreadRad: number): number[] {
-  if (count <= 1) return [baseAngle];
-  const out: number[] = [];
-  const half = (count - 1) * 0.5;
-  for (let i = 0; i < count; i++) {
-    out.push(baseAngle + (i - half) * spreadRad);
-  }
-  return out;
+export function startGunReload(ctx: SimContext): boolean {
+  const p = ctx.player;
+  if (ctx.build.weaponArchetype !== 'gun') return false;
+  const def = resolveWeaponAttackDef('gun');
+  const magSize = def.magSize ?? 12;
+  if (p.reloadTimer > 0 || p.ammo >= magSize) return false;
+  p.reloadTimer = def.reloadSec ?? 1.2;
+  p.reloadDuration = def.reloadSec ?? 1.2;
+  ctx.emit({ type: 'sfx', name: 'pickup' });
+  ctx.emit({ type: 'text', x: p.x, y: p.y - 30, text: '换弹中…', color: '#78c6ff', size: 13 });
+  return true;
 }
 
 /**
- * Data-driven Weapon Attack Executor:
- * Reads WeaponAttackDef (and optional weapon template overrides) to execute
- * melee sweeps, multi-burst fans, explosive mortars, homing orbs, or beams.
+ * Exact Chapter 1 3-Weapon Attack Executor:
+ * 1. 剑 (sword): 30 base dmg, 1.2/s, fan arc melee + Flame Ignite (5/s for 3s)
+ * 2. 枪 (gun): 12 base dmg, 3.0/s, non-piercing bullet, 12-round mag, 1.2s reload (moveable, cannot shoot)
+ * 3. 法杖 (staff): 55 base dmg, 0.65/s, AoE explosion; 20 mana cost (100 max, 10/s regen)
  */
 export function performWeaponAttack(ctx: SimContext): void {
   const p = ctx.player;
-  const wpnTemplateId = ctx.profile.equipped.weapon?.templateId;
-  const def = resolveWeaponAttackDef(ctx.build.weaponArchetype, wpnTemplateId);
+  const archetype = ctx.build.weaponArchetype;
+  const def = resolveWeaponAttackDef(archetype);
   const chronosAsMult = p.chronosDomainTimer > 0 ? 1.3 : 1.0;
   const atkSpd = Math.max(0.25, ctx.build.stats.attackSpeed * chronosAsMult);
   const baseDmg = ctx.build.stats.damage;
-  const hasMulti = ctx.activeMechanics.has('mech_multishot');
+
+  // Gun magazine & reload gate (movable while reloading, cannot fire!)
+  if (def.delivery === 'gun_shot') {
+    if (p.reloadTimer > 0) return;
+    if (p.ammo <= 0) {
+      startGunReload(ctx);
+      return;
+    }
+  }
+
+  // Staff mana cost gate (20 mana per cast)
+  if (def.delivery === 'staff_blast') {
+    const cost = def.manaCost ?? 20;
+    if (p.mana < cost) {
+      if (p.manaWarnCd <= 0) {
+        p.manaWarnCd = 0.7;
+        ctx.emit({ type: 'text', x: p.x, y: p.y - 30, text: '蓝量不足', color: '#93c5fd', size: 13 });
+      }
+      return;
+    }
+    p.mana = Math.max(0, p.mana - cost);
+  }
 
   p.attackCounter += 1;
   p.recoil = def.recoil;
   p.muzzleFlash = 0.06;
   p.attackCd = def.baseCd / atkSpd;
 
-  const isMelee = def.delivery === 'melee_wave';
+  const isMelee = def.delivery === 'melee_fan';
   let comboIdx: 0 | 1 | 2 = 0;
   if (isMelee) {
     comboIdx = p.comboStep;
     p.comboStep = ((p.comboStep + 1) % 3) as 0 | 1 | 2;
-    p.comboResetTimer = 0.88;
+    p.comboResetTimer = 1.1;
   }
-  const isFinisher = isMelee && comboIdx === 2;
-  const swingDur = Math.min(isFinisher ? 0.36 : 0.28, Math.max(0.22, p.attackCd * (isFinisher ? 1.05 : 0.92)));
+  const swingDur = Math.min(0.32, Math.max(0.2, p.attackCd * 0.65));
   p.attackDuration = swingDur;
   p.attackSwingTimer = swingDur;
   p.attackSwingDir = comboIdx === 1 ? -1 : 1;
-
-  // Keep basic sword swings cleanly in place (no unwanted forward push into enemy hitboxes!)
   p.lungeVx = 0;
   p.lungeVy = 0;
 
   const effectCtx = createEffectContext(`weapon_${def.archetype}`, ['primary'], 1.0);
-  ctx.emit({ type: 'sfx', name: isFinisher ? 'crit' : def.sfx });
-  if (isFinisher) {
-    ctx.emit({ type: 'shake', mag: 3.5 });
-    ctx.emit({ type: 'hitstop', sec: 0.028 });
-  } else if (def.shakeMag) {
+  ctx.emit({ type: 'sfx', name: def.sfx });
+  if (def.shakeMag) {
     ctx.emit({ type: 'shake', mag: def.shakeMag });
   }
 
-  const totalCount = def.baseCount + (hasMulti ? def.multishotBonus : 0);
-  const vis = ctx.build.visualLoadout;
-  const useCustomColor = vis.weaponRarity !== 'common' || vis.weaponTier >= 4;
-  const attackColor = useCustomColor ? vis.weaponAccentColor : def.color;
-
-  if (def.delivery === 'melee_wave') {
-    const finMult = isFinisher ? 1.38 : comboIdx === 1 ? 1.06 : 1.0;
-    const slashRadius = (hasMulti ? (def.meleeMultiRadius ?? 148) : (def.meleeRadius ?? 126)) * (isFinisher ? 1.18 : 1.0);
-    const slashArc = (hasMulti ? (def.meleeMultiArc ?? 2.45) : (def.meleeArc ?? 1.95)) * (isFinisher ? 1.18 : 1.0);
+  if (def.delivery === 'melee_fan') {
+    // 剑: Exact baseDmg per slash in fan arc + Flame Ignite 5/s for 3s!
+    const slashRadius = def.meleeRadius ?? 124;
+    const slashArc = def.meleeArc ?? 1.95;
     ctx.emit({
       type: 'slash',
       x: p.x,
@@ -73,85 +87,72 @@ export function performWeaponAttack(ctx: SimContext): void {
       angle: p.aimAngle,
       radius: slashRadius,
       arc: slashArc,
-      color: isFinisher ? 0xf6dc8d : attackColor,
-      life: isFinisher ? 0.21 : 0.16,
+      color: 0xf97316,
+      life: 0.18,
     });
 
-    const nearby = ctx.enemyGrid.queryRadius(p.x, p.y, slashRadius + 24);
+    const nearby = ctx.enemyGrid.queryRadius(p.x, p.y, slashRadius + 28);
     for (const e of nearby) {
       if (e.hp <= 0) continue;
       const d = dist(p.x, p.y, e.x, e.y);
       if (d > slashRadius + e.radius) continue;
       const ang = Math.atan2(e.y - p.y, e.x - p.x);
       const diff = Math.abs(Math.atan2(Math.sin(ang - p.aimAngle), Math.cos(ang - p.aimAngle)));
-      if (diff <= slashArc * 0.55 || d < 40) {
+      if (diff <= slashArc * 0.55 || d < 42) {
         ctx.damageEnemy(
           e,
-          baseDmg * def.damageMult * finMult,
-          createEffectContext(def.archetype, ['primary', 'slash'], 1.0),
+          baseDmg,
+          createEffectContext('weapon_sword', ['primary', 'slash'], 1.0),
           true,
           p.x,
           p.y,
-          isFinisher ? 8 : 4
+          6
         );
+        // Apply Flame Ignite: 5 dmg/sec for 3 seconds!
+        if (e.hp > 0 && def.burnDmgPerSec && def.burnDurationSec) {
+          e.statuses.apply('burn', def.burnDurationSec, def.burnDmgPerSec, 1);
+          ctx.emit({ type: 'burst', x: e.x, y: e.y, color: 0xf97316, count: 5, speed: 95 });
+        }
       }
     }
-    for (const c of ctx.crates) {
-      if (c.hp <= 0) continue;
-      if (dist(p.x, p.y, c.x, c.y) <= slashRadius + c.radius) {
-        ctx.damageCrate(c, baseDmg);
-      }
+  } else if (def.delivery === 'gun_shot') {
+    // 枪: Single non-piercing bullet, consumes 1 round; auto-reloads at 0
+    p.ammo = Math.max(0, p.ammo - 1);
+    ctx.spawnPlayerProj(
+      p.x + Math.cos(p.aimAngle) * 20,
+      p.y + Math.sin(p.aimAngle) * 20,
+      p.aimAngle,
+      def.speed,
+      baseDmg,
+      def.projShape,
+      def.color,
+      0, // Strictly non-piercing!
+      def.radius,
+      0,
+      effectCtx,
+      def.life,
+      0
+    );
+    if (p.ammo <= 0) {
+      startGunReload(ctx);
     }
-
-    const waveAngles = computeFanAngles(p.aimAngle, totalCount, def.spreadRad);
-    const waveDmg = baseDmg * (def.waveDamageMult ?? 0.65);
-    for (const wa of waveAngles) {
-      ctx.spawnPlayerProj(
-        p.x + Math.cos(wa) * 20,
-        p.y + Math.sin(wa) * 20,
-        wa,
-        def.speed,
-        waveDmg,
-        def.projShape,
-        useCustomColor ? attackColor : (def.waveColor ?? def.color),
-        def.pierce,
-        def.radius,
-        def.explosiveRadius,
-        effectCtx,
-        def.life,
-        def.homing
-      );
-    }
-  } else if (def.delivery === 'beam') {
-    const beamAngles = computeFanAngles(p.aimAngle, totalCount, def.spreadRad);
-    const dmg = baseDmg * (hasMulti && def.multishotDmgMult ? def.multishotDmgMult : def.damageMult);
-    for (const ang of beamAngles) {
-      ctx.firePiercingBeam(ang, dmg, attackColor, effectCtx);
-    }
-  } else {
-    // projectile_fan, mortar_blast, homing_orb
-    const angles = computeFanAngles(p.aimAngle, totalCount, def.spreadRad);
-    const spd = def.useStatProjSpeed ? ctx.build.stats.projectileSpeed : def.speed;
-    const dmg = baseDmg * (hasMulti && def.multishotDmgMult ? def.multishotDmgMult : def.damageMult);
-    const muzzleDist = def.delivery === 'mortar_blast' ? 22 : 20;
-    for (const rawAng of angles) {
-      const ang = def.jitterRad ? rawAng + ctx.rng.range(-def.jitterRad, def.jitterRad) : rawAng;
-      ctx.spawnPlayerProj(
-        p.x + Math.cos(ang) * muzzleDist,
-        p.y + Math.sin(ang) * muzzleDist,
-        ang,
-        spd,
-        dmg,
-        def.projShape,
-        attackColor,
-        def.pierce,
-        def.radius,
-        def.explosiveRadius,
-        effectCtx,
-        def.life,
-        def.homing
-      );
-    }
+  } else if (def.delivery === 'staff_blast') {
+    // 法杖: Arcane orb that explodes in AoE on enemy/wall hit (single clean damage instance!)
+    ctx.spawnPlayerProj(
+      p.x + Math.cos(p.aimAngle) * 22,
+      p.y + Math.sin(p.aimAngle) * 22,
+      p.aimAngle,
+      def.speed,
+      baseDmg,
+      def.projShape,
+      def.color,
+      0,
+      def.radius,
+      def.explosiveRadius,
+      effectCtx,
+      def.life,
+      0
+    );
   }
 
   ctx.bus.emit('OnAttack', { aimAngle: p.aimAngle, attackIndex: p.attackCounter, ctx: effectCtx });

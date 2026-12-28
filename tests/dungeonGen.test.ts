@@ -1,33 +1,81 @@
 import { describe, expect, it } from 'vitest';
-import { SeededRNG } from '../src/sim/core/rng';
-import { generateDungeonFloor, sampleSpireSpawnPoint } from '../src/sim/world/dungeonGen';
-import { TILE_SIZE, TileType } from '../src/sim/world/tileGrid';
+import { CH1_FLOORS, CH1_TOTAL_FLOORS } from '../src/content/dungeon/ch1Floors';
+import { generateLibraryFloor, isTileReachable } from '../src/sim/world/dungeonGen';
+import { TILE_SIZE } from '../src/sim/world/tileGrid';
 
-describe('Astral Trial Spire Octagonal Arena Generator', () => {
-  it('generates valid seamless octagonal Trial Spire domes and safe spawn points across 160 seeds & all 4 chapters', () => {
-    for (let ch = 1; ch <= 4; ch++) {
-      for (let seed = 1; seed <= 40; seed++) {
-        const floor = generateDungeonFloor(ch, seed * 7919 + ch * 31);
-        expect(floor.isSpireArena).toBe(true);
-        expect(floor.rooms.length).toBe(1);
+describe('Chapter 1 Old Library 8-Floor Linear Dungeon Generation', () => {
+  it('generates all 8 floors with guaranteed BFS reachability from spawn to every monster, stairs, and extraction altar', () => {
+    expect(CH1_FLOORS.length).toBe(CH1_TOTAL_FLOORS);
+    expect(CH1_TOTAL_FLOORS).toBe(8);
 
-        // Center astrolabe spawn must be walkable floor
-        const cxTile = Math.floor(floor.arenaCenterX / TILE_SIZE);
-        const cyTile = Math.floor(floor.arenaCenterY / TILE_SIZE);
-        expect(floor.grid.get(cxTile, cyTile)).toBe(TileType.FLOOR);
+    for (let f = 1; f <= 8; f++) {
+      const floor = generateLibraryFloor(f, 2026 + f);
+      const { spawnTile, stairsTile, extractTile, hasExtractionPoint } = floor.floorDef;
 
-        // Octagonal corner bevel must NOT be floor
-        expect(floor.grid.get(floor.rooms[0].tx0, floor.rooms[0].ty0)).not.toBe(TileType.FLOOR);
+      // Extraction points strictly on Floors 2, 4, 6
+      const shouldHaveExtract = f === 2 || f === 4 || f === 6;
+      expect(hasExtractionPoint).toBe(shouldHaveExtract);
+      expect(extractTile !== null).toBe(shouldHaveExtract);
 
-        // Sampled enemy spawn points must always land on walkable floor
-        const rng = new SeededRNG(seed);
-        for (let k = 0; k < 5; k++) {
-          const pt = sampleSpireSpawnPoint(floor, rng, floor.arenaCenterX, floor.arenaCenterY, 160);
-          const tx = Math.floor(pt.x / TILE_SIZE);
-          const ty = Math.floor(pt.y / TILE_SIZE);
-          expect(floor.grid.get(tx, ty)).toBe(TileType.FLOOR);
+      // Reachability: spawn -> stairs
+      expect(isTileReachable(floor.grid, spawnTile.tx, spawnTile.ty, stairsTile.tx, stairsTile.ty)).toBe(true);
+
+      // Reachability: spawn -> extraction altar (when present)
+      if (extractTile) {
+        expect(isTileReachable(floor.grid, spawnTile.tx, spawnTile.ty, extractTile.tx, extractTile.ty)).toBe(true);
+      }
+
+      // Reachability: spawn -> every encounter monster spawn point
+      for (const seg of floor.segments) {
+        for (const sp of seg.spawns) {
+          const tx = Math.floor(sp.x / TILE_SIZE);
+          const ty = Math.floor(sp.y / TILE_SIZE);
+          expect(isTileReachable(floor.grid, spawnTile.tx, spawnTile.ty, tx, ty)).toBe(true);
         }
       }
     }
+  });
+
+  it('matches the exact 8-floor monster roster, boss placement, and ~15 mobs per normal floor', () => {
+    const countFloor = (f: number) =>
+      CH1_FLOORS[f - 1].segments.flatMap((s) => s.spawns).map((s) => s.defId);
+
+    // Floor 1: ONLY paper_imp, 3 segments, 15 mobs
+    const f1 = countFloor(1);
+    expect(CH1_FLOORS[0].segments.length).toBe(3);
+    expect(f1.length).toBe(15);
+    expect(f1.every((id) => id === 'paper_imp')).toBe(true);
+
+    // Floor 2: paper_imp + ink_spitter (15 mobs)
+    const f2 = countFloor(2);
+    expect(f2.length).toBe(15);
+    expect(f2).toContain('ink_spitter');
+    expect(f2).not.toContain('bookshelf_guard');
+
+    // Floor 3: bookshelf maze (15 mobs)
+    expect(countFloor(3).length).toBe(15);
+
+    // Floor 4: Mini-Boss Catalog Manager ONLY appears on Floor 4
+    const f4 = countFloor(4);
+    expect(f4.filter((id) => id === 'mini_boss_catalog').length).toBe(1);
+
+    // Floor 5: Bookshelf Guard first appears here
+    const f5 = countFloor(5);
+    expect(f5.filter((id) => id === 'bookshelf_guard').length).toBeGreaterThanOrEqual(3);
+
+    // Floor 6: Ink Corridor has highest ink_spitter count
+    const f6Spitters = countFloor(6).filter((id) => id === 'ink_spitter').length;
+    const f2Spitters = f2.filter((id) => id === 'ink_spitter').length;
+    expect(f6Spitters).toBeGreaterThanOrEqual(f2Spitters * 1.5);
+
+    // Floor 7: Guard Corridor has 2 guards per segment + spitters
+    for (const seg of CH1_FLOORS[6].segments) {
+      expect(seg.spawns.filter((s) => s.defId === 'bookshelf_guard').length).toBe(2);
+      expect(seg.spawns.filter((s) => s.defId === 'ink_spitter').length).toBeGreaterThanOrEqual(2);
+    }
+
+    // Floor 8: Final Boss Grimoire strictly on Floor 8
+    const f8 = countFloor(8);
+    expect(f8).toEqual(['boss_grimoire']);
   });
 });

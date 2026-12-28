@@ -1,68 +1,62 @@
-import { SeededRNG } from '../sim/core/rng';
+import { getUnlockedStartFloorsForMaxCleared } from '../content/dungeon/ch1Floors';
+import { ALL_EQUIP_SLOTS } from '../content/items/items';
 import { createStarterEquipped } from '../sim/rpg/itemFactory';
 import { syncAchievementTitles } from '../sim/rpg/progression';
-import { ActId, ItemInstance, RpgSaveProfile, TacticalSkillId, UltimateSkillId } from '../sim/rpg/types';
+import { RpgSaveProfile, TacticalSkillId, UltimateSkillId } from '../sim/rpg/types';
+import { WeaponArchetype } from '../sim/core/types';
 
-export const SAVE_VERSION = 5;
-export const SAVE_KEY = 'starlight_anomaly_save_v5';
-export const BACKUP_KEY = 'starlight_anomaly_save_v5_backup';
-export const LEGACY_V4_KEY = 'starlight_anomaly_save_v4';
-export const LEGACY_V4_BACKUP_KEY = 'starlight_anomaly_save_v4_backup';
-export const LEGACY_V3_KEY = 'starlight_anomaly_save_v3';
-export const LEGACY_V3_BACKUP_KEY = 'starlight_anomaly_save_v3_backup';
+export const SAVE_VERSION = 6;
+export const SAVE_KEY = 'starlight_anomaly_save_v6';
+export const BACKUP_KEY = 'starlight_anomaly_save_v6_backup';
 
-export function createFreshRpgProfile(seed = Date.now()): RpgSaveProfile {
-  const rng = new SeededRNG(seed);
+export function createFreshRpgProfile(starterWeapon: WeaponArchetype = 'sword', starterChosen = false): RpgSaveProfile {
   const profile: RpgSaveProfile = {
     version: SAVE_VERSION,
     act: 'academy',
     name: '星辉见习生',
+    starterWeaponChosen: starterChosen,
+    ch1MaxClearedFloor: 0,
+    ch1UnlockedStartFloors: [1],
     level: 1,
     xp: 0,
     statPoints: 0,
     allocated: { log: 0, foc: 0, vit: 0, ins: 0 },
-    credits: 100,
-    potions: 3,
+    credits: 0,
+    potions: 2,
     materials: {
-      enhance_stone: 2,
-      mat_paper: 0,
-      mat_crystal: 0,
-      mat_iron: 0,
-      mat_stardust: 0,
-      core_ch1: 0,
-      core_ch2: 0,
-      core_ch3: 0,
-      core_ch4: 0,
+      mat_enhance: 0,
+      shard_weapon_t1: 0,
+      shard_armor_t1: 0,
+      shard_accessory_t1: 0,
+      blueprint_weapon_t1: 0,
+      blueprint_armor_t1: 0,
+      blueprint_accessory_t1: 0,
     },
-    equipped: createStarterEquipped(rng),
+    equipped: createStarterEquipped(starterWeapon),
     inventory: [],
     gems: [],
     unlockedPets: [],
     activePetId: null,
     unlockedTitles: ['title_freshman'],
     activeTitleId: 'title_freshman',
-    activeMainQuestId: 'q1_library',
+    activeMainQuestId: 'q1_library_extract',
     completedQuests: [],
     bountyKills: 0,
     clearedChapters: {},
-    graduated: false,
     flags: {},
-    stash: [],
-    unlockedActs: ['academy'],
     activeSkillId: 'starfall_cleave',
     activeUltimateId: 'astral_judgment',
-    abyssBestTier: 0,
     stats: {
       totalKills: 0,
+      miniBossKills: 0,
       bossKills: 0,
       runsCompleted: 0,
       runsExtracted: 0,
       runsDefeated: 0,
-      itemsCrafted: 0,
       enhancementsDone: 0,
       maxEnhanceReached: 0,
+      advancesDone: 0,
       gemsSocketed: 0,
-      legendariesFound: 0,
       highestHit: 0,
     },
   };
@@ -71,65 +65,20 @@ export function createFreshRpgProfile(seed = Date.now()): RpgSaveProfile {
 }
 
 /**
- * Upgrades pre-V5 fractional armor affixes (e.g. +0.04) cleanly into V5 Armor Rating (e.g. +15),
- * and trims Legendary socket arrays cleanly if needed (without ever deleting socketed gems —
- * any extra socketed gem is safely returned to profile.gems!).
- */
-function migrateItemToV5(item: ItemInstance, gemReturnBag: RpgSaveProfile['gems']): ItemInstance {
-  const affixes = (item.affixes ?? []).map((af) => {
-    if (af.stat === 'armor' && af.kind === 'flat' && af.value > 0 && af.value < 1) {
-      return { ...af, value: Math.max(6, Math.round(af.value * 380)), label: '护甲值' };
-    }
-    return { ...af };
-  });
-  const sockets = Array.isArray(item.sockets) ? [...item.sockets] : [];
-  const maxAllowed = item.rarity === 'legendary' || item.rarity === 'epic' ? 2 : item.rarity === 'rare' ? 1 : 0;
-  while (sockets.length > maxAllowed) {
-    const popped = sockets.pop();
-    if (popped) gemReturnBag.unshift(popped);
-  }
-  return {
-    ...item,
-    affixes,
-    socketCount: maxAllowed,
-    sockets,
-  };
-}
-
-/**
- * Lossless versioned schema migration pipeline (v3 -> v4 -> v5).
- * Strictly single-slot save: preserves all progress, gear, gems, and materials across versions.
+ * Clean Save Schema v6 Loader & Validator.
+ * Old placeholder v3..v5 saves with conflicting Spire/Crafting/Affix/Ch2-4 fields
+ * cleanly initialize into a fresh Chapter 1 Benchmark v6 profile so no legacy shortcuts survive!
  */
 export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
-  const base = createFreshRpgProfile(1337);
+  const base = createFreshRpgProfile('sword', false);
   if (!raw || typeof raw !== 'object') return base;
   const obj = raw as Partial<RpgSaveProfile> & { version?: number };
-  if (typeof obj.version !== 'number' || obj.version < 3 || obj.version > SAVE_VERSION) {
+  if (obj.version !== SAVE_VERSION) {
     return base;
   }
 
-  const wasPreV5 = obj.version < 5;
-  const graduated = Boolean(obj.graduated);
-  const unlockedActs: ActId[] =
-    Array.isArray(obj.unlockedActs) && obj.unlockedActs.length > 0
-      ? [...obj.unlockedActs]
-      : graduated
-        ? ['academy', 'tower']
-        : ['academy'];
-
-  const gems = Array.isArray(obj.gems) ? [...obj.gems] : [];
-  const rawEquipped = { ...(obj.equipped ?? base.equipped) };
-  const equipped: RpgSaveProfile['equipped'] = {};
-  for (const [k, v] of Object.entries(rawEquipped)) {
-    if (!v) continue;
-    equipped[k as keyof RpgSaveProfile['equipped']] = wasPreV5 ? migrateItemToV5(v, gems) : v;
-  }
-  const inventory = (Array.isArray(obj.inventory) ? obj.inventory : []).map((it) =>
-    wasPreV5 ? migrateItemToV5(it, gems) : it
-  );
-  const stash = (Array.isArray(obj.stash) ? obj.stash : []).map((it) =>
-    wasPreV5 ? migrateItemToV5(it, gems) : it
-  );
+  const maxFloor = typeof obj.ch1MaxClearedFloor === 'number' ? Math.max(0, Math.min(8, Math.floor(obj.ch1MaxClearedFloor))) : 0;
+  const unlockedStartFloors = getUnlockedStartFloorsForMaxCleared(maxFloor);
 
   const validSkills: TacticalSkillId[] = ['starfall_cleave', 'singularity_well', 'aegis_pulse'];
   const validUlts: UltimateSkillId[] = ['astral_judgment', 'chronos_domain'];
@@ -138,10 +87,51 @@ export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
   const activeUltimateId: UltimateSkillId =
     obj.activeUltimateId && validUlts.includes(obj.activeUltimateId) ? obj.activeUltimateId : 'astral_judgment';
 
+  const equipped: RpgSaveProfile['equipped'] = { ...base.equipped };
+  if (obj.equipped && typeof obj.equipped === 'object') {
+    for (const slot of ALL_EQUIP_SLOTS) {
+      const it = obj.equipped[slot];
+      if (it && typeof it.templateId === 'string') {
+        equipped[slot] = {
+          uid: it.uid,
+          templateId: it.templateId,
+          name: it.name,
+          slot,
+          rarity: it.rarity,
+          tier: it.tier ?? 1,
+          enhanceLevel: Math.max(0, Math.min(20, Math.floor(it.enhanceLevel ?? 0))),
+          socketCount: it.socketCount ?? 1,
+          sockets: Array.isArray(it.sockets) ? it.sockets.slice(0, it.socketCount ?? 1) : [null],
+        };
+      }
+    }
+  }
+
+  const inventory = (Array.isArray(obj.inventory) ? obj.inventory : [])
+    .filter((it) => it && typeof it.templateId === 'string' && ALL_EQUIP_SLOTS.includes(it.slot))
+    .map((it) => ({
+      uid: it.uid,
+      templateId: it.templateId,
+      name: it.name,
+      slot: it.slot,
+      rarity: it.rarity,
+      tier: it.tier ?? 1,
+      enhanceLevel: Math.max(0, Math.min(20, Math.floor(it.enhanceLevel ?? 0))),
+      socketCount: it.socketCount ?? 1,
+      sockets: Array.isArray(it.sockets) ? it.sockets.slice(0, it.socketCount ?? 1) : [null],
+    }));
+
+  const gems = (Array.isArray(obj.gems) ? obj.gems : []).filter(
+    (g) => g && g.kind === 'gem' && typeof g.gemColor === 'string'
+  );
+
   const merged: RpgSaveProfile = {
     ...base,
     ...obj,
     version: SAVE_VERSION,
+    starterWeaponChosen: Boolean(obj.starterWeaponChosen),
+    ch1MaxClearedFloor: maxFloor,
+    ch1UnlockedStartFloors: unlockedStartFloors,
     allocated: { ...base.allocated, ...(obj.allocated ?? {}) },
     materials: { ...base.materials, ...(obj.materials ?? {}) },
     equipped,
@@ -152,11 +142,8 @@ export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
     completedQuests: Array.isArray(obj.completedQuests) ? obj.completedQuests : [],
     clearedChapters: { ...(obj.clearedChapters ?? {}) },
     flags: obj.flags && typeof obj.flags === 'object' ? { ...obj.flags } : {},
-    stash,
-    unlockedActs,
     activeSkillId,
     activeUltimateId,
-    abyssBestTier: typeof obj.abyssBestTier === 'number' ? Math.max(0, Math.floor(obj.abyssBestTier)) : 0,
     stats: { ...base.stats, ...(obj.stats ?? {}) },
   };
   syncAchievementTitles(merged);
@@ -172,31 +159,17 @@ export class SaveManager {
 
   private load(): RpgSaveProfile {
     if (typeof localStorage === 'undefined') return createFreshRpgProfile();
-    const candidates = [
-      SAVE_KEY,
-      BACKUP_KEY,
-      LEGACY_V4_KEY,
-      LEGACY_V4_BACKUP_KEY,
-      LEGACY_V3_KEY,
-      LEGACY_V3_BACKUP_KEY,
-    ];
+    const candidates = [SAVE_KEY, BACKUP_KEY];
     for (const key of candidates) {
       try {
         const raw = localStorage.getItem(key);
         if (!raw) continue;
         const parsed = JSON.parse(raw);
-        const migrated = migrateSaveProfile(parsed);
-        // Auto-persist upgraded v3/v4 saves to v5 key without wiping legacy keys
-        if (key !== SAVE_KEY && key !== BACKUP_KEY) {
-          try {
-            localStorage.setItem(SAVE_KEY, JSON.stringify(migrated));
-          } catch {
-            // Ignore quota errors on auto-migration write
-          }
+        if (parsed && parsed.version === SAVE_VERSION) {
+          return migrateSaveProfile(parsed);
         }
-        return migrated;
       } catch {
-        // Fallback cleanly to next candidate / backup slot if primary is corrupted
+        // Fallback cleanly to backup or fresh save
       }
     }
     return createFreshRpgProfile();
@@ -222,28 +195,22 @@ export class SaveManager {
     const bytes = new TextEncoder().encode(json);
     let bin = '';
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return `SLAC5:${btoa(bin)}`;
+    return `SLAC6:${btoa(bin)}`;
   }
 
   importFromText(input: string): { ok: boolean; message: string } {
     try {
       const trimmed = input.trim();
       let jsonStr = trimmed;
-      if (trimmed.startsWith('SLAC5:') || trimmed.startsWith('SLAC4:') || trimmed.startsWith('SLAC3:')) {
+      if (trimmed.startsWith('SLAC6:')) {
         const bin = atob(trimmed.slice(6));
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         jsonStr = new TextDecoder().decode(bytes);
       }
       const parsed = JSON.parse(jsonStr);
-      if (
-        !parsed ||
-        typeof parsed !== 'object' ||
-        typeof parsed.version !== 'number' ||
-        parsed.version < 3 ||
-        parsed.version > SAVE_VERSION
-      ) {
-        return { ok: false, message: '存档格式或版本号不匹配' };
+      if (!parsed || typeof parsed !== 'object' || parsed.version !== SAVE_VERSION) {
+        return { ok: false, message: '存档版本号不匹配（仅支持第一章标杆版 v6 存档）' };
       }
       this.profile = migrateSaveProfile(parsed);
       this.save();
@@ -254,7 +221,7 @@ export class SaveManager {
   }
 
   resetSave(): void {
-    this.profile = createFreshRpgProfile();
+    this.profile = createFreshRpgProfile('sword', false);
     this.save();
   }
 }

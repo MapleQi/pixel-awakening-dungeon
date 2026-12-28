@@ -37,7 +37,7 @@ export function grantUltimateCharge(ctx: SimContext, amount: number): void {
   if (before < 100 && ctx.player.ultCharge >= 100) {
     ctx.emit({ type: 'sfx', name: 'levelup' });
     ctx.emit({ type: 'ring', x: ctx.player.x, y: ctx.player.y, radius: 95, color: 0xf6dc8d, life: 0.35 });
-    ctx.emit({ type: 'text', x: ctx.player.x, y: ctx.player.y - 36, text: '奥义就绪 [R]', color: '#f6dc8d', size: 15 });
+    ctx.emit({ type: 'text', x: ctx.player.x, y: ctx.player.y - 36, text: '奥义就绪 [T]', color: '#f6dc8d', size: 15 });
   }
 }
 

@@ -17,6 +17,7 @@ export interface InputCallbacks {
 export class InputManager {
   private readonly keys = new Set<string>();
   private dashBufferSec = 0;
+  private reloadBufferSec = 0;
   private skillBufferSec = 0;
   private ultBufferSec = 0;
   private interactBufferSec = 0;
@@ -74,6 +75,12 @@ export class InputManager {
     this.dashBufferSec = 0.16;
   }
 
+  triggerVirtualReload(): void {
+    this.setTouchMode(true);
+    this.cb.onUserGesture();
+    this.reloadBufferSec = 0.16;
+  }
+
   triggerVirtualSkill(): void {
     this.setTouchMode(true);
     this.cb.onUserGesture();
@@ -100,6 +107,7 @@ export class InputManager {
 
   clearBuffers(): void {
     this.dashBufferSec = 0;
+    this.reloadBufferSec = 0;
     this.skillBufferSec = 0;
     this.ultBufferSec = 0;
     this.interactBufferSec = 0;
@@ -139,9 +147,11 @@ export class InputManager {
       if (e.code === 'Space' || e.code === 'ShiftLeft') {
         e.preventDefault();
         this.dashBufferSec = 0.15;
+      } else if (e.code === 'KeyR') {
+        this.reloadBufferSec = 0.16;
       } else if (e.code === 'Digit1') {
         this.skillBufferSec = 0.16;
-      } else if (e.code === 'KeyR' || e.code === 'Digit2') {
+      } else if (e.code === 'KeyT' || e.code === 'Digit2') {
         this.ultBufferSec = 0.18;
       } else if (e.code === 'KeyE') {
         this.interactBufferSec = 0.18;
@@ -206,6 +216,7 @@ export class InputManager {
         fireHeld: false,
         autoFire: false,
         dashPressed: false,
+        reloadPressed: false,
         skillPressed: false,
         ultPressed: false,
         interactPressed: false,
@@ -221,11 +232,13 @@ export class InputManager {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
 
     const dashPressed = this.dashBufferSec > 0;
+    const reloadPressed = this.reloadBufferSec > 0;
     const skillPressed = this.skillBufferSec > 0;
     const ultPressed = this.ultBufferSec > 0;
     const interactPressed = this.interactBufferSec > 0;
     const potionPressed = this.potionBufferSec > 0;
     this.dashBufferSec = Math.max(0, this.dashBufferSec - dt);
+    this.reloadBufferSec = 0;
     this.skillBufferSec = 0;
     this.ultBufferSec = 0;
     // One-shot consume on interact so buffered E / touch tap can never fire twice
@@ -244,6 +257,7 @@ export class InputManager {
       fireHeld: this.mouseDown || this.vFireHeld,
       autoFire: this.autoFire,
       dashPressed,
+      reloadPressed,
       skillPressed,
       ultPressed,
       interactPressed,

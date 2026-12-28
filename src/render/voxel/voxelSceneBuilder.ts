@@ -9,6 +9,7 @@ import {
   BiomeFloorStyleId,
   BiomeVoxelMaterials,
   createAstrolabeDiscMaterial,
+  createBookshelfMaterial,
   createCarpetMaterial,
   getBiomeVoxelMaterials,
 } from './voxelTextures';
@@ -40,6 +41,7 @@ function buildInstancedTileGrid(
   const floorCoords: Array<[number, number]> = [];
   const wallCoords: Array<[number, number, boolean]> = [];
   const pillarCoords: Array<[number, number]> = [];
+  const bookshelfCoords: Array<[number, number]> = [];
 
   for (let ty = 0; ty < grid.rows; ty++) {
     for (let tx = 0; tx < grid.cols; tx++) {
@@ -49,8 +51,10 @@ function buildInstancedTileGrid(
       } else if (t === TileType.PILLAR) {
         floorCoords.push([tx, ty]);
         pillarCoords.push([tx, ty]);
+      } else if (t === TileType.BOOKSHELF) {
+        floorCoords.push([tx, ty]);
+        bookshelfCoords.push([tx, ty]);
       } else if (t === TileType.WALL || t === TileType.GATE) {
-        // Check if this wall sits on the south camera-facing edge (floor is north of it, void is south)
         const hasFloorNorth = grid.get(tx, ty - 1) === TileType.FLOOR;
         const hasFloorSouth = grid.get(tx, ty + 1) === TileType.FLOOR;
         const isSouthParapet = hasFloorNorth && !hasFloorSouth;
@@ -143,6 +147,25 @@ function buildInstancedTileGrid(
     shaftInst.instanceMatrix.needsUpdate = true;
     capInst.instanceMatrix.needsUpdate = true;
     parent.add(shaftInst, capInst);
+  }
+
+  // 4. Instanced Old Library Bookshelves (1 draw call for every shelf in the floor!)
+  if (bookshelfCoords.length > 0) {
+    const shelfMat = createBookshelfMaterial();
+    const shelfGeo = new THREE.BoxGeometry(0.94, 1.82, 0.94);
+    const shelfInst = new THREE.InstancedMesh(shelfGeo, shelfMat, bookshelfCoords.length);
+    shelfInst.castShadow = true;
+    shelfInst.receiveShadow = true;
+    for (let i = 0; i < bookshelfCoords.length; i++) {
+      const [tx, ty] = bookshelfCoords[i];
+      dummy.position.set(tx + 0.5, 0.91, ty + 0.5);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      shelfInst.setMatrixAt(i, dummy.matrix);
+    }
+    shelfInst.instanceMatrix.needsUpdate = true;
+    parent.add(shelfInst);
   }
 
   return theme;

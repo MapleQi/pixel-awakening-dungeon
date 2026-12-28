@@ -3,7 +3,6 @@ import { ObjectPool, Poolable } from '../core/pool';
 import { SeededRNG } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import {
-  Difficulty,
   EffectContext,
   ItemRarity,
   PickupKind,
@@ -16,12 +15,9 @@ import {
   BiomeThemeDef,
   BuildSummary,
   ChapterDef,
-  GemInstance,
-  ItemInstance,
-  MechanicId,
+  LibraryRunState,
   RpgSaveProfile,
   RunLootTracker,
-  SpireRunState,
   TownNpcDef,
 } from '../rpg/types';
 import { TriggerBus } from '../rules/triggerBus';
@@ -58,7 +54,7 @@ export interface EnemyProjectile extends Poolable {
 }
 
 export interface ZoneEntity {
-  kind: 'enemy_bomb';
+  kind: 'enemy_bomb' | 'boss_telegraph';
   x: number;
   y: number;
   radius: number;
@@ -99,8 +95,6 @@ export interface PickupEntity {
   vy: number;
   value: number;
   materialId?: string;
-  item?: ItemInstance;
-  gem?: GemInstance;
   rarity?: ItemRarity;
   label?: string;
   life: number;
@@ -141,6 +135,7 @@ export interface SpawnPortal {
   timer: number;
   maxTimer: number;
   isBoss: boolean;
+  isSummoned?: boolean;
   color: number;
 }
 
@@ -174,22 +169,25 @@ export interface PlayerState {
   animTimer: number;
   recoil: number;
   muzzleFlash: number;
-  /** Remaining duration & total duration of active swing animation (drives 60fps 3-hit combo rig). */
   attackSwingTimer: number;
   attackDuration: number;
   attackSwingDir: 1 | -1;
-  /** 3-Hit Melee Combo step (0 = Forehand Cleave, 1 = Backhand Sweep, 2 = Heavy Lunge Finisher). */
   comboStep: 0 | 1 | 2;
   comboResetTimer: number;
-  /** Crisp forward combat lunge velocity on melee attacks. */
   lungeVx: number;
   lungeVy: number;
-  /** Remaining duration of active skill / ultimate cast pose. */
   skillCastTimer: number;
   hp: number;
   shield: number;
-  /** V5 Rolling 1-second lifesteal recovery pool (capped at 12% MaxHP/sec). */
-  leechBudget: number;
+  /** Gun magazine (12) & reload timer (1.2s, movable, cannot shoot) */
+  ammo: number;
+  ammoMax: number;
+  reloadTimer: number;
+  reloadDuration: number;
+  /** Staff mana pool (100 max, 10/s regen, 20 cost per shot) */
+  mana: number;
+  maxMana: number;
+  manaWarnCd: number;
   invulnTimer: number;
   hurtFlash: number;
   attackCd: number;
@@ -198,12 +196,9 @@ export interface PlayerState {
   dashTime: number;
   dashDirX: number;
   dashDirY: number;
-  /** V5 Active Tactical Skill cooldown state. */
   skillCd: number;
   skillMaxCd: number;
-  /** V5 Charged Ultimate gauge (0..100). */
   ultCharge: number;
-  /** Active Chronos Domain duration (> 0 slows enemies/bullets 50% & buffs player!). */
   chronosDomainTimer: number;
   chronosDomainX: number;
   chronosDomainY: number;
@@ -220,10 +215,6 @@ export function dist(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(bx - ax, by - ay);
 }
 
-/**
- * Shared headless simulation state contract passed cleanly across modular systems
- * (WeaponSystem, CombatSystem, RoomDirector, LootSystem, PetSystem, TownSystem).
- */
 export interface SimContext {
   sceneMode: SceneMode;
   state: SimState;
@@ -233,15 +224,12 @@ export interface SimContext {
   profile: RpgSaveProfile;
   build: BuildSummary;
   bus: TriggerBus;
-  activeMechanics: Set<MechanicId>;
-  soulOrbCount: number;
   townInteractCd: number;
 
   town: GeneratedTown | null;
   floor: GeneratedFloor | null;
-  spire: SpireRunState | null;
+  libraryRun: LibraryRunState | null;
   currentChapter: ChapterDef;
-  currentDifficulty: Difficulty;
   currentBiome: BiomeThemeDef;
   currentRoomId: number;
   nearbyTownNpc: TownNpcDef | null;
@@ -263,21 +251,18 @@ export interface SimContext {
 
   runLoot: RunLootTracker | null;
   activeBoss: EnemyEntity | null;
-  bossClearTimer: number;
 
   onProfileMutated?: () => void;
   onTownNpcInteract?: (npcId: TownNpcDef['id']) => void;
   onDungeonSettled?: (outcome: 'victory' | 'defeat' | 'extracted', loot: RunLootTracker) => void;
-  onSpireChoiceReady?: () => void;
 
   nextId(): number;
   nextToastId(): number;
-  spawnArenaChest(x: number, y: number): void;
-  replenishArenaCrates(): void;
   emit(ev: SimPresentationEvent): void;
   syncBuildFromProfile(preserveHpRatio?: boolean): void;
   findNearestEnemy(x: number, y: number, maxRange: number, exclude?: Set<number>): EnemyEntity | null;
-  getRoomEnemyCount(roomId: number): number;
+  countEnemiesByDefId(defId: string): number;
+  advanceToNextLibraryFloor(): void;
   spawnPlayerProj(
     x: number,
     y: number,
@@ -307,5 +292,4 @@ export interface SimContext {
   damageCrate(c: CrateEntity, dmg: number): void;
   onEnemyKilled(e: EnemyEntity, ctx: EffectContext): void;
   finalizeDungeonRun(outcome: 'victory' | 'defeat' | 'extracted'): void;
-  firePiercingBeam(angle: number, dmg: number, color: number, ctx: EffectContext): void;
 }

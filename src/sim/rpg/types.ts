@@ -1,4 +1,4 @@
-import { BiomeId, Difficulty, EquipSlot, ItemRarity, ProjectileShape, WeaponArchetype } from '../core/types';
+import { BiomeId, EquipSlot, GearCategory, ItemRarity, ProjectileShape, WeaponArchetype } from '../core/types';
 import { StatKey } from '../stats/statPipeline';
 
 export type ActId = 'academy' | 'tower';
@@ -29,91 +29,71 @@ export interface UltimateSkillDef {
   desc: string;
 }
 
-export type MechanicId =
-  | 'mech_multishot'
-  | 'mech_chain_lightning'
-  | 'mech_soul_orbs'
-  | 'mech_titan_thorns'
-  | 'mech_explosive_burst'
-  | 'mech_overclock'
-  | 'mech_crit_nova'
-  | 'mech_dash_echo';
-
 export type ConditionExpr =
   | { type: 'always' }
-  | { type: 'clear_chapter'; chapterIndex: number; difficulty?: Difficulty }
+  | { type: 'clear_floor'; floor: number }
+  | { type: 'clear_chapter'; chapterIndex: number }
   | { type: 'kill_enemies'; count: number }
-  | { type: 'enhance_any'; targetLevel: number; allowCraftFallback?: boolean }
-  | { type: 'craft_any'; count: number }
+  | { type: 'enhance_any'; targetLevel: number }
+  | { type: 'advance_any'; count: number }
   | { type: 'socket_any'; count: number }
-  | { type: 'legendary_found'; count: number }
   | { type: 'collect_material'; materialId: string; count: number }
   | { type: 'level_reach'; level: number }
   | { type: 'flag_set'; key: string }
   | { type: 'all_of'; conditions: ConditionExpr[] }
   | { type: 'any_of'; conditions: ConditionExpr[] };
 
-export type WeaponDelivery = 'melee_wave' | 'projectile_fan' | 'mortar_blast' | 'homing_orb' | 'beam';
+export type WeaponDelivery = 'melee_fan' | 'gun_shot' | 'staff_blast';
 
 export interface WeaponAttackDef {
   archetype: WeaponArchetype;
   delivery: WeaponDelivery;
   projShape: ProjectileShape;
+  /** Attacks per second at base attackSpeed = 1.0 */
+  attacksPerSec: number;
   baseCd: number;
-  baseCount: number;
-  multishotBonus: number;
-  spreadRad: number;
-  jitterRad?: number;
   speed: number;
-  useStatProjSpeed?: boolean;
   radius: number;
   life: number;
   pierce: number;
-  homing: number;
   explosiveRadius: number;
-  damageMult: number;
-  multishotDmgMult?: number;
-  waveDamageMult?: number;
-  waveColor?: number;
   meleeRadius?: number;
-  meleeMultiRadius?: number;
   meleeArc?: number;
-  meleeMultiArc?: number;
+  /** Sword flame ignite DOT */
+  burnDmgPerSec?: number;
+  burnDurationSec?: number;
+  /** Gun magazine & reload */
+  magSize?: number;
+  reloadSec?: number;
+  /** Staff mana consumption */
+  manaCost?: number;
   recoil: number;
   shakeMag?: number;
   color: number;
   sfx: string;
 }
 
-export interface StatAffix {
-  stat: StatKey;
-  kind: 'flat' | 'pct';
-  value: number;
-  label: string;
-}
-
 export interface ItemTemplate {
   id: string;
   name: string;
   slot: EquipSlot;
+  category: GearCategory;
   weaponArchetype?: WeaponArchetype;
-  attackOverride?: Partial<WeaponAttackDef>;
   iconKey: string;
   spriteKey?: string;
-  tier: number; // 1..4 for Act I
-  reqLevel: number;
+  tier: number; // 1 = Chapter 1, 2 = Chapter 2 (advance target)
+  nextTemplateId?: string;
+  socketCount: number;
+  rarity: ItemRarity;
   baseStats: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
-  setId?: string;
-  defaultLegendaryTrait?: MechanicId;
   desc: string;
 }
 
 export interface GemInstance {
   uid: string;
-  kind: 'gem' | 'rune';
-  gemColor?: GemColor;
-  tier?: number; // 1..5
-  runeId?: MechanicId;
+  kind: 'gem';
+  gemColor: GemColor;
+  tier: number; // 1..5
 }
 
 export interface ItemInstance {
@@ -122,47 +102,10 @@ export interface ItemInstance {
   name: string;
   slot: EquipSlot;
   rarity: ItemRarity;
-  itemLevel: number;
-  affixes: StatAffix[];
-  enhanceLevel: number; // 0..15
-  enhancePity: number; // 0..100
-  socketCount: number; // 0..3
+  tier: number;
+  enhanceLevel: number; // 0..20
+  socketCount: number; // 1 for T1, 2 for T2
   sockets: Array<GemInstance | null>;
-  legendaryTrait?: MechanicId;
-  locked?: boolean;
-}
-
-export interface SetDef {
-  id: string;
-  name: string;
-  themeColor: string;
-  bonuses: Array<{
-    pieces: 2 | 4;
-    desc: string;
-    modifiers?: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
-    mechanicId?: MechanicId;
-  }>;
-}
-
-export interface RuneDef {
-  id: MechanicId;
-  name: string;
-  iconKey: string;
-  color: string;
-  shortTag: string;
-  desc: string;
-  tradeoffDesc?: string;
-  cpValue: number;
-}
-
-export interface RecipeDef {
-  id: string;
-  templateId: string;
-  targetRarity: ItemRarity;
-  unlockChapterCleared: number; // 0 = always available, 1 = after Ch.1 clear, etc.
-  creditsCost: number;
-  materials: Record<string, number>;
-  desc: string;
 }
 
 export interface MaterialDef {
@@ -175,17 +118,13 @@ export interface MaterialDef {
 
 export interface ShopOffer {
   id: string;
-  kind: 'item' | 'potion' | 'gem' | 'material';
+  kind: 'potion' | 'gem';
   name: string;
   desc: string;
   iconKey: string;
   creditsCost: number;
-  unlockChapterCleared: number;
-  templateId?: string;
-  rarity?: ItemRarity;
   gemColor?: GemColor;
   gemTier?: number;
-  materialId?: string;
   qty?: number;
 }
 
@@ -214,7 +153,6 @@ export interface TitleDef {
   desc: string;
   conditionDesc: string;
   condition: ConditionExpr;
-  grantsGraduation?: boolean;
   passiveBonuses: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
 }
 
@@ -234,14 +172,11 @@ export interface QuestDef {
   introDialogue: DialogueLine[];
   completeDialogue: DialogueLine[];
   objective: ConditionExpr;
-  grantsGraduation?: boolean;
   rewards: {
     credits: number;
     xp: number;
-    materials?: Record<string, number>;
     petId?: string;
     titleId?: string;
-    runeId?: MechanicId;
     potions?: number;
   };
 }
@@ -262,25 +197,22 @@ export interface BiomeThemeDef {
 }
 
 export interface ChapterDef {
-  index: number; // 1..4
+  index: number; // 1..4 (only 1 unlocked in Ch.1 Benchmark build)
   id: string;
   actId: ActId;
   name: string;
   subtitle: string;
   biomeId: BiomeId;
-  unlockReqChapter: number; // 0 = unlocked from start
-  recLevel: Record<Difficulty, number>;
-  recCp: Record<Difficulty, number>;
-  enemyHpMult: Record<Difficulty, number>;
-  enemyDmgMult: Record<Difficulty, number>;
-  rewardMult: Record<Difficulty, number>;
-  monsterPool: string[];
+  /** True for Ch.2..4 locked placeholders */
+  lockedPlaceholder?: boolean;
+  totalFloors: number;
+  miniBossFloor: number;
+  bossFloor: number;
+  miniBossId: string;
+  miniBossName: string;
   bossId: string;
   bossName: string;
   bossIntroLine: string;
-  commonMaterialId: string;
-  bossCoreMaterialId: string;
-  setId?: string;
   dropSummary: string;
 }
 
@@ -340,15 +272,15 @@ export interface ActDef {
 
 export interface PlayerStatsRecord {
   totalKills: number;
+  miniBossKills: number;
   bossKills: number;
   runsCompleted: number;
   runsExtracted: number;
   runsDefeated: number;
-  itemsCrafted: number;
   enhancementsDone: number;
   maxEnhanceReached: number;
+  advancesDone: number;
   gemsSocketed: number;
-  legendariesFound: number;
   highestHit: number;
 }
 
@@ -356,6 +288,12 @@ export interface RpgSaveProfile {
   version: number;
   act: ActId;
   name: string;
+  /** Whether the player has completed the opening 1-of-3 starter weapon selection */
+  starterWeaponChosen: boolean;
+  /** Highest floor cleared in Chapter 1 Old Library (0..8) */
+  ch1MaxClearedFloor: number;
+  /** Unlocked starting floors in Chapter 1: [1], [1,3], [1,3,5], [1,3,5,7] */
+  ch1UnlockedStartFloors: number[];
   level: number;
   xp: number;
   statPoints: number;
@@ -364,6 +302,7 @@ export interface RpgSaveProfile {
   potions: number;
   materials: Record<string, number>;
   equipped: Partial<Record<EquipSlot, ItemInstance>>;
+  /** Holds alternative owned weapons (e.g., bought from Baron for independent 3-line growth) */
   inventory: ItemInstance[];
   gems: GemInstance[];
   unlockedPets: string[];
@@ -373,21 +312,11 @@ export interface RpgSaveProfile {
   activeMainQuestId: string;
   completedQuests: string[];
   bountyKills: number;
-  clearedChapters: Record<string, Difficulty[]>; // e.g. { ch1: ['normal', 'elite'] }
-  graduated: boolean;
-  stats: PlayerStatsRecord;
-  /** Extensible story/world progression flags for future Acts & sidequests (V4+). */
+  clearedChapters: Record<string, boolean>;
   flags?: Record<string, boolean | number>;
-  /** Reserved town stash inventory for mid-late game loot hoarding (V4+). */
-  stash?: ItemInstance[];
-  /** Unlocked Act IDs (V4+). */
-  unlockedActs?: ActId[];
-  /** Equipped Tactical Active Skill (V5+). */
   activeSkillId?: TacticalSkillId;
-  /** Equipped Charged Ultimate Skill (V5+). */
   activeUltimateId?: UltimateSkillId;
-  /** Highest cleared Endless Astral Abyss Tier (V5+). */
-  abyssBestTier?: number;
+  stats: PlayerStatsRecord;
 }
 
 export type HeroPaletteId =
@@ -398,20 +327,15 @@ export type HeroPaletteId =
   | 'chronos';
 
 export interface HeroVisualLoadout {
-  /** Active outfit palette driven by 4pc/2pc Set or equipped Body armor. */
   paletteId: HeroPaletteId;
-  /** Human-readable outfit appearance name shown on the Character sheet. */
   outfitLabel: string;
-  /** Equipped weapon tier (1..4), rarity, enhance level (+0..+15), and combat/glow colors. */
   weaponTier: number;
   weaponRarity: ItemRarity;
   weaponEnhance: number;
   weaponAccentColor: number;
   weaponSpriteTint: number;
-  /** Boots/set-driven dash afterimage & sprint spark trail color. */
   trailColor: number;
   hasEnhancedTrail: boolean;
-  /** Subtle ambient mastery aura tier (0 = none, 1 = 2pc/+4/Epic, 2 = 4pc/+8/Legendary). */
   auraTier: 0 | 1 | 2;
   auraColor: number;
 }
@@ -419,153 +343,60 @@ export interface HeroVisualLoadout {
 export interface BuildSummary {
   stats: Record<StatKey, number>;
   combatPower: number;
-  /** Estimated Armor DR against current tier enemies (0..0.65) for UI display. */
   armorDrPreview: number;
-  /** Hard per-second lifesteal recovery ceiling (12% MaxHP/sec). */
-  leechCapPerSec: number;
   weaponArchetype: WeaponArchetype;
   weaponSpriteKey: string;
   visualLoadout: HeroVisualLoadout;
-  activeSets: Array<{ setId: string; name: string; count: number; activeTiers: number[] }>;
-  activeMechanics: MechanicId[];
-  /** Overflow mechanics that exceeded the 3-Core Build Limit. */
-  overflowMechanics: MechanicId[];
   activePet: PetDef | null;
   activeTitle: TitleDef | null;
   creditBonusPct: number;
   pickupRadiusBonus: number;
 }
 
-export type SpireEventType =
-  | 'swarm'
-  | 'elite_bounty'
-  | 'treasure_rush'
-  | 'overload_survival'
-  | 'sanctum_pact'
-  | 'ambush_blitz'
-  | 'cursed_greed'
-  | 'arcane_duel'
-  | 'meteor_vault'
-  | 'boss_trial';
-
-export interface SpireLayerMod {
-  id: string;
-  name: string;
-  shortDesc: string;
-  riskBonus: number;
-  enemyHpMult?: number;
-  enemyDmgMult?: number;
-  enemySpeedMult?: number;
-  creditBonusPct?: number;
-  extraElites?: number;
-  extraStones?: number;
-  extraGemChance?: number;
-  meteorsActive?: boolean;
-}
-
-export interface SpireEventDef {
-  type: SpireEventType;
-  name: string;
-  tag: string;
-  riskLevel: 'steady' | 'high' | 'golden' | 'tactical' | 'boss';
-  accentColor: number;
-  iconKey: string;
-  desc: string;
-  riskBonus: number;
-  timedSec?: number;
-  wavesTotal: number;
-  enemyHpMult: number;
-  enemyDmgMult: number;
-  enemySpeedMult?: number;
-  eliteCount: number;
-  bonusEquipChance: number;
-  meteorsActive?: boolean;
-  bonusChest?: boolean;
-}
-
-export interface SpireBlessingDef {
-  id: string;
-  name: string;
-  iconKey: string;
-  shortDesc: string;
-  modifiers: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
-  instantHealPct?: number;
-  instantShieldPct?: number;
-  extraRiskBonus?: number;
-}
-
-export interface SpireChoiceCard {
-  id: string;
-  nextLayer: number;
-  event: SpireEventDef;
-  mod?: SpireLayerMod;
-  blessing: SpireBlessingDef;
-  titleOverride?: string;
-  descOverride?: string;
-  riskBonus: number;
-  bossOverdrive: boolean;
-}
-
-export interface SpirePortalEntity {
-  x: number;
-  y: number;
-  kind: 'ascend' | 'victory';
-  active: boolean;
-}
-
-export interface SpireWarpBanner {
+export interface FloorTransitionBanner {
   id: number;
-  layer: number;
-  maxLayers: number;
-  eventName: string;
-  modName?: string;
-  blessingName?: string;
-  lootMult: number;
+  floor: number;
+  maxFloors: number;
+  floorName: string;
+  subtitle: string;
   accentColor: number;
   isBoss: boolean;
 }
 
-export interface SpireRunState {
-  currentLayer: number;
-  maxLayers: number;
-  /** 0 = standard chapter Spire; >= 1 = Endgame Endless Astral Abyss Tier */
-  abyssTier: number;
-  abyssAffixName?: string;
-  eventType: SpireEventType;
-  eventName: string;
-  eventTag: string;
-  activeMod: SpireLayerMod | null;
-  accentColor: number;
-  lootMult: number;
-  bossOverdrive: boolean;
-  timerRemaining: number;
-  timerTotal: number;
-  wavesSpawned: number;
-  wavesTotal: number;
-  waveSpawnCd: number;
-  hazardCd: number;
-  layerCleared: boolean;
-  layerTransitionTimer: number;
-  spirePortal: SpirePortalEntity | null;
-  layerHistory: Array<{ layer: number; eventType: SpireEventType; cleared: boolean }>;
-  activeBlessings: SpireBlessingDef[];
-  pendingChoices: SpireChoiceCard[];
+export interface LibraryRunState {
+  startFloor: number;
+  currentFloor: number;
+  maxFloors: number;
+  floorName: string;
+  floorSubtitle: string;
+  /** Number of encounter segments triggered vs total on this floor */
+  segmentsTriggered: number;
+  segmentsTotal: number;
+  /** Total non-summoned monsters spawned & defeated on this floor */
+  floorKills: number;
+  floorTargetKills: number;
+  floorCleared: boolean;
+  hasExtractionPoint: boolean;
+  stairsPos: { x: number; y: number };
+  extractPos: { x: number; y: number } | null;
+  /** Floors cleared during this single run */
+  floorsClearedThisRun: number[];
+  /** Tutorial / guidance banner on Floor 1 */
+  tutorialHint: string | null;
 }
 
 export interface RunLootTracker {
   chapterIndex: number;
-  difficulty: Difficulty;
-  abyssTier?: number;
+  startFloor: number;
+  reachedFloor: number;
   xpGained: number;
   levelsGained: number;
   creditsCollected: number;
   materialsCollected: Record<string, number>;
-  itemsCollected: ItemInstance[];
-  gemsCollected: GemInstance[];
   kills: number;
-  layersCleared: number;
-  maxLayers: number;
-  finalLootMult: number;
+  floorsCleared: number;
+  newlyUnlockedStartFloors: number[];
+  miniBossDefeated: boolean;
   bossDefeated: boolean;
   extractedCleanly: boolean;
   lostCredits: number;

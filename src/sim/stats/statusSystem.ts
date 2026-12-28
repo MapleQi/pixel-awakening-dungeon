@@ -11,7 +11,7 @@ export interface ActiveStatus {
 export class StatusContainer {
   private readonly statuses = new Map<StatusKind, ActiveStatus>();
 
-  apply(kind: StatusKind, duration: number, power = 0, maxStacks = 5): void {
+  apply(kind: StatusKind, duration: number, power = 0, maxStacks = 1): void {
     const existing = this.statuses.get(kind);
     if (existing) {
       existing.remaining = Math.max(existing.remaining, duration);
@@ -23,7 +23,7 @@ export class StatusContainer {
         remaining: duration,
         stacks: 1,
         power,
-        tickTimer: 0.4,
+        tickTimer: 1.0,
       });
     }
   }
@@ -37,14 +37,20 @@ export class StatusContainer {
     return this.statuses.get(kind);
   }
 
+  /**
+   * Advances active statuses.
+   * For 'burn' (Sword flame ignite: 5 dmg/sec for 3s), ticks precisely every 1.0s
+   * so a full 3.0s ignite reliably delivers 3 ticks (5 × 3 = 15 burn damage).
+   */
   update(dt: number, onBurnTick?: (dmg: number) => void): void {
     for (const [kind, st] of this.statuses.entries()) {
       st.remaining -= dt;
       if (kind === 'burn' && onBurnTick) {
         st.tickTimer -= dt;
-        if (st.tickTimer <= 0) {
-          st.tickTimer = 0.45;
+        while (st.tickTimer <= 0.0001) {
+          st.tickTimer += 1.0;
           onBurnTick(st.power * st.stacks);
+          if (st.remaining <= 0) break;
         }
       }
       if (st.remaining <= 0) {

@@ -9,7 +9,10 @@ export interface EnemyEntity {
   name: string;
   spriteKey: string;
   isBoss: boolean;
+  isMiniBoss: boolean;
   elite: boolean;
+  /** True for Boss-summoned minions (drop zero loot to prevent farming exploits!) */
+  isSummoned: boolean;
   roomId: number;
   x: number;
   y: number;
@@ -22,12 +25,13 @@ export interface EnemyEntity {
   color: number;
   hp: number;
   maxHp: number;
-  /** Boss Arcane Ward (stagger shield). Breaking it triggers 3.5s staggered vulnerability (+45% dmg)! */
+  /** Boss Arcane Ward (stagger bar) */
   ward: number;
   wardMax: number;
   staggerTimer: number;
   speed: number;
   damage: number;
+  skillDamage: number;
   xp: number;
   credits: number;
   brain: EnemyBrainType;
@@ -36,6 +40,7 @@ export interface EnemyEntity {
   aiTimer: number;
   aiState: string;
   aiSubTimer: number;
+  summonTimer: number;
   aimAngle: number;
   phase: number;
   hitFlash: number;
@@ -55,12 +60,11 @@ export interface AIHost {
   readonly playerY: number;
   readonly playerRadius: number;
   getRoomById(id: number): DungeonRoom | undefined;
-  getRoomEnemyCount(roomId: number): number;
+  countEnemiesByDefId(defId: string): number;
   spawnEnemyProj(x: number, y: number, angle: number, speed: number, damage: number, radius: number, color: number): void;
   spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number): void;
-  spawnEnemyBeam(x1: number, y1: number, x2: number, y2: number, width: number, color: number, damage: number): void;
-  spawnMinionInRoom(roomId: number, defId: string): void;
-  killBomber(e: EnemyEntity): void;
+  spawnBossTelegraphZone(x: number, y: number, radius: number, delaySec: number): void;
+  spawnMinionNear(roomId: number, defId: string, anchorX: number, anchorY: number): void;
   playSfx(name: string): void;
 }
 
@@ -76,314 +80,351 @@ function angleBetween(ax: number, ay: number, bx: number, by: number): number {
   return Math.atan2(by - ay, bx - ax);
 }
 
+/**
+ * Chapter 1 Old Library Enemy & Boss AI Brains:
+ * - paper_imp: Melee swarm chaser (HP 60, ATK 8)
+ * - ink_spitter: Ranged shooter behind bookshelves (HP 45, Ink Bolt 12 every 2.0s)
+ * - bookshelf_guard: Elite bruiser (HP 300, Slam 25 with 0.95s red-circle telegraph)
+ * - mini_boss_catalog: Floor 4 Mini-Boss (HP 1200, ATK 15, summons 3 imps/15s max 6, <=50% unlocks Paper Whirlwind dmg 12)
+ * - boss_grimoire: Floor 8 Final Boss (HP 2500, 3 phases, ALL skills >= 0.8s windup + red-circle telegraph)
+ */
 export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
-  if (e.staggerTimer > 0) {
-    // Staggered Boss/enemy cannot act while broken!
-    return;
-  }
+  if (e.staggerTimer > 0) return;
+
   const angToP = angleBetween(e.x, e.y, host.playerX, host.playerY);
   const distToP = dist(e.x, e.y, host.playerX, host.playerY);
   e.facingLeft = Math.cos(angToP) < 0;
 
   switch (e.brain) {
-    case 'chaser':
-    case 'bomber': {
+    case 'paper_imp': {
       e.x += Math.cos(angToP) * e.speed * dt;
       e.y += Math.sin(angToP) * e.speed * dt;
-      if (e.brain === 'bomber' && distToP < 56) {
-        host.killBomber(e);
-      }
       break;
     }
 
-    case 'archer': {
-      if (distToP > 290) {
+    case 'ink_spitter': {
+      // Maintains comfortable ranged position behind bookshelves and fires every 2.0s
+      if (distToP > 340) {
         e.x += Math.cos(angToP) * e.speed * dt;
         e.y += Math.sin(angToP) * e.speed * dt;
-      } else if (distToP < 175) {
-        e.x -= Math.cos(angToP) * e.speed * 0.7 * dt;
-        e.y -= Math.sin(angToP) * e.speed * 0.7 * dt;
+      } else if (distToP < 150) {
+        e.x -= Math.cos(angToP) * e.speed * 0.65 * dt;
+        e.y -= Math.sin(angToP) * e.speed * 0.65 * dt;
       }
       e.aiTimer -= dt;
-      if (e.aiTimer <= 0.45 && e.aiState !== 'aiming') {
+      if (e.aiTimer <= 0.35 && e.aiState !== 'aiming') {
         e.aiState = 'aiming';
         e.aimAngle = angToP;
       }
       if (e.aiTimer <= 0) {
         e.aiState = 'idle';
-        e.aiTimer = e.fireRate + host.rng.range(0, 0.45);
+        e.aiTimer = 2.0; // Exact 2-second firing cadence per directive
         host.spawnEnemyProj(e.x, e.y, e.aimAngle, e.projSpeed, e.damage, 7.5, e.color);
       }
       break;
     }
 
-    case 'mage': {
-      const moveDir = distToP > 300 ? angToP : angToP + Math.PI / 2;
-      e.x += Math.cos(moveDir) * e.speed * dt;
-      e.y += Math.sin(moveDir) * e.speed * dt;
-      e.aiTimer -= dt;
-      if (e.aiTimer <= 0) {
-        e.aiTimer = e.fireRate + host.rng.range(0, 0.45);
-        for (let k = -1; k <= 1; k++) {
-          host.spawnEnemyProj(e.x, e.y, angToP + k * 0.24, e.projSpeed, e.damage, 7.5, e.color);
+    case 'bookshelf_guard': {
+      if (e.aiState === 'slam_windup') {
+        e.aiSubTimer -= dt;
+        if (e.aiSubTimer <= 0) {
+          e.aiState = 'recover';
+          e.aiSubTimer = 1.15;
+          host.playSfx('explosion');
         }
+        return;
+      }
+      if (e.aiState === 'recover') {
+        e.aiSubTimer -= dt;
+        if (e.aiSubTimer <= 0) {
+          e.aiState = 'idle';
+        }
+        return;
+      }
+      // Approach player and wind up heavy red-circle ground slam (25 dmg)
+      e.x += Math.cos(angToP) * e.speed * dt;
+      e.y += Math.sin(angToP) * e.speed * dt;
+      e.aiTimer -= dt;
+      if (distToP < 126 && e.aiTimer <= 0) {
+        e.aiState = 'slam_windup';
+        e.aiSubTimer = 0.95;
+        e.aiTimer = 2.1;
+        const slamX = e.x + Math.cos(angToP) * Math.min(distToP, 54);
+        const slamY = e.y + Math.sin(angToP) * Math.min(distToP, 54);
+        host.spawnEnemyBombZone(slamX, slamY, 96, 0.95, e.skillDamage);
       }
       break;
     }
 
-    case 'charger': {
-      if (e.aiState === 'charging') {
-        e.aiSubTimer -= dt;
-        e.x += Math.cos(e.aimAngle) * 470 * dt;
-        e.y += Math.sin(e.aimAngle) * 470 * dt;
-        if (e.aiSubTimer <= 0) {
-          e.aiState = 'idle';
-          e.aiTimer = 2.0;
-        }
-      } else if (e.aiState === 'telegraph') {
-        e.aiSubTimer -= dt;
-        if (e.aiSubTimer <= 0) {
-          e.aiState = 'charging';
-          e.aiSubTimer = 0.5;
-        }
-      } else {
-        e.x += Math.cos(angToP) * e.speed * dt;
-        e.y += Math.sin(angToP) * e.speed * dt;
-        e.aiTimer -= dt;
-        if (e.aiTimer <= 0 && distToP < 400) {
-          e.aiState = 'telegraph';
-          e.aimAngle = angToP;
-          e.aiSubTimer = 0.62;
-        }
-      }
+    case 'mini_boss_catalog':
+      stepMiniBossCatalog(e, dt, angToP, distToP, host);
       break;
-    }
 
     case 'boss_grimoire':
       stepBossGrimoire(e, dt, angToP, host);
       break;
-    case 'boss_reactor':
-      stepBossReactor(e, dt, angToP, host);
-      break;
-    case 'boss_coach':
-      stepBossCoach(e, dt, angToP, host);
-      break;
-    case 'boss_clock':
-      stepBossClock(e, dt, angToP, host);
-      break;
   }
 }
 
-function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
-  const enraged = e.phase >= 2;
-  if (e.aiState === 'laser_windup') {
-    e.aiSubTimer -= dt;
-    if (e.aiSubTimer <= 0) {
-      e.aiState = 'laser_sweep';
-      e.aiSubTimer = enraged ? 1.85 : 1.5;
-      host.playSfx('ult');
+/**
+ * Floor 4 Mini-Boss: 目录管理员 (HP 1200)
+ * - Basic ATK: 15 (telegraphed catalog slam / contact)
+ * - Every 15s: summons 3 paper_imp (max 6 alive paper_imp on field)
+ * - <= 50% HP (phase >= 2): unlocks Paper Whirlwind circular barrage (dmg 12)
+ */
+function stepMiniBossCatalog(
+  e: EnemyEntity,
+  dt: number,
+  angToP: number,
+  distToP: number,
+  host: AIHost
+): void {
+  // Independent 15-second summon timer
+  e.summonTimer -= dt;
+  if (e.summonTimer <= 0) {
+    e.summonTimer = 15.0;
+    const aliveImps = host.countEnemiesByDefId('paper_imp');
+    const toSpawn = Math.min(3, Math.max(0, 6 - aliveImps));
+    if (toSpawn > 0) {
+      host.spawnBossTelegraphZone(e.x, e.y, 82, 0.85);
+      for (let i = 0; i < toSpawn; i++) {
+        host.spawnMinionNear(e.roomId, 'paper_imp', e.x, e.y);
+      }
+      host.playSfx('warp');
     }
-    return;
-  }
-  if (e.aiState === 'laser_sweep') {
-    e.aiSubTimer -= dt;
-    e.aimAngle += (enraged ? 0.95 : 0.78) * dt;
-    const ex = e.x + Math.cos(e.aimAngle) * 860;
-    const ey = e.y + Math.sin(e.aimAngle) * 860;
-    host.spawnEnemyBeam(e.x, e.y, ex, ey, 22, 0x38bdf8, e.damage * 1.1);
-    if (e.aiSubTimer <= 0) {
-      e.aiState = 'idle';
-      e.aiTimer = 1.65;
-    }
-    return;
   }
 
-  e.x += Math.cos(angToP) * e.speed * 0.75 * dt;
-  e.y += Math.sin(angToP) * e.speed * 0.75 * dt;
-  e.aiTimer -= dt;
-  if (e.aiTimer <= 0) {
-    const atk = host.rng.int(0, 2);
-    if (atk === 0) {
-      const cnt = enraged ? 7 : 5;
-      for (let i = 0; i < cnt; i++) {
-        const off = (i - (cnt - 1) / 2) * 0.2;
-        host.spawnEnemyProj(e.x, e.y, angToP + off, 330, e.damage, 8.5, 0x38bdf8);
-      }
-      e.aiTimer = enraged ? 1.35 : 1.75;
-    } else if (atk === 1) {
-      e.aiState = 'laser_windup';
-      e.aimAngle = angToP - 0.7;
-      e.aiSubTimer = 0.78;
-    } else {
-      if (host.getRoomEnemyCount(e.roomId) < 7) {
-        host.spawnMinionInRoom(e.roomId, 'origami');
-        host.spawnMinionInRoom(e.roomId, 'origami');
-      }
-      for (let i = 0; i < 10; i++) {
-        host.spawnEnemyProj(e.x, e.y, (i / 10) * Math.PI * 2 + host.simTime, 270, e.damage, 8, 0xfde047);
-      }
-      e.aiTimer = 1.9;
-    }
-  }
-}
-
-function stepBossReactor(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
-  const enraged = e.phase >= 2;
-  const room = host.getRoomById(e.roomId);
-  if (e.aiState === 'charging') {
-    e.aiSubTimer -= dt;
-    e.x += Math.cos(e.aimAngle) * 430 * dt;
-    e.y += Math.sin(e.aimAngle) * 430 * dt;
-    if (e.aiSubTimer <= 0) {
-      e.aiState = 'idle';
-      e.aiTimer = 1.5;
-    }
-    return;
-  }
-  if (e.aiState === 'telegraph') {
+  if (e.aiState === 'whirlwind_windup') {
     e.aiSubTimer -= dt;
     if (e.aiSubTimer <= 0) {
-      e.aiState = 'charging';
-      e.aiSubTimer = 0.58;
-      host.playSfx('explosion');
-    }
-    return;
-  }
-
-  e.x += Math.cos(angToP) * e.speed * dt;
-  e.y += Math.sin(angToP) * e.speed * dt;
-  e.aiTimer -= dt;
-  if (e.aiTimer <= 0) {
-    const atk = host.rng.int(0, 2);
-    if (atk === 0) {
-      const count = enraged ? 16 : 12;
+      // Paper Whirlwind circular ring barrage (14 projectiles, dmg 12)
+      const count = 14;
       for (let i = 0; i < count; i++) {
-        host.spawnEnemyProj(e.x, e.y, (i / count) * Math.PI * 2 + host.simTime, 300, e.damage, 9, 0x34d399);
+        const a = (i / count) * Math.PI * 2 + host.simTime * 0.7;
+        host.spawnEnemyProj(e.x, e.y, a, 265, e.skillDamage, 8, 0xf6dc8d);
       }
       host.playSfx('explosion');
-      e.aiTimer = enraged ? 1.35 : 1.7;
-    } else if (atk === 1 && room) {
-      const bombs = enraged ? 5 : 3;
-      for (let i = 0; i < bombs; i++) {
-        const mx = i === 0 ? host.playerX : clamp(host.playerX + host.rng.range(-190, 190), room.x0 + 60, room.x1 - 60);
-        const my = i === 0 ? host.playerY : clamp(host.playerY + host.rng.range(-160, 160), room.y0 + 60, room.y1 - 60);
-        host.spawnEnemyBombZone(mx, my, 78, 1.0 + i * 0.14, e.damage * 1.25);
-      }
-      e.aiTimer = 1.85;
+      e.aiState = 'idle';
+      e.aiTimer = 2.6;
+    }
+    return;
+  }
+
+  if (e.aiState === 'strike_windup') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      e.aiState = 'idle';
+      e.aiTimer = 1.75;
+      host.playSfx('hit');
+    }
+    return;
+  }
+
+  // Chase player steadily
+  e.x += Math.cos(angToP) * e.speed * dt;
+  e.y += Math.sin(angToP) * e.speed * dt;
+  e.aiTimer -= dt;
+
+  if (e.aiTimer <= 0) {
+    if (e.phase >= 2 && host.rng.chance(0.55)) {
+      e.aiState = 'whirlwind_windup';
+      e.aiSubTimer = 0.85;
+      host.spawnBossTelegraphZone(e.x, e.y, 118, 0.85);
+    } else if (distToP < 160) {
+      e.aiState = 'strike_windup';
+      e.aiSubTimer = 0.85;
+      const hitX = e.x + Math.cos(angToP) * Math.min(distToP, 68);
+      const hitY = e.y + Math.sin(angToP) * Math.min(distToP, 68);
+      host.spawnEnemyBombZone(hitX, hitY, 84, 0.85, e.damage);
     } else {
-      e.aiState = 'telegraph';
-      e.aimAngle = angToP;
-      e.aiSubTimer = 0.65;
+      // Short ink burst to prevent endless safe kiting
+      host.spawnEnemyProj(e.x, e.y, angToP, 300, e.damage, 8, 0x38bdf8);
+      e.aiTimer = 1.8;
     }
   }
 }
 
-function stepBossCoach(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
-  const enraged = e.phase >= 2;
+/**
+ * Floor 8 Final Boss: 未完结古籍魔导书 (HP 2500, 3 Phases)
+ * - Phase 1 (>66.7%): Summon paper_imp + Ink Bolt 3-shot burst
+ * - Phase 2 (33.3%~66.7%): Page-Blade red-circle drops + Summon ink_spitter + Ink 3-shot
+ * - Phase 3 (<=33.3%): Berserk 2x attack speed + Full-screen Ink Wave with safe gaps + Page-Blade drops
+ * - STRICT RULE: ALL skills feature >= 0.85s windup + visible red-circle ground telegraph!
+ */
+function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
   const room = host.getRoomById(e.roomId);
-  if (e.aiState === 'charging') {
+  const cdMult = e.phase >= 3 ? 0.5 : 1.0; // Phase 3 berserk: 2x attack speed!
+
+  // 1. Ink 3-shot burst (after >= 0.85s windup + red-circle telegraph)
+  if (e.aiState === 'ink_burst_windup') {
     e.aiSubTimer -= dt;
-    e.x += Math.cos(e.aimAngle) * (enraged ? 560 : 480) * dt;
-    e.y += Math.sin(e.aimAngle) * (enraged ? 560 : 480) * dt;
     if (e.aiSubTimer <= 0) {
-      e.aiState = 'idle';
-      for (let i = 0; i < 8; i++) {
-        host.spawnEnemyProj(e.x, e.y, (i / 8) * Math.PI * 2, 330, e.damage, 9, 0xf97316);
-      }
-      e.aiTimer = enraged ? 1.15 : 1.5;
+      e.aiState = 'ink_burst_1';
+      e.aiSubTimer = 0.24;
+      e.aimAngle = angToP;
+      fireInkTriple(e, e.aimAngle, host);
     }
     return;
   }
-  if (e.aiState === 'telegraph') {
+  if (e.aiState === 'ink_burst_1') {
     e.aiSubTimer -= dt;
     if (e.aiSubTimer <= 0) {
-      e.aiState = 'charging';
-      e.aiSubTimer = 0.52;
-      host.playSfx('explosion');
+      e.aiState = 'ink_burst_2';
+      e.aiSubTimer = 0.24;
+      fireInkTriple(e, angToP, host);
+    }
+    return;
+  }
+  if (e.aiState === 'ink_burst_2') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      fireInkTriple(e, angToP, host);
+      e.aiState = 'idle';
+      e.aiTimer = 2.0 * cdMult;
     }
     return;
   }
 
-  e.x += Math.cos(angToP) * e.speed * dt;
-  e.y += Math.sin(angToP) * e.speed * dt;
+  // 2. Summon windup (>= 0.85s telegraph)
+  if (e.aiState === 'summon_windup') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      if (e.phase >= 2) {
+        const aliveSpitters = host.countEnemiesByDefId('ink_spitter');
+        const cnt = Math.min(2, Math.max(0, 3 - aliveSpitters));
+        for (let i = 0; i < cnt; i++) {
+          host.spawnMinionNear(e.roomId, 'ink_spitter', e.x, e.y);
+        }
+      } else {
+        const aliveImps = host.countEnemiesByDefId('paper_imp');
+        const cnt = Math.min(2, Math.max(0, 4 - aliveImps));
+        for (let i = 0; i < cnt; i++) {
+          host.spawnMinionNear(e.roomId, 'paper_imp', e.x, e.y);
+        }
+      }
+      host.playSfx('warp');
+      e.aiState = 'idle';
+      e.aiTimer = 2.2 * cdMult;
+    }
+    return;
+  }
+
+  // 3. Phase 3 Full-Screen Ink Wave with guaranteed Safe Gaps (>= 1.05s telegraph!)
+  if (e.aiState === 'ink_wave_windup') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      fireInkWaveWithSafeGap(e, e.aimAngle, host);
+      e.aiState = 'ink_wave_second';
+      e.aiSubTimer = 0.55;
+    }
+    return;
+  }
+  if (e.aiState === 'ink_wave_second') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      fireInkWaveWithSafeGap(e, e.aimAngle + 0.35, host);
+      e.aiState = 'idle';
+      e.aiTimer = 1.9 * cdMult;
+    }
+    return;
+  }
+
+  // Gentle hover pursuit while idle
+  e.x += Math.cos(angToP) * e.speed * 0.72 * dt;
+  e.y += Math.sin(angToP) * e.speed * 0.72 * dt;
   e.aiTimer -= dt;
+
   if (e.aiTimer <= 0) {
-    const atk = host.rng.int(0, 2);
-    if (atk === 0) {
-      e.aiState = 'telegraph';
-      e.aimAngle = angToP;
-      e.aiSubTimer = 0.56;
-    } else if (atk === 1) {
-      const cnt = enraged ? 9 : 7;
-      for (let i = 0; i < cnt; i++) {
-        const off = (i - (cnt - 1) / 2) * 0.16;
-        host.spawnEnemyProj(e.x, e.y, angToP + off, 385, e.damage, 9.5, 0xfacc15);
+    if (e.phase === 1) {
+      const pick = host.rng.int(0, 2);
+      if (pick === 0 && host.countEnemiesByDefId('paper_imp') < 4) {
+        e.aiState = 'summon_windup';
+        e.aiSubTimer = 0.9;
+        host.spawnBossTelegraphZone(e.x, e.y, 95, 0.9);
+      } else {
+        e.aiState = 'ink_burst_windup';
+        e.aiSubTimer = 0.85;
+        host.spawnBossTelegraphZone(e.x, e.y, 92, 0.85);
       }
-      host.playSfx('explosion');
-      e.aiTimer = enraged ? 1.25 : 1.65;
-    } else if (room) {
-      for (let i = 0; i < (enraged ? 5 : 3); i++) {
-        const mx = clamp(host.playerX + host.rng.range(-170, 170), room.x0 + 60, room.x1 - 60);
-        const my = clamp(host.playerY + host.rng.range(-150, 150), room.y0 + 60, room.y1 - 60);
-        host.spawnEnemyBombZone(mx, my, 82, 0.95 + i * 0.12, e.damage * 1.2);
+    } else if (e.phase === 2) {
+      const pick = host.rng.int(0, 2);
+      if (pick === 0 && room) {
+        // Page-blade red-circle drops (0.95s telegraph >= 0.8s!)
+        spawnPageBladeDrops(e, room, 4, 0.95, host);
+        e.aiTimer = 2.1 * cdMult;
+      } else if (pick === 1 && host.countEnemiesByDefId('ink_spitter') < 3) {
+        e.aiState = 'summon_windup';
+        e.aiSubTimer = 0.9;
+        host.spawnBossTelegraphZone(e.x, e.y, 100, 0.9);
+      } else {
+        e.aiState = 'ink_burst_windup';
+        e.aiSubTimer = 0.85;
+        host.spawnBossTelegraphZone(e.x, e.y, 92, 0.85);
       }
-      e.aiTimer = 1.75;
+    } else {
+      // Phase 3 Berserk (2x attack speed): Full-Screen Ink Wave w/ Safe Gap + Rapid Page Blades + Ink Triple
+      const pick = host.rng.int(0, 2);
+      if (pick === 0) {
+        e.aiState = 'ink_wave_windup';
+        e.aimAngle = angToP; // Safe gap opens near player's flanking angle!
+        e.aiSubTimer = 1.05;
+        host.spawnBossTelegraphZone(e.x, e.y, 145, 1.05);
+      } else if (pick === 1 && room) {
+        spawnPageBladeDrops(e, room, 5, 0.85, host);
+        e.aiTimer = 1.75 * cdMult;
+      } else {
+        e.aiState = 'ink_burst_windup';
+        e.aiSubTimer = 0.85;
+        host.spawnBossTelegraphZone(e.x, e.y, 92, 0.85);
+      }
     }
   }
 }
 
-function stepBossClock(e: EnemyEntity, dt: number, angToP: number, host: AIHost): void {
-  const enraged = e.phase >= 2;
-  const room = host.getRoomById(e.roomId);
+function fireInkTriple(e: EnemyEntity, baseAng: number, host: AIHost): void {
+  for (let k = -1; k <= 1; k++) {
+    host.spawnEnemyProj(e.x, e.y, baseAng + k * 0.2, 310, e.damage, 8.5, 0x6366f1);
+  }
+  host.playSfx('shoot');
+}
 
-  if (e.aiState === 'clock_windup') {
-    e.aiSubTimer -= dt;
-    if (e.aiSubTimer <= 0) {
-      e.aiState = 'clock_sweep';
-      e.aiSubTimer = enraged ? 2.1 : 1.7;
-      host.playSfx('ult');
-    }
-    return;
+function spawnPageBladeDrops(
+  e: EnemyEntity,
+  room: DungeonRoom,
+  count: number,
+  delaySec: number,
+  host: AIHost
+): void {
+  for (let i = 0; i < count; i++) {
+    const mx =
+      i === 0
+        ? clamp(host.playerX, room.x0 + 60, room.x1 - 60)
+        : clamp(host.playerX + host.rng.range(-190, 190), room.x0 + 60, room.x1 - 60);
+    const my =
+      i === 0
+        ? clamp(host.playerY, room.y0 + 60, room.y1 - 60)
+        : clamp(host.playerY + host.rng.range(-165, 165), room.y0 + 60, room.y1 - 60);
+    host.spawnEnemyBombZone(mx, my, 74, delaySec + i * 0.12, e.skillDamage);
   }
-  if (e.aiState === 'clock_sweep') {
-    e.aiSubTimer -= dt;
-    e.aimAngle += (enraged ? 1.05 : 0.82) * dt;
-    const hands = enraged
-      ? [e.aimAngle, e.aimAngle + (Math.PI * 2) / 3, e.aimAngle + (Math.PI * 4) / 3]
-      : [e.aimAngle, e.aimAngle + Math.PI];
-    for (const a of hands) {
-      host.spawnEnemyBeam(e.x, e.y, e.x + Math.cos(a) * 960, e.y + Math.sin(a) * 960, 25, 0xfde047, e.damage * 1.15);
-    }
-    if (e.aiSubTimer <= 0) {
-      e.aiState = 'idle';
-      e.aiTimer = enraged ? 1.25 : 1.6;
-    }
-    return;
-  }
+  host.playSfx('warp');
+}
 
-  e.x += Math.cos(angToP) * e.speed * dt;
-  e.y += Math.sin(angToP) * e.speed * dt;
-  e.aiTimer -= dt;
-  if (e.aiTimer <= 0) {
-    const atk = host.rng.int(0, 2);
-    if (atk === 0) {
-      const rays = enraged ? 18 : 14;
-      for (let i = 0; i < rays; i++) {
-        host.spawnEnemyProj(e.x, e.y, (i / rays) * Math.PI * 2 + host.simTime * 1.4, 340, e.damage, 9, 0xfde047);
-      }
-      e.aiTimer = enraged ? 1.3 : 1.65;
-    } else if (atk === 1 && room) {
-      const cnt = enraged ? 6 : 4;
-      for (let i = 0; i < cnt; i++) {
-        const mx = i === 0 ? host.playerX : host.rng.range(room.x0 + 70, room.x1 - 70);
-        const my = i === 0 ? host.playerY : host.rng.range(room.y0 + 70, room.y1 - 70);
-        host.spawnEnemyBombZone(mx, my, 84, 1.05 + i * 0.12, e.damage * 1.25);
-      }
-      e.aiTimer = 1.75;
-    } else {
-      e.aiState = 'clock_windup';
-      e.aimAngle = angToP - 0.7;
-      e.aiSubTimer = 0.75;
-    }
+/**
+ * Full-screen dense ink wave radiating 360° while leaving TWO wide, fair safe gaps (±22°)
+ * on opposite axes so players can read and step/dash safely through!
+ */
+function fireInkWaveWithSafeGap(e: EnemyEntity, gapAnchorAngle: number, host: AIHost): void {
+  const totalSlots = 28;
+  const gap1 = gapAnchorAngle + 0.45;
+  const gap2 = gap1 + Math.PI;
+  const safeHalfWidth = 0.36; // ~20.6 degrees each side -> 41° wide readable safe corridor!
+
+  for (let i = 0; i < totalSlots; i++) {
+    const ang = (i / totalSlots) * Math.PI * 2;
+    const d1 = Math.abs(Math.atan2(Math.sin(ang - gap1), Math.cos(ang - gap1)));
+    const d2 = Math.abs(Math.atan2(Math.sin(ang - gap2), Math.cos(ang - gap2)));
+    if (d1 < safeHalfWidth || d2 < safeHalfWidth) continue;
+    host.spawnEnemyProj(e.x, e.y, ang, 255, e.skillDamage, 9.5, 0x4f46e5);
   }
+  host.playSfx('explosion');
 }

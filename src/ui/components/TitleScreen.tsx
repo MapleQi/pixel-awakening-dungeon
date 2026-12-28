@@ -7,16 +7,15 @@ interface Props {
 }
 
 const SHOWCASE_WEAPONS = [
-  { key: 'icon_wpn_pen', label: '钢笔剑' },
-  { key: 'icon_wpn_cube', label: '魔方枪' },
-  { key: 'icon_wpn_cannon', label: '爆裂炮' },
-  { key: 'icon_wpn_staff', label: '星辉杖' },
+  { key: 'icon_wpn_pen', label: '见习烈焰剑' },
+  { key: 'icon_wpn_cube', label: '见习魔导手铳' },
+  { key: 'icon_wpn_staff', label: '见习爆裂法杖' },
 ];
 
 export const TitleScreen: React.FC<Props> = ({ bridge }) => {
   const { sim, renderer, audio } = bridge;
   const p = sim.profile;
-  const hasProgress = p.level > 1 || p.stats.totalKills > 0 || p.completedQuests.length > 0;
+  const hasProgress = p.starterWeaponChosen && (p.ch1MaxClearedFloor > 0 || p.stats.totalKills > 0 || p.credits > 0);
 
   const onBackdropClick = (e: React.PointerEvent<HTMLDivElement>) => {
     renderer.spawnTitleBurst(e.clientX, e.clientY);
@@ -47,7 +46,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
               <div
                 key={w.key}
                 className={`orbit-wpn orbit-${idx}`}
-                style={{ animationDelay: `${idx * 0.45}s` }}
+                style={{ animationDelay: `${idx * 0.55}s` }}
                 title={w.label}
               >
                 <img src={renderer.assets.getIconUrl(w.key)} alt={w.label} className="item-px-icon" />
@@ -67,7 +66,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
             <PxIcon bridge={bridge} name="icon_ui_crest" size="crest" alt="星辉魔导学院纹章" />
             <div className="title-act-ribbon">
               <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
-              <span>第一幕 · 星辉魔导学院 ⟶ 第二幕 · 第 99 号异象大厦</span>
+              <span>第一章标杆版 · 旧书库八层线性深潜</span>
             </div>
           </div>
 
@@ -78,7 +77,9 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
           <div className="logo-en">STARLIGHT ANOMALY CHRONICLES · 3D VOXEL ARPG</div>
 
           <p className="title-desc">
-            3D 方块体素地牢动作与硬核长线养成：原生支持导入你的 Minecraft 皮肤与贴身外穿 3D 护甲！探索星辉学院主城、挑战 5 层试炼塔，巧用主动战技与终极奥义击破首领韧性，毕业后直探无尽星渊与第 99 号异象大厦。
+            3D 方块体素地牢动作与硬核装备进阶：原生支持 Minecraft 皮肤与贴身 3D 外穿护甲！
+            开局三系武器独立成长，深入旧书库 8 层走廊与书架隔间，在 2/4/6 层抉择撤离或深入，
+            击破目录管理员与三阶段古籍魔导书，收集强化碎片与进阶图纸一步步迈向二阶！
           </p>
 
           <div className="title-feature-strip">
@@ -86,13 +87,13 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_ui_crest" size="xs" /> 3D体素 · 原生MC换肤
             </span>
             <span style={{ animationDelay: '0.14s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" /> 贴身护甲 · 3D雕刻神兵
+              <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" /> 剑 / 枪 / 法杖 三线成长
             </span>
             <span style={{ animationDelay: '0.22s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_anvil" size="xs" /> 锻造洗练 · 3核博弈
+              <PxIcon bridge={bridge} name="icon_ui_anvil" size="xs" /> +20突破 · 满级图纸进阶
             </span>
             <span style={{ animationDelay: '0.30s' }}>
-              <PxIcon bridge={bridge} name="icon_ui_crown" size="xs" /> 硬核成长 · 无尽星渊
+              <PxIcon bridge={bridge} name="icon_ui_crown" size="xs" /> 八层旧书库 · 撤离博弈
             </span>
           </div>
 
@@ -108,7 +109,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="md" />
               {hasProgress ? (
                 <span>
-                  继续冒险 · <b className="num-font">Lv.{p.level}</b>（战力{' '}
+                  继续探索 · 旧书库最高 <b className="num-font">第 {p.ch1MaxClearedFloor} 层</b>（战力{' '}
                   <b className="num-font">{sim.build.combatPower}</b>）
                 </span>
               ) : (
@@ -124,7 +125,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
           </div>
 
           <div className="title-ctrl-hint">
-            PC：WASD 移动 · 左键/F 普攻 · 右键/1 战技 · R 奥义 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆
+            PC：WASD 移动 · 左键/F 普攻 · R 换弹 · 右键/1 战技 · T 奥义 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆
           </div>
         </div>
       </div>

@@ -685,22 +685,27 @@ export interface SculptedWeaponAssembly {
 }
 
 export function buildAllSculptedWeapons(enchantMat: THREE.ShaderMaterial): {
-  pen_blade: SculptedWeaponAssembly;
-  cube_gun: SculptedWeaponAssembly;
-  alch_cannon: SculptedWeaponAssembly;
-  star_staff: SculptedWeaponAssembly;
+  sword: SculptedWeaponAssembly;
+  gun: SculptedWeaponAssembly;
+  staff: SculptedWeaponAssembly;
 } {
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xf2c852, roughness: 0.25, metalness: 0.78 });
   const darkGoldMat = new THREE.MeshStandardMaterial({ color: 0xa87624, roughness: 0.36, metalness: 0.7 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x525e70, roughness: 0.35, metalness: 0.75 });
   const gripMat = new THREE.MeshStandardMaterial({ color: 0x26314a, roughness: 0.82 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x613b20, roughness: 0.84 });
-  const cyanEdgeMat = new THREE.MeshStandardMaterial({
-    color: 0x38d9ff,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 0.9,
-    roughness: 0.18,
+  const flameEdgeMat = new THREE.MeshStandardMaterial({
+    color: 0xf97316,
+    emissive: 0xea580c,
+    emissiveIntensity: 1.05,
+    roughness: 0.2,
     metalness: 0.35,
+  });
+  const flameCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xfff7db,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 1.55,
+    roughness: 0.14,
   });
   const cyanCoreMat = new THREE.MeshStandardMaterial({
     color: 0xf0fdff,
@@ -708,32 +713,27 @@ export function buildAllSculptedWeapons(enchantMat: THREE.ShaderMaterial): {
     emissiveIntensity: 1.55,
     roughness: 0.12,
   });
-  const greenFluidMat = new THREE.MeshStandardMaterial({
-    color: 0x4ade80,
-    emissive: 0x22c55e,
+  const violetCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xf3e8ff,
+    emissive: 0xa855f7,
     emissiveIntensity: 1.55,
-    roughness: 0.18,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0xd1fae5,
-    transparent: true,
-    opacity: 0.42,
-    roughness: 0.12,
+    roughness: 0.14,
   });
 
+  // 1. 剑 (Flame-enchanted Academy Sword)
   const bladeCore = buildMergedSculpt([
     { geo: new THREE.BoxGeometry(0.068, 0.068, 0.26), mat: gripMat, pos: [0, 0, -0.04] },
     { geo: new THREE.BoxGeometry(0.078, 0.078, 0.04), mat: goldMat, pos: [0, 0, -0.17] },
-    { geo: new THREE.OctahedronGeometry(0.055, 0), mat: cyanCoreMat, pos: [0, 0, -0.22] },
+    { geo: new THREE.OctahedronGeometry(0.055, 0), mat: flameCoreMat, pos: [0, 0, -0.22] },
     { geo: new THREE.BoxGeometry(0.085, 0.32, 0.075), mat: goldMat, pos: [0, 0, 0.11] },
     { geo: new THREE.BoxGeometry(0.095, 0.14, 0.11), mat: darkGoldMat, pos: [0, 0, 0.12] },
     { geo: new THREE.BoxGeometry(0.065, 0.08, 0.14), mat: goldMat, pos: [0, 0.17, 0.16], rot: [-0.38, 0, 0] },
     { geo: new THREE.BoxGeometry(0.065, 0.08, 0.14), mat: goldMat, pos: [0, -0.17, 0.16], rot: [0.38, 0, 0] },
-    { geo: new THREE.OctahedronGeometry(0.05, 0), mat: cyanCoreMat, pos: [0, 0, 0.14] },
-    { geo: new THREE.BoxGeometry(0.032, 0.18, 0.56), mat: cyanEdgeMat, pos: [0, 0, 0.44] },
-    { geo: new THREE.BoxGeometry(0.056, 0.085, 0.52), mat: cyanCoreMat, pos: [0, 0, 0.42] },
+    { geo: new THREE.OctahedronGeometry(0.05, 0), mat: flameCoreMat, pos: [0, 0, 0.14] },
+    { geo: new THREE.BoxGeometry(0.032, 0.18, 0.56), mat: flameEdgeMat, pos: [0, 0, 0.44] },
+    { geo: new THREE.BoxGeometry(0.056, 0.085, 0.52), mat: flameCoreMat, pos: [0, 0, 0.42] },
     { geo: new THREE.BoxGeometry(0.066, 0.04, 0.28), mat: goldMat, pos: [0, 0, 0.32] },
-    { geo: new THREE.BoxGeometry(0.03, 0.12, 0.16), mat: cyanEdgeMat, pos: [0, 0, 0.78] },
+    { geo: new THREE.BoxGeometry(0.03, 0.12, 0.16), mat: flameEdgeMat, pos: [0, 0, 0.78] },
     { geo: new THREE.BoxGeometry(0.028, 0.065, 0.14), mat: goldMat, pos: [0, 0, 0.88] },
   ]);
   const bladeGlint = buildMergedGlintShell(bladeCore, enchantMat);
@@ -742,6 +742,7 @@ export function buildAllSculptedWeapons(enchantMat: THREE.ShaderMaterial): {
     bladeCore.add(bladeGlint);
   }
 
+  // 2. 枪 (Arcane Revolver Pistol)
   const gunCore = buildMergedSculpt([
     { geo: new THREE.BoxGeometry(0.082, 0.24, 0.105), mat: woodMat, pos: [0, -0.07, -0.04], rot: [0.32, 0, 0] },
     { geo: new THREE.BoxGeometry(0.09, 0.04, 0.115), mat: goldMat, pos: [0, -0.18, -0.08], rot: [0.32, 0, 0] },
@@ -762,29 +763,7 @@ export function buildAllSculptedWeapons(enchantMat: THREE.ShaderMaterial): {
   gunCube.position.set(0, 0.075, 0.18);
   gunCore.add(gunCube);
 
-  const cannonCore = buildMergedSculpt([
-    { geo: new THREE.BoxGeometry(0.09, 0.24, 0.11), mat: woodMat, pos: [0, -0.08, -0.03], rot: [0.28, 0, 0] },
-    { geo: new THREE.BoxGeometry(0.16, 0.17, 0.34), mat: steelMat, pos: [0, 0.05, 0.14] },
-    { geo: new THREE.CylinderGeometry(0.095, 0.085, 0.42, 8), mat: goldMat, pos: [0, 0.08, 0.42], rot: [Math.PI * 0.5, 0, 0] },
-    { geo: new THREE.CylinderGeometry(0.135, 0.10, 0.11, 8), mat: darkGoldMat, pos: [0, 0.08, 0.64], rot: [Math.PI * 0.5, 0, 0] },
-    { geo: new THREE.CylinderGeometry(0.11, 0.11, 0.045, 8), mat: steelMat, pos: [0, 0.08, 0.34], rot: [Math.PI * 0.5, 0, 0] },
-    { geo: new THREE.CylinderGeometry(0.115, 0.115, 0.045, 8), mat: steelMat, pos: [0, 0.08, 0.50], rot: [Math.PI * 0.5, 0, 0] },
-    { geo: new THREE.BoxGeometry(0.045, 0.12, 0.16), mat: darkGoldMat, pos: [0, 0.17, 0.30], rot: [0.4, 0, 0] },
-    { geo: new THREE.CylinderGeometry(0.055, 0.055, 0.04, 8), mat: goldMat, pos: [-0.095, 0.09, 0.18], rot: [0, 0, Math.PI * 0.5] },
-    { geo: new THREE.BoxGeometry(0.09, 0.06, 0.09), mat: woodMat, pos: [0, 0.34, 0.18], rot: [0.22, 0, 0] },
-  ]);
-  const cannonGlint = buildMergedGlintShell(cannonCore, enchantMat);
-  if (cannonGlint) {
-    cannonGlint.visible = false;
-    cannonCore.add(cannonGlint);
-  }
-  const flaskGlass = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.18, 0.17), glassMat);
-  flaskGlass.position.set(0, 0.23, 0.20);
-  flaskGlass.rotation.x = 0.22;
-  const flaskLiquid = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.125, 0.125), greenFluidMat);
-  flaskLiquid.position.set(0, 0.22, 0.20);
-  cannonCore.add(flaskGlass, flaskLiquid);
-
+  // 3. 法杖 (Arcane Explosive Staff)
   const staffCore = buildMergedSculpt([
     { geo: new THREE.CylinderGeometry(0.036, 0.042, 1.05, 8), mat: woodMat, pos: [0, 0, 0.22], rot: [Math.PI * 0.5, 0, 0] },
     { geo: new THREE.CylinderGeometry(0.046, 0.046, 0.24, 8), mat: gripMat, pos: [0, 0, 0.0], rot: [Math.PI * 0.5, 0, 0] },
@@ -805,14 +784,13 @@ export function buildAllSculptedWeapons(enchantMat: THREE.ShaderMaterial): {
   const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.022, 6, 16), goldMat);
   const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.018, 6, 16), darkGoldMat);
   ringB.rotation.x = Math.PI * 0.5;
-  const staffCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), cyanCoreMat);
+  const staffCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), violetCoreMat);
   staffOrb.add(ringA, ringB, staffCrystal);
   staffCore.add(staffOrb);
 
   return {
-    pen_blade: { root: bladeCore, glintShell: bladeGlint, tipLocal: new THREE.Vector3(0, 0, 0.92), accentMat: cyanEdgeMat },
-    cube_gun: { root: gunCore, glintShell: gunGlint, tipLocal: new THREE.Vector3(0, 0.12, 0.68), spinPart: gunCube, accentMat: cyanCoreMat },
-    alch_cannon: { root: cannonCore, glintShell: cannonGlint, tipLocal: new THREE.Vector3(0, 0.08, 0.72), spinPart: flaskLiquid, accentMat: greenFluidMat },
-    star_staff: { root: staffCore, glintShell: staffGlint, tipLocal: new THREE.Vector3(0, 0, 0.86), spinPart: staffOrb, accentMat: cyanCoreMat },
+    sword: { root: bladeCore, glintShell: bladeGlint, tipLocal: new THREE.Vector3(0, 0, 0.92), accentMat: flameEdgeMat },
+    gun: { root: gunCore, glintShell: gunGlint, tipLocal: new THREE.Vector3(0, 0.12, 0.68), spinPart: gunCube, accentMat: cyanCoreMat },
+    staff: { root: staffCore, glintShell: staffGlint, tipLocal: new THREE.Vector3(0, 0, 0.86), spinPart: staffOrb, accentMat: violetCoreMat },
   };
 }

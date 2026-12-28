@@ -69,7 +69,8 @@ export class VoxelRenderer {
   private readonly crateRigs = new Map<number, VoxelRigHandle>();
   private readonly chestRigs = new Map<number, VoxelRigHandle>();
   private readonly shrineRigs = new Map<string, VoxelRigHandle>();
-  private spirePortalRig: VoxelRigHandle | null = null;
+  private stairsRig: VoxelRigHandle | null = null;
+  private extractRig: VoxelRigHandle | null = null;
   private petRig: { id: string; handle: VoxelRigHandle } | null = null;
   private readonly entityGroup = new THREE.Group();
 
@@ -105,10 +106,10 @@ export class VoxelRenderer {
   // Cached last config so skin updates can re-snapshot the Hero portrait cleanly
   private lastHeroCfg = {
     armorId: 'academy_default' as ReturnType<typeof resolveHeroVoxelConfig>['armorId'],
-    weaponId: 'pen_blade' as ReturnType<typeof resolveHeroVoxelConfig>['weaponId'],
+    weaponId: 'sword' as ReturnType<typeof resolveHeroVoxelConfig>['weaponId'],
     headgearId: 'none' as ReturnType<typeof resolveHeroVoxelConfig>['headgearId'],
     enchantTier: 0 as 0 | 1 | 2,
-    accentColor: 0x38d9ff,
+    accentColor: 0xf97316,
     showSkinOverlay: true,
   };
 
@@ -318,6 +319,7 @@ export class VoxelRenderer {
       { key: 'npc_blacksmith', camDist: 3.6, targetY: 1.15 },
       { key: 'npc_merchant', camDist: 3.6, targetY: 1.15 },
       { key: 'npc_armorer', camDist: 3.6, targetY: 1.15 },
+      { key: 'mini_boss_catalog', camDist: 5.0, targetY: 1.65 },
       { key: 'boss_grimoire', camDist: 5.4, targetY: 1.75 },
       { key: 'boss_reactor', camDist: 5.8, targetY: 1.9 },
       { key: 'boss_coach', camDist: 6.0, targetY: 1.9 },
@@ -560,10 +562,15 @@ export class VoxelRenderer {
     }
     this.shrineRigs.clear();
 
-    if (this.spirePortalRig) {
-      this.entityGroup.remove(this.spirePortalRig.root);
-      disposeSubtreeGeometries(this.spirePortalRig.root);
-      this.spirePortalRig = null;
+    if (this.stairsRig) {
+      this.entityGroup.remove(this.stairsRig.root);
+      disposeSubtreeGeometries(this.stairsRig.root);
+      this.stairsRig = null;
+    }
+    if (this.extractRig) {
+      this.entityGroup.remove(this.extractRig.root);
+      disposeSubtreeGeometries(this.extractRig.root);
+      this.extractRig = null;
     }
   }
 
@@ -710,19 +717,28 @@ export class VoxelRenderer {
       }
     }
 
-    // 6. Black-Hole Spire Portal (spawns upon clearing each layer & boss!)
-    const portal = sim.spire?.spirePortal;
-    if (portal?.active) {
-      if (!this.spirePortalRig) {
-        this.spirePortalRig = createVoxelEntityRig('portal_blackhole');
-        this.entityGroup.add(this.spirePortalRig.root);
+    // 6. Linear Old Library East Staircase & Extraction Altar (Floors 2, 4, 6)
+    const run = sim.libraryRun;
+    if (run) {
+      if (!this.stairsRig) {
+        this.stairsRig = createVoxelEntityRig('prop_stairs');
+        this.entityGroup.add(this.stairsRig.root);
       }
-      this.spirePortalRig.root.position.set(portal.x / TILE_SIZE, 0, portal.y / TILE_SIZE);
-      this.spirePortalRig.update(dt, this.elapsedTime);
-    } else if (this.spirePortalRig) {
-      this.entityGroup.remove(this.spirePortalRig.root);
-      disposeSubtreeGeometries(this.spirePortalRig.root);
-      this.spirePortalRig = null;
+      this.stairsRig.root.position.set(run.stairsPos.x / TILE_SIZE, 0, run.stairsPos.y / TILE_SIZE);
+      this.stairsRig.update(dt, this.elapsedTime, { active: run.floorCleared });
+
+      if (run.extractPos) {
+        if (!this.extractRig) {
+          this.extractRig = createVoxelEntityRig('prop_extract_altar');
+          this.entityGroup.add(this.extractRig.root);
+        }
+        this.extractRig.root.position.set(run.extractPos.x / TILE_SIZE, 0, run.extractPos.y / TILE_SIZE);
+        this.extractRig.update(dt, this.elapsedTime, { active: run.floorCleared });
+      } else if (this.extractRig) {
+        this.entityGroup.remove(this.extractRig.root);
+        disposeSubtreeGeometries(this.extractRig.root);
+        this.extractRig = null;
+      }
     }
   }
 

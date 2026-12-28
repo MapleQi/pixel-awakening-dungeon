@@ -1,13 +1,10 @@
-import { GEM_SPECS } from '../../content/crafting/crafting';
-import { MECHANIC_RUNES, RARITY_META } from '../../content/items/items';
+import { RARITY_META } from '../../content/items/items';
 import { getMaterialDef } from '../../content/registry/actRegistry';
-import { SPIRE_EVENTS } from '../../content/spire/spireEvents';
 import { EnemyEntity } from '../ai/brains';
-import { EffectContext, InputState, PickupKind } from '../core/types';
-import { rollDungeonGemOrRune } from '../rpg/itemFactory';
-import { grantProfileXp, syncAchievementTitles } from '../rpg/progression';
-import { GemInstance, ItemInstance } from '../rpg/types';
-import { CrateEntity, dist, PickupEntity, SimContext } from './simContext';
+import { SeededRNG } from '../core/rng';
+import { EffectContext, PickupKind } from '../core/types';
+import { applyFloorClearUnlocks, grantProfileXp, syncAchievementTitles } from '../rpg/progression';
+import { dist, PickupEntity, SimContext } from './simContext';
 
 function pushLootToast(ctx: SimContext, text: string, color: string): void {
   if (!ctx.runLoot) return;
@@ -17,7 +14,7 @@ function pushLootToast(ctx: SimContext, text: string, color: string): void {
 
 export function spawnPickup(ctx: SimContext, kind: PickupKind, x: number, y: number, value: number): void {
   const ang = ctx.rng.range(0, Math.PI * 2);
-  const spd = ctx.rng.range(60, 145);
+  const spd = ctx.rng.range(55, 130);
   ctx.pickups.push({
     id: ctx.nextId(),
     kind,
@@ -26,17 +23,19 @@ export function spawnPickup(ctx: SimContext, kind: PickupKind, x: number, y: num
     vx: Math.cos(ang) * spd,
     vy: Math.sin(ang) * spd,
     value,
-    life: 45,
+    life: 60,
   });
 }
 
 export function spawnCreditOrb(ctx: SimContext, x: number, y: number, amount: number): void {
+  if (amount <= 0) return;
   spawnPickup(ctx, 'credits', x, y, amount);
 }
 
 export function spawnMaterialPickup(ctx: SimContext, x: number, y: number, materialId: string, qty: number): void {
+  if (qty <= 0) return;
   const ang = ctx.rng.range(0, Math.PI * 2);
-  const spd = ctx.rng.range(80, 165);
+  const spd = ctx.rng.range(70, 150);
   const def = getMaterialDef(materialId);
   ctx.pickups.push({
     id: ctx.nextId(),
@@ -49,154 +48,137 @@ export function spawnMaterialPickup(ctx: SimContext, x: number, y: number, mater
     materialId,
     rarity: def?.rarity ?? 'common',
     label: def ? `${def.name}×${qty}` : materialId,
-    life: 90,
+    life: 120,
   });
 }
 
-export function spawnEquipPickup(ctx: SimContext, x: number, y: number, item: ItemInstance): void {
-  const ang = ctx.rng.range(0, Math.PI * 2);
-  const spd = ctx.rng.range(90, 175);
-  ctx.pickups.push({
-    id: ctx.nextId(),
-    kind: 'equip',
-    x,
-    y,
-    vx: Math.cos(ang) * spd,
-    vy: Math.sin(ang) * spd,
-    value: 1,
-    item,
-    rarity: item.rarity,
-    label: item.name,
-    life: 120,
-  });
-  if (item.rarity === 'epic' || item.rarity === 'legendary') {
-    ctx.emit({ type: 'sfx', name: 'loot_rare' });
-    ctx.emit({
-      type: 'notice',
-      text: item.rarity === 'legendary' ? `【传说降临】掉落【${item.name}】！` : `【史诗闪耀】掉落【${item.name}】！`,
-      kind: 'loot',
-    });
-  }
+/**
+ * Exact Mini-Boss (Floor 4 目录管理员) T1 Breakthrough Shard Drop Table:
+ * - Drops ALL 3 categories every kill:
+ *   - Weapon shard: 1 / 2 / 3 with probabilities 50% / 35% / 15%
+ *   - Armor shard: 4 / 6 / 8 with probabilities 50% / 35% / 15%
+ *   - Accessory shard: 1 / 2 / 3 with probabilities 50% / 35% / 15%
+ */
+export function rollMiniBossShardDrops(rng: SeededRNG): Record<string, number> {
+  const pick503515 = (a: number, b: number, c: number): number => {
+    const r = rng.next();
+    if (r < 0.5) return a;
+    if (r < 0.85) return b;
+    return c;
+  };
+  return {
+    shard_weapon_t1: pick503515(1, 2, 3),
+    shard_armor_t1: pick503515(4, 6, 8),
+    shard_accessory_t1: pick503515(1, 2, 3),
+  };
 }
 
-export function spawnGemPickup(ctx: SimContext, x: number, y: number, gem: GemInstance): void {
-  const ang = ctx.rng.range(0, Math.PI * 2);
-  const spd = ctx.rng.range(85, 160);
-  const isRune = gem.kind === 'rune' && gem.runeId;
-  const label = isRune
-    ? MECHANIC_RUNES[gem.runeId!].name
-    : `Lv.${gem.tier ?? 1} ${GEM_SPECS[gem.gemColor ?? 'red'].name}`;
-  ctx.pickups.push({
-    id: ctx.nextId(),
-    kind: 'gem',
-    x,
-    y,
-    vx: Math.cos(ang) * spd,
-    vy: Math.sin(ang) * spd,
-    value: 1,
-    gem,
-    rarity: isRune ? 'epic' : 'rare',
-    label,
-    life: 120,
-  });
-  if (isRune) {
-    ctx.emit({ type: 'sfx', name: 'loot_rare' });
-  }
+/**
+ * Exact Final Boss (Floor 8 未完结古籍魔导书) T1 Advancement Blueprint Drop Table:
+ * - Drops ALL 3 categories every kill:
+ *   - Weapon blueprint: 1 / 2 with probabilities 80% / 20%
+ *   - Armor blueprint: 4 / 6 with probabilities 70% / 30%
+ *   - Accessory blueprint: 1 / 2 with probabilities 80% / 20%
+ */
+export function rollFinalBossBlueprintDrops(rng: SeededRNG): Record<string, number> {
+  const pick8020 = (a: number, b: number): number => (rng.next() < 0.8 ? a : b);
+  const pick7030 = (a: number, b: number): number => (rng.next() < 0.7 ? a : b);
+  return {
+    blueprint_weapon_t1: pick8020(1, 2),
+    blueprint_armor_t1: pick7030(4, 6),
+    blueprint_accessory_t1: pick8020(1, 2),
+  };
 }
 
 export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: EffectContext): void {
-  ctx.profile.stats.totalKills += 1;
-  ctx.profile.bountyKills += 1;
-  if (ctx.runLoot) ctx.runLoot.kills += 1;
+  if (!e.isSummoned) {
+    ctx.profile.stats.totalKills += 1;
+    ctx.profile.bountyKills += 1;
+    if (ctx.runLoot) ctx.runLoot.kills += 1;
+    if (ctx.libraryRun) ctx.libraryRun.floorKills += 1;
+  }
 
   ctx.emit({
     type: 'burst',
     x: e.x,
     y: e.y,
     color: e.isBoss ? 0xfacc15 : 0x38bdf8,
-    count: e.isBoss ? 40 : 12,
-    speed: e.isBoss ? 260 : 140,
+    count: e.isBoss ? 38 : 10,
+    speed: e.isBoss ? 250 : 130,
   });
   ctx.emit({ type: 'sfx', name: e.isBoss ? 'boss_die' : 'kill' });
 
+  // Boss-summoned minions drop ZERO loot so Boss fights cannot be stalled to farm coins/materials!
+  if (e.isSummoned) {
+    ctx.bus.emit('OnKill', {
+      enemyId: e.id,
+      enemyMaxHp: e.maxHp,
+      x: e.x,
+      y: e.y,
+      isBoss: false,
+      ctx: effectCtx,
+    });
+    return;
+  }
+
   spawnPickup(ctx, 'xp', e.x, e.y, e.xp);
-  // V5 Slow-Burn Economy: modest +12% base credit bump (balanced for 5-10h progression!)
-  const bonusCred = Math.max(2, Math.round(e.credits * 1.12 * (1 + ctx.build.creditBonusPct)));
-  spawnCreditOrb(ctx, e.x, e.y, bonusCred);
 
-  const ch = ctx.currentChapter;
-  const diff = ctx.currentDifficulty;
-  const spire = ctx.spire;
-  const lootMult = spire?.lootMult ?? 1.0;
-  const mod = spire?.activeMod;
+  // Continuous-depth bonus: pushing past extraction points without leaving grants +10% credits per extra pair (max +30%)
+  const run = ctx.libraryRun;
+  const floorsPastStart = run ? Math.max(0, run.currentFloor - run.startFloor) : 0;
+  const pushBonus = 1 + Math.min(0.3, Math.floor(floorsPastStart / 2) * 0.1);
 
-  if (e.isBoss) {
+  if (e.isMiniBoss) {
+    // Floor 4 Mini-Boss: 目录管理员 -> Drops 3 T1 Shards + Large Credits & Enhance Materials
+    ctx.profile.stats.miniBossKills += 1;
+    if (ctx.runLoot) ctx.runLoot.miniBossDefeated = true;
+    ctx.emit({ type: 'shake', mag: 11 });
+    ctx.emit({ type: 'hitstop', sec: 0.06 });
+    ctx.emit({ type: 'sfx', name: 'loot_rare' });
+
+    const bossCred = Math.round(e.credits * pushBonus);
+    for (let i = 0; i < 4; i++) spawnCreditOrb(ctx, e.x, e.y, Math.round(bossCred / 4));
+    spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 10);
+
+    const shards = rollMiniBossShardDrops(ctx.rng);
+    for (const [mid, qty] of Object.entries(shards)) {
+      spawnMaterialPickup(ctx, e.x, e.y, mid, qty);
+    }
+    ctx.emit({
+      type: 'notice',
+      text: `击败小 Boss【目录管理员】！掉落武器碎片×${shards.shard_weapon_t1}、防具碎片×${shards.shard_armor_t1}、饰品碎片×${shards.shard_accessory_t1}！`,
+      kind: 'loot',
+    });
+  } else if (e.isBoss) {
+    // Floor 8 Final Boss: 未完结古籍魔导书 -> Drops 3 T1 Blueprints + Large Credits & Enhance Materials
     ctx.profile.stats.bossKills += 1;
-    if (spire) {
-      spire.layerCleared = true;
-      const hist = spire.layerHistory.find((h) => h.layer === spire.currentLayer);
-      if (hist) hist.cleared = true;
-    }
-    if (ctx.runLoot) {
-      ctx.runLoot.layersCleared = spire?.maxLayers ?? 5;
-      ctx.runLoot.finalLootMult = lootMult;
-    }
+    if (ctx.runLoot) ctx.runLoot.bossDefeated = true;
     ctx.emit({ type: 'shake', mag: 14 });
     ctx.emit({ type: 'hitstop', sec: 0.08 });
-    ctx.emit({ type: 'notice', text: `凯旋！成功击败【${e.name}】，正在凝聚凯旋黑洞传送门……`, kind: 'boss' });
+    ctx.emit({ type: 'sfx', name: 'loot_rare' });
 
-    const abyssTier = spire?.abyssTier ?? 0;
-    const abyssRewardMult = abyssTier > 0 ? 1 + (abyssTier - 1) * 0.22 : 1.0;
-    const bossCreditShower = Math.round(
-      (85 + ch.index * 55) * ch.rewardMult[diff] * abyssRewardMult * Math.min(2.4, lootMult) * (spire?.bossOverdrive ? 1.3 : 1.0)
-    );
-    for (let c = 0; c < 4; c++) {
-      spawnCreditOrb(ctx, e.x, e.y, Math.round(bossCreditShower / 4));
-    }
+    const bossCred = Math.round(e.credits * pushBonus);
+    for (let i = 0; i < 4; i++) spawnCreditOrb(ctx, e.x, e.y, Math.round(bossCred / 4));
+    spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 12);
 
-    const coreQty = (diff === 'nightmare' ? 2 : diff === 'elite' ? 2 : 1) + (spire?.bossOverdrive ? 1 : 0);
-    spawnMaterialPickup(ctx, e.x, e.y, ch.bossCoreMaterialId, coreQty);
-    spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, Math.round((3 + ch.index) * Math.max(1, lootMult * 0.7)));
-    if (abyssTier > 0) {
-      spawnMaterialPickup(ctx, e.x, e.y, 'mat_stardust', 4 + abyssTier * 2);
+    const bps = rollFinalBossBlueprintDrops(ctx.rng);
+    for (const [mid, qty] of Object.entries(bps)) {
+      spawnMaterialPickup(ctx, e.x, e.y, mid, qty);
     }
-    spawnMaterialPickup(
-      ctx,
-      e.x,
-      e.y,
-      'enhance_stone',
-      Math.round((2 + (diff === 'nightmare' ? 3 : diff === 'elite' ? 1 : 0)) * Math.max(1, lootMult * 0.72)) +
-        (mod?.extraStones ?? 0) +
-        (abyssTier > 0 ? Math.min(8, abyssTier) : 0)
-    );
-
-    const gemCount = (diff === 'nightmare' ? 2 : 1) + (spire?.bossOverdrive || abyssTier >= 3 ? 1 : 0);
-    for (let g = 0; g < gemCount; g++) {
-      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, true, ctx.rng));
-    }
-    ctx.bossClearTimer = 1.35;
+    ctx.emit({
+      type: 'notice',
+      text: `斩灭大 Boss【未完结古籍魔导书】！掉落武器图纸×${bps.blueprint_weapon_t1}、防具图纸×${bps.blueprint_armor_t1}、饰品图纸×${bps.blueprint_accessory_t1}！`,
+      kind: 'boss',
+    });
   } else {
-    const isTreasureMob = spire?.eventType === 'treasure_rush' || spire?.eventType === 'meteor_vault';
-    const isBlitz = spire?.eventType === 'ambush_blitz';
-    const isDuel = spire?.eventType === 'arcane_duel';
-    if (isTreasureMob) {
-      spawnCreditOrb(ctx, e.x, e.y, Math.max(6, Math.round(14 * ch.rewardMult[diff] * lootMult)));
+    // Regular Old Library monster: ~10-24 credits + 60% chance for 1 mat_enhance (Guard guarantees 1)
+    const mobCred = Math.max(4, Math.round(e.credits * pushBonus));
+    spawnCreditOrb(ctx, e.x, e.y, mobCred);
+    const matChance = e.elite ? 1.0 : 0.6;
+    if (ctx.rng.chance(matChance)) {
+      spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 1);
     }
-    if (e.elite || isTreasureMob || ctx.rng.chance(0.46)) {
-      spawnMaterialPickup(ctx, e.x, e.y, ch.commonMaterialId, e.elite ? 2 : 1);
-    }
-    if (e.elite || isBlitz || ctx.rng.chance(0.18 * lootMult)) {
-      const stoneQty = (e.elite ? 2 : 1) * (isBlitz ? 2 : 1) + (e.elite && mod?.extraStones ? 1 : 0);
-      spawnMaterialPickup(ctx, e.x, e.y, 'enhance_stone', stoneQty);
-    }
-    const gemChance = Math.min(0.95, (e.elite ? 0.42 * lootMult : 0.04) + (mod?.extraGemChance ?? 0));
-    if (isDuel && e.elite) {
-      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
-      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
-    } else if ((e.elite || mod?.extraGemChance) && ctx.rng.chance(gemChance)) {
-      spawnGemPickup(ctx, e.x, e.y, rollDungeonGemOrRune(ch.index, diff, false, ctx.rng));
-    }
-    if (ctx.rng.chance(0.09)) {
+    if (ctx.rng.chance(0.08)) {
       spawnPickup(ctx, 'heart', e.x, e.y, Math.round(ctx.build.stats.maxHp * 0.18));
     }
   }
@@ -213,7 +195,7 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
 
 export function stepPickups(ctx: SimContext, dt: number): void {
   const grid = ctx.floor!.grid;
-  const magRadius = 115 + ctx.build.pickupRadiusBonus;
+  const magRadius = 118 + ctx.build.pickupRadiusBonus;
 
   for (let i = ctx.pickups.length - 1; i >= 0; i--) {
     const pk = ctx.pickups[i];
@@ -238,7 +220,7 @@ export function stepPickups(ctx: SimContext, dt: number): void {
       pk.y += Math.sin(ang) * 460 * dt;
     }
 
-    if (d < 26) {
+    if (d < 28) {
       collectPickup(ctx, pk);
       ctx.pickups.splice(i, 1);
     }
@@ -258,7 +240,7 @@ function collectPickup(ctx: SimContext, pk: PickupEntity): void {
       ctx.emit({ type: 'ring', x: ctx.player.x, y: ctx.player.y, radius: 130, color: 0xfde047, life: 0.4 });
       ctx.emit({
         type: 'notice',
-        text: `【晋升】升级至 Lv.${ctx.profile.level}！获得 +${res.levelsGained * 4} 自由属性点（生命已补满）`,
+        text: `升级至 Lv.${ctx.profile.level}！获得 +${res.levelsGained * 4} 属性点（生命已补满）`,
         kind: 'levelup',
       });
       ctx.onProfileMutated?.();
@@ -272,127 +254,60 @@ function collectPickup(ctx: SimContext, pk: PickupEntity): void {
       ctx.runLoot.materialsCollected[pk.materialId] =
         (ctx.runLoot.materialsCollected[pk.materialId] ?? 0) + pk.value;
     }
-    ctx.emit({ type: 'sfx', name: 'pickup' });
+    const isRareDrop = pk.materialId.startsWith('shard_') || pk.materialId.startsWith('blueprint_');
+    ctx.emit({ type: 'sfx', name: isRareDrop ? 'loot_rare' : 'pickup' });
     const def = getMaterialDef(pk.materialId);
-    pushLootToast(ctx, `获得材料 ${def?.name ?? pk.materialId} ×${pk.value}`, RARITY_META[def?.rarity ?? 'common'].color);
-  } else if (pk.kind === 'equip' && pk.item) {
-    if (ctx.profile.inventory.length < 80) {
-      ctx.profile.inventory.unshift(pk.item);
-    }
-    if (pk.item.rarity === 'legendary') ctx.profile.stats.legendariesFound += 1;
-    if (ctx.runLoot) ctx.runLoot.itemsCollected.push(pk.item);
-    const col = RARITY_META[pk.item.rarity].color;
-    ctx.emit({ type: 'sfx', name: pk.item.rarity === 'epic' || pk.item.rarity === 'legendary' ? 'loot_rare' : 'pickup' });
-    pushLootToast(ctx, `拾取 [${RARITY_META[pk.item.rarity].name}] ${pk.item.name}`, col);
-    ctx.onProfileMutated?.();
-  } else if (pk.kind === 'gem' && pk.gem) {
-    ctx.profile.gems.unshift(pk.gem);
-    if (ctx.runLoot) ctx.runLoot.gemsCollected.push(pk.gem);
-    ctx.emit({ type: 'sfx', name: 'loot_rare' });
-    pushLootToast(ctx, `拾取 ${pk.label ?? '星辉宝石'}`, pk.gem.kind === 'rune' ? '#c084fc' : '#38bdf8');
-    ctx.onProfileMutated?.();
+    pushLootToast(ctx, `获得 ${def?.name ?? pk.materialId} ×${pk.value}`, RARITY_META[def?.rarity ?? 'common'].color);
   } else if (pk.kind === 'heart') {
     ctx.healPlayer(pk.value, false);
     ctx.emit({ type: 'sfx', name: 'heal' });
   }
 }
 
-export function damageCrate(ctx: SimContext, c: CrateEntity, dmg: number): void {
-  c.hp -= dmg;
-  c.hitFlash = 0.08;
-  if (c.hp <= 0) {
-    ctx.emit({ type: 'burst', x: c.x, y: c.y, color: 0xd97706, count: 10, speed: 120 });
-    ctx.emit({ type: 'sfx', name: 'kill' });
-    spawnCreditOrb(ctx, c.x, c.y, Math.round(10 * ctx.currentChapter.rewardMult[ctx.currentDifficulty]));
-    if (ctx.rng.chance(0.45)) {
-      spawnMaterialPickup(ctx, c.x, c.y, ctx.currentChapter.commonMaterialId, 1);
-    }
-    if (ctx.rng.chance(0.28)) {
-      spawnPickup(ctx, 'heart', c.x, c.y, Math.round(ctx.build.stats.maxHp * 0.2));
-    }
-  }
-}
-
-export function stepCratesAndProps(ctx: SimContext, dt: number, input: InputState): void {
-  for (let i = ctx.crates.length - 1; i >= 0; i--) {
-    if (ctx.crates[i].hitFlash > 0) ctx.crates[i].hitFlash -= dt;
-    if (ctx.crates[i].hp <= 0) ctx.crates.splice(i, 1);
-  }
-
-  for (const ch of ctx.chests) {
-    ch.bob += dt * 3;
-    if (!ch.opened && dist(ctx.player.x, ctx.player.y, ch.x, ch.y) < 58) {
-      ch.opened = true;
-      const mult = ctx.spire?.lootMult ?? 1.0;
-      ctx.emit({ type: 'sfx', name: 'loot_rare' });
-      ctx.emit({ type: 'burst', x: ch.x, y: ch.y, color: 0xfacc15, count: 22, speed: 170 });
-      const chestCredits = Math.round(75 * ctx.currentChapter.rewardMult[ctx.currentDifficulty] * mult);
-      spawnCreditOrb(ctx, ch.x, ch.y, Math.round(chestCredits * 0.5));
-      spawnCreditOrb(ctx, ch.x, ch.y, Math.round(chestCredits * 0.5));
-      spawnMaterialPickup(ctx, ch.x, ch.y, ctx.currentChapter.commonMaterialId, 3);
-      spawnMaterialPickup(ctx, ch.x, ch.y, 'enhance_stone', 2);
-      if (ctx.rng.chance(0.72)) {
-        spawnGemPickup(ctx, ch.x, ch.y, rollDungeonGemOrRune(ctx.currentChapter.index, ctx.currentDifficulty, false, ctx.rng));
-      }
-    }
-  }
-
-  for (const sh of ctx.shrines) {
-    if (!sh.used && dist(ctx.player.x, ctx.player.y, sh.x, sh.y) < 62 && input.interactPressed) {
-      sh.used = true;
-      ctx.player.hp = ctx.build.stats.maxHp;
-      ctx.player.shield = Math.min(ctx.build.stats.maxHp * 0.5, ctx.player.shield + ctx.build.stats.maxHp * 0.35);
-      ctx.emit({ type: 'sfx', name: 'heal' });
-      ctx.emit({ type: 'ring', x: sh.x, y: sh.y, radius: 110, color: 0x38bdf8, life: 0.35 });
-      ctx.emit({ type: 'notice', text: '饮用学院星泉：生命已完全恢复并获 35% 护盾！', kind: 'room' });
-    }
-  }
-}
-
+/**
+ * Exact Run Settlement Rules:
+ * - Extraction (after F2/F4/F6) or Victory (after F8): keep 100% of run credits & materials + unlock starting floors (F4->3, F6->5, F8->7)!
+ * - Defeat (Death): lose EXACTLY HALF (50%) of this run's credits and materials!
+ *   (Floors cleared before dying still count toward unlocked start floors if player cleared F4/F6!)
+ */
 export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat' | 'extracted'): void {
   if (!ctx.runLoot) return;
   const loot = ctx.runLoot;
-  if (ctx.spire) {
-    loot.finalLootMult = ctx.spire.lootMult;
-    loot.maxLayers = ctx.spire.maxLayers;
+  const run = ctx.libraryRun;
+
+  const highestCleared =
+    run && run.floorsClearedThisRun.length > 0 ? Math.max(...run.floorsClearedThisRun) : 0;
+  if (highestCleared > 0) {
+    loot.newlyUnlockedStartFloors = applyFloorClearUnlocks(ctx.profile, highestCleared);
   }
 
   if (outcome === 'victory' || outcome === 'extracted') {
     loot.extractedCleanly = true;
-    loot.bossDefeated = outcome === 'victory';
+    loot.bossDefeated = outcome === 'victory' || loot.bossDefeated;
     ctx.profile.credits += loot.creditsCollected;
     for (const [m, qty] of Object.entries(loot.materialsCollected)) {
       ctx.profile.materials[m] = (ctx.profile.materials[m] ?? 0) + qty;
     }
     if (outcome === 'victory') {
       ctx.profile.stats.runsCompleted += 1;
-      const key = `ch${loot.chapterIndex}`;
-      const list = ctx.profile.clearedChapters[key] ?? [];
-      if (!list.includes(loot.difficulty)) list.push(loot.difficulty);
-      ctx.profile.clearedChapters[key] = list;
-      if (loot.abyssTier && loot.abyssTier > 0) {
-        ctx.profile.abyssBestTier = Math.max(ctx.profile.abyssBestTier ?? 0, loot.abyssTier);
-      }
+      ctx.profile.clearedChapters.ch1 = true;
     } else {
       ctx.profile.stats.runsExtracted += 1;
     }
     ctx.state = outcome === 'victory' ? 'dungeon_victory' : 'dungeon_extracted';
   } else {
-    // Light-Hardcore Defeat Rule (Option 2): 100% XP/Equipment/Gems/Boss Cores preserved, 30% run credits & common mats lost.
+    // STRICT DIRECTIVE RULE: Death loses HALF (50%) of this run's loot!
     loot.extractedCleanly = false;
     ctx.profile.stats.runsDefeated += 1;
-    const lostCredits = Math.floor(loot.creditsCollected * 0.3);
+
+    const lostCredits = Math.floor(loot.creditsCollected * 0.5);
     loot.lostCredits = lostCredits;
     ctx.profile.credits += loot.creditsCollected - lostCredits;
 
     for (const [m, qty] of Object.entries(loot.materialsCollected)) {
-      if (m.startsWith('core_')) {
-        ctx.profile.materials[m] = (ctx.profile.materials[m] ?? 0) + qty;
-      } else {
-        const lost = Math.floor(qty * 0.3);
-        loot.lostMaterials[m] = lost;
-        ctx.profile.materials[m] = (ctx.profile.materials[m] ?? 0) + (qty - lost);
-      }
+      const lost = Math.floor(qty * 0.5);
+      loot.lostMaterials[m] = lost;
+      ctx.profile.materials[m] = (ctx.profile.materials[m] ?? 0) + (qty - lost);
     }
     ctx.state = 'dungeon_defeat';
   }

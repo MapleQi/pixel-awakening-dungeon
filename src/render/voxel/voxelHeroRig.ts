@@ -48,7 +48,7 @@ export function resolveHeroVoxelConfig(sim: GameSimulation, skinPrefs: McSkinPre
   const vis = sim.build.visualLoadout;
 
   let armorId: VoxelArmorSetId = 'none';
-  if (!skinPrefs.hideOuterArmor && (eq.body || eq.feet || eq.hands)) {
+  if (!skinPrefs.hideOuterArmor && (eq.body || eq.feet || eq.legs)) {
     armorId = vis.paletteId;
   }
 
@@ -56,10 +56,8 @@ export function resolveHeroVoxelConfig(sim: GameSimulation, skinPrefs: McSkinPre
   if (!skinPrefs.hideOuterArmor && eq.head) {
     const tid = eq.head.templateId;
     if (tid === 'head_t1') headgearId = 'hat_scholar';
-    else if (tid === 'head_t2') headgearId = 'hat_goggles';
-    else if (tid === 'head_t3') headgearId = 'hat_helm';
-    else if (tid === 'head_t4') headgearId = 'hat_crown';
-    else headgearId = 'hat_helm';
+    else if (tid === 'head_t2') headgearId = 'hat_helm';
+    else headgearId = 'hat_scholar';
   }
 
   return {
@@ -155,7 +153,7 @@ export class VoxelHeroRig {
 
   private skinData!: MinecraftSkinBundle;
   private currentArmor: VoxelArmorSetId = 'academy_default';
-  private currentWeapon: VoxelWeaponId = 'pen_blade';
+  private currentWeapon: VoxelWeaponId = 'sword';
   private currentHeadgear: VoxelHeadgearId = 'none';
   private currentShowOverlay = true;
 
@@ -665,7 +663,7 @@ export class VoxelHeroRig {
     const isAttacking = this.attackTimer > 0 && !isDashing && !isCasting;
     const atkProg = isAttacking ? Math.min(1, Math.max(0, 1 - this.attackTimer / Math.max(0.05, this.attackDuration))) : 0;
 
-    if (cfg.weaponId === 'pen_blade') {
+    if (cfg.weaponId === 'sword') {
       if (isAttacking) {
         if (this.comboStep === 1) {
           if (atkProg < 0.24) {
@@ -737,7 +735,7 @@ export class VoxelHeroRig {
         wpnPitch = 0.48;
         wpnYaw = 0.14;
       }
-    } else if (cfg.weaponId === 'cube_gun') {
+    } else if (cfg.weaponId === 'gun') {
       const kick = Math.min(2.2, this.recoil * 0.2) * 0.12;
       torsoTwist = -0.26;
       rArmPitch = -1.15 - kick;
@@ -747,21 +745,6 @@ export class VoxelHeroRig {
       lElbowBend = -0.78;
       wpnPitch = Math.PI * 0.5 - 0.02 - kick * 0.22;
       wpnYaw = 0.24;
-    } else if (cfg.weaponId === 'alch_cannon') {
-      const kick = Math.min(2.2, this.recoil * 0.18) * 0.14;
-      rKneeBend += 0.2 * (1 - this.moveBlend * 0.5);
-      lKneeBend += 0.2 * (1 - this.moveBlend * 0.5);
-      hipBob -= 0.05 * (1 - this.moveBlend * 0.5);
-      torsoPitch += -kick * 0.28;
-      torsoTwist = -0.18;
-      rArmPitch = -1.05 - kick;
-      rElbowBend = -0.5 - kick * 0.2;
-      rArmRoll = 0.04;
-      lArmPitch = -0.92 - kick * 0.65;
-      lElbowBend = -0.62;
-      lArmRoll = -0.34;
-      wpnPitch = Math.PI * 0.5 - 0.02 - kick * 0.2;
-      wpnYaw = 0.16;
     } else {
       if (isAttacking) {
         const thrust = Math.sin(atkProg * Math.PI);
@@ -834,7 +817,7 @@ export class VoxelHeroRig {
     if (this.chronosRingA) this.chronosRingA.rotation.z = time * 1.15;
     if (this.chronosRingB) this.chronosRingB.rotation.z = -time * 1.75;
 
-    const showGrimoire = isCasting || (cfg.weaponId === 'star_staff' && isAttacking);
+    const showGrimoire = isCasting || (cfg.weaponId === 'staff' && isAttacking);
     this.grimoireGroup.visible = showGrimoire;
     if (showGrimoire) {
       this.grimoireGroup.position.set(0.62, 0.78 + Math.sin(time * 6.5) * 0.08, 0.34);

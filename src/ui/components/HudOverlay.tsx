@@ -13,7 +13,6 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const [, setHudTick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      // Isolated 12Hz refresh for live HP/shield/CD/Spire timer/boss bars without re-rendering modals!
       if (bridge.sim.sceneMode === 'dungeon' || bridge.modal === 'none') {
         setHudTick((t) => t + 1);
       }
@@ -26,7 +25,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const b = sim.build;
   const inTown = sim.sceneMode === 'town';
   const inDungeon = sim.sceneMode === 'dungeon';
-  const spire = sim.spire;
+  const run = sim.libraryRun;
 
   const xpNeed = xpRequiredForNextLevel(p.level);
   const xpPct = Math.min(100, (p.xp / Math.max(1, xpNeed)) * 100);
@@ -37,17 +36,16 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const questReady = isMainQuestReadyToClaim(p);
   const canExtract = sim.canSafeExtract();
   const boss = sim.activeBoss && sim.activeBoss.hp > 0 ? sim.activeBoss : null;
-  const diffName =
-    spire && spire.abyssTier > 0
-      ? `星渊${spire.abyssTier}阶`
-      : sim.currentDifficulty === 'nightmare'
-        ? '噩梦'
-        : sim.currentDifficulty === 'elite'
-          ? '精英'
-          : '普通';
   const activeSkill = getTacticalSkill(p.activeSkillId);
   const activeUlt = getUltimateSkill(p.activeUltimateId);
   const ultPct = Math.round(Math.min(100, Math.max(0, sim.player.ultCharge)));
+
+  const wpnType = b.weaponArchetype;
+  const manaPct = Math.max(0, Math.min(100, (sim.player.mana / Math.max(1, sim.player.maxMana)) * 100));
+  const reloadPct =
+    sim.player.reloadTimer > 0
+      ? Math.round((1 - sim.player.reloadTimer / Math.max(0.1, sim.player.reloadDuration)) * 100)
+      : 0;
 
   return (
     <div className="hud-root">
@@ -77,6 +75,42 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 {Math.min(Math.round(b.stats.maxHp), Math.ceil(sim.player.hp))} / {Math.round(b.stats.maxHp)}
               </span>
             </div>
+
+            {/* Weapon-Specific Resource Strip (Sword Flame / Gun Magazine / Staff Mana) */}
+            {inDungeon && (
+              <div className="wpn-resource-row">
+                {wpnType === 'sword' && (
+                  <span className="wpn-res-badge flame">烈焰附魔：点燃 5/秒 · 3秒</span>
+                )}
+                {wpnType === 'gun' && (
+                  <div className="wpn-res-bar gun">
+                    <div
+                      className="wpn-res-fill gun"
+                      style={{
+                        width:
+                          sim.player.reloadTimer > 0
+                            ? `${reloadPct}%`
+                            : `${(sim.player.ammo / Math.max(1, sim.player.ammoMax)) * 100}%`,
+                      }}
+                    />
+                    <span className="wpn-res-txt num-font">
+                      {sim.player.reloadTimer > 0
+                        ? `换弹中 ${sim.player.reloadTimer.toFixed(1)}s`
+                        : `弹匣 ${sim.player.ammo} / ${sim.player.ammoMax} [R]`}
+                    </span>
+                  </div>
+                )}
+                {wpnType === 'staff' && (
+                  <div className={`wpn-res-bar mana ${sim.player.mana < 20 ? 'low' : ''}`}>
+                    <div className="wpn-res-fill mana" style={{ width: `${manaPct}%` }} />
+                    <span className="wpn-res-txt num-font">
+                      蓝量 {Math.floor(sim.player.mana)} / {sim.player.maxMana} (+10/s)
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="currency-row">
               <span className="curr-item">
                 <PxIcon bridge={bridge} name="icon_credits" size="xs" />
@@ -88,24 +122,12 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               </span>
               {inDungeon && sim.runLoot && (
                 <span className="pouch-pill">
-                  袋内 +{sim.runLoot.creditsCollected}币 · {sim.runLoot.gemsCollected.length}石
+                  袋内 +{sim.runLoot.creditsCollected}币 · +{sim.runLoot.materialsCollected.mat_enhance ?? 0}材
                 </span>
               )}
             </div>
           </div>
         </div>
-
-        {/* Active Spire Run Blessings Badges */}
-        {inDungeon && spire && spire.activeBlessings.length > 0 && (
-          <div className="spire-blessing-strip">
-            {spire.activeBlessings.map((bl, idx) => (
-              <span key={`${bl.id}_${idx}`} className="sbl-chip" title={bl.shortDesc}>
-                <PxIcon bridge={bridge} name={bl.iconKey} size="xs" />
-                <span>{bl.name}</span>
-              </span>
-            ))}
-          </div>
-        )}
 
         {/* Pinned Parchment Quest Dispatch Note in Town */}
         {inTown && mainQuest && (
@@ -136,52 +158,54 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Top Center: Astral Trial Spire Progress Plaque / Timed Event Bar / Boss Bar / Notices */}
+      {/* Top Center: Chapter 1 Old Library 8-Floor Linear Progress Plaque + Boss Bar + Notices */}
       <div className="hud-tc">
-        {inDungeon && spire && (
+        {inDungeon && run && (
           <div className="spire-hud-plaque">
             <div className="shp-top">
               <span className="shp-loc">
                 <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
-                <span>
-                  {sim.currentChapter.name} [{diffName}]
-                </span>
+                <span>第一章 · 旧书库</span>
               </span>
-              <span className="shp-mult num-font">掉落 ×{spire.lootMult.toFixed(2)}</span>
+              <span className="shp-mult num-font">
+                {run.floorCleared
+                  ? run.currentFloor >= run.maxFloors
+                    ? '密室已肃清 → 尽头凯旋'
+                    : '本层已清 → 右侧尽头楼梯'
+                  : `推进段 ${run.segmentsTriggered}/${run.segmentsTotal} · 击杀 ${run.floorKills}/${run.floorTargetKills}`}
+              </span>
             </div>
             <div className="shp-layers-row">
-              <span className="shp-cur-label">
-                第 <b className="num-font">{spire.currentLayer}/{spire.maxLayers}</b> 层 · {spire.eventName}
-              </span>
+              <span className="shp-cur-label">{run.floorName}</span>
               <div className="shp-pips">
-                {Array.from({ length: spire.maxLayers }, (_, idx) => {
-                  const layerNum = idx + 1;
-                  const hist = spire.layerHistory.find((h) => h.layer === layerNum);
-                  const isDone = Boolean(hist?.cleared);
-                  const isCur = layerNum === spire.currentLayer && !isDone;
-                  const isBossLayer = layerNum === spire.maxLayers;
+                {Array.from({ length: run.maxFloors }, (_, idx) => {
+                  const fNum = idx + 1;
+                  const isDone = run.floorsClearedThisRun.includes(fNum) || fNum < run.currentFloor;
+                  const isCur = fNum === run.currentFloor && !run.floorCleared;
+                  const isBoss = fNum === 4 || fNum === 8;
+                  const isExtract = fNum === 2 || fNum === 4 || fNum === 6;
                   return (
                     <span
-                      key={layerNum}
-                      className={`shp-pip ${isDone ? 'done' : isCur ? 'cur' : ''} ${isBossLayer ? 'boss' : ''}`}
-                      title={isBossLayer ? '第 5 层 · 守关首领' : `第 ${layerNum} 层`}
+                      key={fNum}
+                      className={`shp-pip ${isDone ? 'done' : isCur ? 'cur' : ''} ${isBoss ? 'boss' : ''} ${isExtract ? 'extract' : ''}`}
+                      title={
+                        fNum === 4
+                          ? '第 4 层 · 小 Boss 目录管理员 + 撤离点'
+                          : fNum === 8
+                            ? '第 8 层 · 大 Boss 未完结古籍魔导书'
+                            : isExtract
+                              ? `第 ${fNum} 层（含撤离点）`
+                              : `第 ${fNum} 层`
+                      }
                     >
-                      {isBossLayer ? 'B' : layerNum}
+                      {fNum === 4 ? 'M' : fNum === 8 ? 'B' : fNum}
                     </span>
                   );
                 })}
               </div>
             </div>
-            {spire.timerTotal > 0 && !spire.layerCleared && (
-              <div className="spire-timer-track">
-                <div
-                  className={`spire-timer-fill ${spire.eventType === 'treasure_rush' ? 'gold' : 'warn'}`}
-                  style={{ width: `${Math.max(0, Math.min(100, (spire.timerRemaining / spire.timerTotal) * 100))}%` }}
-                />
-                <span className="spire-timer-txt num-font">
-                  {spire.eventType === 'treasure_rush' ? '宝藏狂潮' : '过载倒计时'} {spire.timerRemaining.toFixed(1)}s
-                </span>
-              </div>
+            {run.tutorialHint && !run.floorCleared && (
+              <div className="floor-tut-bar">{run.tutorialHint}</div>
             )}
           </div>
         )}
@@ -196,7 +220,17 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               {boss.staggerTimer > 0 ? (
                 <span className="phase-badge stagger">破韧易伤 +45% ({boss.staggerTimer.toFixed(1)}s)</span>
               ) : (
-                boss.phase >= 2 && <span className="phase-badge">狂暴二阶段</span>
+                <span className="phase-badge">
+                  {boss.isMiniBoss
+                    ? boss.phase >= 2
+                      ? '半血·纸页旋风解锁'
+                      : '小 Boss'
+                    : boss.phase === 3
+                      ? '三阶段·狂暴墨浪'
+                      : boss.phase === 2
+                        ? '二阶段·书页刀刃'
+                        : '一阶段'}
+                </span>
               )}
             </div>
             <div className="boss-track">
@@ -220,7 +254,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 <span className="boss-ward-txt">
                   {boss.staggerTimer > 0
                     ? '韧性击破！倾泻爆发！'
-                    : `星辉韧性 ${Math.ceil(boss.ward)}/${boss.wardMax}（右键技能/奥义破韧）`}
+                    : `星辉韧性 ${Math.ceil(boss.ward)}/${boss.wardMax}`}
                 </span>
               </div>
             )}
@@ -249,7 +283,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Top Right: Walnut & Brass Quick-Nav Toolbar OR Spire Controls */}
+      {/* Top Right: Walnut & Brass Quick-Nav Toolbar OR Dungeon Controls */}
       <div className="hud-tr">
         {inTown ? (
           <div className="town-quick-bar">
@@ -263,11 +297,11 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('forge')}>
               <PxIcon bridge={bridge} name="icon_ui_anvil" size="sm" />
-              <span>工坊</span>
+              <span>强化/镶嵌</span>
             </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('gear_shop')}>
               <PxIcon bridge={bridge} name="icon_ui_armory" size="sm" />
-              <span>装备行</span>
+              <span>换装进阶</span>
             </button>
             <button className="qnav-btn" onClick={() => bridge.openModal('shop')}>
               <PxIcon bridge={bridge} name="icon_ui_shop" size="sm" />
@@ -279,7 +313,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             </button>
             <button className="qnav-btn primary" onClick={() => bridge.openModal('portal')}>
               <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
-              <span>试炼塔</span>
+              <span>旧书库</span>
             </button>
             <button className="qnav-icon" onClick={() => bridge.openModal('save_settings')} title="卷宗存档与设置">
               <PxIcon bridge={bridge} name="icon_ui_gear" size="sm" />
@@ -305,10 +339,10 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 className={`qnav-btn ${canExtract ? 'extract-ok' : 'extract-locked'}`}
                 disabled={!canExtract}
                 onClick={() => bridge.safeExtract()}
-                title="每层肃清后可选择见好就收、100%安全带回收益"
+                title="每两层（2/4/6层）肃清后可安全撤离并 100% 带走收获"
               >
                 <PxIcon bridge={bridge} name="icon_ui_door" size="sm" />
-                <span>{canExtract ? '安全撤离' : '试炼激战'}</span>
+                <span>{canExtract ? '安全撤离' : '2/4/6撤离'}</span>
               </button>
               <button className="qnav-icon" onClick={() => bridge.openModal('character')} title="查看行囊 (C)">
                 <PxIcon bridge={bridge} name="icon_ui_bag" size="sm" />
@@ -334,16 +368,16 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         )}
       </div>
 
-      {/* Interactive Spire Portal Prompt CTA (works via E key OR direct click/tap!) */}
+      {/* Interactive Stairs / Extraction Altar Prompt CTA */}
       {inDungeon && sim.state === 'dungeon_playing' && sim.getNearbyDungeonInteractLabel() && (
-        <button className="portal-interact-cta" onClick={() => bridge.interactSpirePortal()}>
+        <button className="portal-interact-cta" onClick={() => bridge.interactDungeonExit()}>
           <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
           <kbd>E</kbd>
           <span>{sim.getNearbyDungeonInteractLabel()}</span>
         </button>
       )}
 
-      {/* Bottom Action Bar (Desktop only — Mobile uses VirtualControls) */}
+      {/* Bottom Action Bar (Desktop only) */}
       {!bridge.showTouchControls() && inDungeon && sim.state === 'dungeon_playing' && (
         <div className="hud-bottom-pc">
           <button
@@ -359,6 +393,19 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               {input.autoFire ? '自动普攻' : '手动普攻'}
             </span>
           </button>
+          {wpnType === 'gun' && (
+            <button
+              className={`pc-slot ${sim.player.reloadTimer > 0 ? 'cooling' : 'ready'}`}
+              onClick={() => input.triggerVirtualReload()}
+            >
+              <kbd>R</kbd>
+              <span className="inline-pair num-font">
+                {sim.player.reloadTimer > 0
+                  ? `换弹 ${sim.player.reloadTimer.toFixed(1)}s`
+                  : `换弹 (${sim.player.ammo}/${sim.player.ammoMax})`}
+              </span>
+            </button>
+          )}
           <button
             className={`pc-slot skill-slot ${sim.player.skillCd > 0 ? 'cooling' : 'ready'}`}
             onClick={() => input.triggerVirtualSkill()}
@@ -376,7 +423,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             title={activeUlt.desc}
           >
             <div className="ult-mini-fill" style={{ width: `${ultPct}%` }} />
-            <kbd>R</kbd>
+            <kbd>T</kbd>
             <span className="inline-pair">
               <PxIcon bridge={bridge} name={activeUlt.iconKey} size="xs" />
               {sim.player.chronosDomainTimer > 0
@@ -406,14 +453,12 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
         </div>
       )}
 
-      {/* Town Bottom Hint (Desktop) */}
       {!bridge.showTouchControls() && inTown && (
         <div className="town-hint-pill">
-          <kbd>WASD</kbd> 漫步学院广场 · 走近 NPC 按 <kbd>E</kbd> 交谈 · 或点击右上角木牌快捷进入 · <kbd>C</kbd> 角色行囊
+          <kbd>WASD</kbd> 漫步学院广场 · 走近 NPC 按 <kbd>E</kbd> 交谈 · 北方入口进入第一章·旧书库 · <kbd>C</kbd> 行囊
         </div>
       )}
 
-      {/* Global Feedback Toast */}
       {bridge.feedbackToast && (
         <div key={bridge.feedbackToast.id} className={`global-toast ${bridge.feedbackToast.ok ? 'ok' : 'err'}`}>
           {bridge.feedbackToast.text}

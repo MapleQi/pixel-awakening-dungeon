@@ -1,42 +1,33 @@
 import { AudioEngine } from '../audio/audioEngine';
+import { advanceItemAtBaron, buyStarterWeaponFromBaron } from '../content/shop/gearShop';
 import { getTacticalSkill, getUltimateSkill } from '../content/skills/skills';
-import {
-  buyCatalogGear,
-  buyFeaturedGear,
-  FeaturedGearOffer,
-  getGearRefreshCost,
-  rollFeaturedGearStock,
-} from '../content/shop/gearShop';
 import { InputManager } from '../platform/inputManager';
 import { SaveManager } from '../platform/saveManager';
 import { McSkinPresetId } from '../render/voxel/mcSkinLoader';
 import { RenderDprSetting, VoxelRenderer } from '../render/voxel/voxelRenderer';
-import { Difficulty } from '../sim/core/types';
+import { WeaponArchetype } from '../sim/core/types';
 import {
-  craftFromRecipe,
   enhanceEquipment,
   mergeThreeGems,
-  reforgeItemAffixes,
   socketGemIntoItem,
   unsocketGemFromItem,
 } from '../sim/rpg/blacksmith';
 import {
   adoptShopPet,
   allocateAttribute,
-  batchSalvageByRarity,
   buyShopOffer,
   claimBountyReward,
   claimMainQuestReward,
   equipInventoryItem,
   respecAttributes,
-  salvageItem,
+  selectStarterWeapon,
   syncAchievementTitles,
 } from '../sim/rpg/progression';
 import {
   AttributeKey,
+  FloorTransitionBanner,
   GemColor,
   RunLootTracker,
-  SpireWarpBanner,
   TacticalSkillId,
   UltimateSkillId,
 } from '../sim/rpg/types';
@@ -44,6 +35,7 @@ import { GameSimulation } from '../sim/simulation';
 
 export type ModalId =
   | 'none'
+  | 'starter_weapon'
   | 'character'
   | 'forge'
   | 'shop'
@@ -67,16 +59,15 @@ export class GameBridge {
   isPortraitBlocked = false;
   notice: NoticeBanner | null = null;
   cpDeltaBanner: { id: number; delta: number } | null = null;
-  spireWarp: SpireWarpBanner | null = null;
+  floorTransition: FloorTransitionBanner | null = null;
   settlement: { outcome: 'victory' | 'defeat' | 'extracted'; loot: RunLootTracker } | null = null;
   feedbackToast: { id: number; text: string; ok: boolean } | null = null;
 
   private listeners = new Set<() => void>();
   private noticeTimer: number | null = null;
   private cpTimer: number | null = null;
-  private warpTimer: number | null = null;
+  private transitionTimer: number | null = null;
   private toastTimer: number | null = null;
-  private featuredGearStock: FeaturedGearOffer[] = [];
   private seq = 1;
   version = 0;
 
@@ -106,18 +97,13 @@ export class GameBridge {
       this.modal = 'none';
       this.notify();
     };
-    sim.onSpireChoiceReady = () => {
-      this.input.clearBuffers();
-      this.modal = 'none';
-      this.notify();
-    };
-    sim.onSpireWarp = (info) => {
-      this.spireWarp = { id: this.seq++, ...info };
-      if (this.warpTimer !== null) window.clearTimeout(this.warpTimer);
-      this.warpTimer = window.setTimeout(() => {
-        this.spireWarp = null;
+    sim.onFloorTransition = (info) => {
+      this.floorTransition = { id: this.seq++, ...info };
+      if (this.transitionTimer !== null) window.clearTimeout(this.transitionTimer);
+      this.transitionTimer = window.setTimeout(() => {
+        this.floorTransition = null;
         this.notify();
-      }, 920);
+      }, 1150);
       this.notify();
     };
   }
@@ -163,6 +149,7 @@ export class GameBridge {
   }
 
   closeModal(): void {
+    if (this.modal === 'starter_weapon') return;
     if (this.modal !== 'none') {
       this.input.clearBuffers();
       this.sim.setInteractCooldown(0.28);
@@ -177,7 +164,7 @@ export class GameBridge {
     this.noticeTimer = window.setTimeout(() => {
       this.notice = null;
       this.notify();
-    }, 3400);
+    }, 3600);
     this.notify();
   }
 
@@ -210,37 +197,120 @@ export class GameBridge {
     this.notify();
   }
 
-  // ==================== ACTIONS ====================
+  // ==================== CORE ACTIONS ====================
   enterAcademyTown(): void {
     this.audio.init();
-    const returningFromDungeon = this.sim.sceneMode === 'dungeon';
     this.settlement = null;
-    this.modal = 'none';
     this.sim.enterTown();
     this.renderer.refreshHeroPortrait(this.sim);
-    if (returningFromDungeon || this.featuredGearStock.length === 0) {
-      this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
+    if (!this.sim.profile.starterWeaponChosen) {
+      this.modal = 'starter_weapon';
+    } else {
+      this.modal = 'none';
     }
     this.save.save();
     this.notify();
   }
 
-  startChapterDungeon(chapterIndex: number, difficulty: Difficulty): void {
+  chooseStarterWeapon(weapon: WeaponArchetype): void {
     this.audio.init();
-    this.settlement = null;
+    this.withCpCheck(() => {
+      selectStarterWeapon(this.sim.profile, weapon);
+      this.audio.play('loot_rare');
+    });
     this.modal = 'none';
-    this.sim.startDungeon(chapterIndex, difficulty);
+    const label = weapon === 'sword' ? '见习烈焰剑' : weapon === 'gun' ? '见习魔导手铳' : '见习爆裂法杖';
+    this.showToast(`已领取初始武器【${label}】与全套一阶防具饰品！前往北方入口踏入旧书库吧。`, true);
     this.notify();
   }
 
-  startAbyssRun(abyssTier: number): void {
+  startOldLibrary(startFloor = 1): void {
     this.audio.init();
     this.settlement = null;
     this.modal = 'none';
-    this.sim.startAbyssDungeon(abyssTier);
+    this.sim.startOldLibraryRun(startFloor);
     this.notify();
   }
 
+  safeExtract(): void {
+    if (this.sim.extractFromDungeon()) {
+      this.notify();
+    } else {
+      this.showToast('仅在第 2 / 4 / 6 层肃清本层全部敌人后可安全撤离！', false);
+    }
+  }
+
+  interactDungeonExit(): void {
+    this.input.clearBuffers();
+    if (this.sim.interactDungeonExit()) {
+      this.notify();
+    }
+  }
+
+  // ==================== BARON (ADVANCEMENT & STARTER WEAPONS) ====================
+  buyStarterWeapon(archetype: WeaponArchetype, autoEquip = false): void {
+    let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = buyStarterWeaponFromBaron(this.sim.profile, archetype);
+      if (res.ok) {
+        this.audio.play('forge');
+        if (autoEquip && res.item) {
+          const eq = equipInventoryItem(this.sim.profile, res.item.uid);
+          if (eq.ok) res.message = `${res.message} 并已穿戴！`;
+        }
+      }
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  advanceGearItem(itemUid: string): void {
+    let res = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = advanceItemAtBaron(this.sim.profile, itemUid);
+      if (res.ok) this.audio.play('loot_rare');
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  // ==================== HAWK (ENHANCE +20 & SOCKETS) ====================
+  enhanceItem(uid: string): void {
+    let res: { ok: boolean; succeeded?: boolean; message: string } = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = enhanceEquipment(this.sim.profile, uid);
+      if (res.ok) this.audio.play('forge');
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  socketGem(itemUid: string, socketIdx: number, gemUid: string): void {
+    let res = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = socketGemIntoItem(this.sim.profile, itemUid, socketIdx, gemUid);
+      if (res.ok) this.audio.play('forge');
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  unsocketGem(itemUid: string, socketIdx: number): void {
+    let res = { ok: false, message: '' };
+    this.withCpCheck(() => {
+      res = unsocketGemFromItem(this.sim.profile, itemUid, socketIdx);
+      if (res.ok) this.audio.play('pickup');
+    });
+    this.showToast(res.message, res.ok);
+  }
+
+  mergeGems(color: GemColor, tier: number): void {
+    const res = mergeThreeGems(this.sim.profile, color, tier);
+    if (res.ok) {
+      this.audio.play('loot_rare');
+      this.save.save();
+    }
+    this.showToast(res.message, res.ok);
+    this.notify();
+  }
+
+  // ==================== SKILLS, STATS, SHOP, QUESTS, SETTINGS ====================
   setActiveSkill(skillId: TacticalSkillId): void {
     this.sim.profile.activeSkillId = skillId;
     this.sim.player.skillMaxCd = getTacticalSkill(skillId).cooldown;
@@ -256,104 +326,6 @@ export class GameBridge {
     this.save.save();
     this.showToast(`已装备终极奥义：【${getUltimateSkill(ultId).name}】`, true);
     this.notify();
-  }
-
-  reforgeItem(uid: string, lockedAffixIndex: number | null): void {
-    let res = { ok: false, message: '' };
-    this.withCpCheck(() => {
-      res = reforgeItemAffixes(this.sim.profile, uid, lockedAffixIndex, this.sim.rng);
-      if (res.ok) this.audio.play('forge');
-    });
-    this.showToast(res.message, res.ok);
-  }
-
-  safeExtract(): void {
-    if (this.sim.extractFromDungeon()) {
-      this.notify();
-    } else {
-      this.showToast('当前层试炼激战中，肃清本层后即可安全撤离！', false);
-    }
-  }
-
-  chooseSpireLayer(choiceId: string): void {
-    const beforeCp = this.sim.build.combatPower;
-    if (this.sim.selectSpireChoice(choiceId)) {
-      this.input.clearBuffers();
-      const afterCp = this.sim.build.combatPower;
-      if (afterCp !== beforeCp) {
-        this.cpDeltaBanner = { id: this.seq++, delta: afterCp - beforeCp };
-        if (this.cpTimer !== null) window.clearTimeout(this.cpTimer);
-        this.cpTimer = window.setTimeout(() => {
-          this.cpDeltaBanner = null;
-          this.notify();
-        }, 2200);
-      }
-      this.notify();
-    }
-  }
-
-  closeSpireChoice(): void {
-    this.input.clearBuffers();
-    this.sim.closeSpireChoice();
-    this.notify();
-  }
-
-  interactSpirePortal(): void {
-    this.input.clearBuffers();
-    if (this.sim.interactSpirePortal()) {
-      this.notify();
-    }
-  }
-
-  getFeaturedGearStock(): FeaturedGearOffer[] {
-    if (this.featuredGearStock.length === 0) {
-      this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
-    }
-    return this.featuredGearStock;
-  }
-
-  refreshFeaturedGear(): void {
-    const cost = getGearRefreshCost(this.sim.profile);
-    if (this.sim.profile.credits < cost) {
-      this.showToast(`学分币不足（刷新货架需要 ${cost} 币）`, false);
-      return;
-    }
-    this.sim.profile.credits -= cost;
-    this.featuredGearStock = rollFeaturedGearStock(this.sim.profile, this.sim.rng);
-    this.audio.play('forge');
-    this.save.save();
-    this.showToast(`已消耗 ${cost} 学分币，巴伦换上了 6 件全新奇珍！`, true);
-    this.notify();
-  }
-
-  buyFeaturedGearItem(itemUid: string, autoEquip: boolean): void {
-    let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
-    this.withCpCheck(() => {
-      res = buyFeaturedGear(this.sim.profile, this.getFeaturedGearStock(), itemUid);
-      if (res.ok) {
-        this.audio.play('loot_rare');
-        if (autoEquip && res.item) {
-          const eq = equipInventoryItem(this.sim.profile, res.item.uid);
-          if (eq.ok) res.message = `${res.message} 并已穿戴！`;
-        }
-      }
-    });
-    this.showToast(res.message, res.ok);
-  }
-
-  buyCatalogGearItem(offerId: string, autoEquip: boolean): void {
-    let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
-    this.withCpCheck(() => {
-      res = buyCatalogGear(this.sim.profile, offerId, this.sim.rng);
-      if (res.ok) {
-        this.audio.play('forge');
-        if (autoEquip && res.item) {
-          const eq = equipInventoryItem(this.sim.profile, res.item.uid);
-          if (eq.ok) res.message = `${res.message} 并已穿戴！`;
-        }
-      }
-    });
-    this.showToast(res.message, res.ok);
   }
 
   setBgmVolume(v: number): void {
@@ -452,82 +424,8 @@ export class GameBridge {
     this.showToast(res.message, res.ok);
   }
 
-  toggleLockItem(uid: string): void {
-    const it = this.sim.profile.inventory.find((i) => i.uid === uid);
-    if (!it) return;
-    it.locked = !it.locked;
-    this.save.save();
-    this.notify();
-  }
-
-  salvageSingle(uid: string): void {
-    const res = salvageItem(this.sim.profile, uid);
-    if (res.ok) this.audio.play('pickup');
-    this.save.save();
-    this.showToast(res.message, res.ok);
-    this.notify();
-  }
-
-  salvageTrash(maxRarity: 'common' | 'uncommon'): void {
-    const r = batchSalvageByRarity(this.sim.profile, maxRarity);
-    if (r.count > 0) {
-      this.audio.play('forge');
-      this.save.save();
-      this.showToast(`已分解 ${r.count} 件装备：+${r.credits} 学分币，+${r.stones} 强化石`, true);
-    } else {
-      this.showToast('背包中没有可分解的未锁定低阶装备', false);
-    }
-    this.notify();
-  }
-
-  craftRecipe(recipeId: string): void {
-    let res = { ok: false, message: '' };
-    this.withCpCheck(() => {
-      res = craftFromRecipe(this.sim.profile, recipeId, this.sim.rng);
-      if (res.ok) this.audio.play('loot_rare');
-    });
-    this.showToast(res.message, res.ok);
-  }
-
-  enhanceItem(uid: string): void {
-    let res: { ok: boolean; succeeded?: boolean; message: string } = { ok: false, message: '' };
-    this.withCpCheck(() => {
-      res = enhanceEquipment(this.sim.profile, uid, this.sim.rng);
-      if (res.ok) this.audio.play(res.succeeded ? 'forge' : 'hit');
-    });
-    this.showToast(res.message, Boolean(res.ok && res.succeeded !== false));
-  }
-
-  socketGem(itemUid: string, socketIdx: number, gemUid: string): void {
-    let res = { ok: false, message: '' };
-    this.withCpCheck(() => {
-      res = socketGemIntoItem(this.sim.profile, itemUid, socketIdx, gemUid);
-      if (res.ok) this.audio.play('forge');
-    });
-    this.showToast(res.message, res.ok);
-  }
-
-  unsocketGem(itemUid: string, socketIdx: number): void {
-    let res = { ok: false, message: '' };
-    this.withCpCheck(() => {
-      res = unsocketGemFromItem(this.sim.profile, itemUid, socketIdx);
-      if (res.ok) this.audio.play('pickup');
-    });
-    this.showToast(res.message, res.ok);
-  }
-
-  mergeGems(color: GemColor, tier: number): void {
-    const res = mergeThreeGems(this.sim.profile, color, tier);
-    if (res.ok) {
-      this.audio.play('loot_rare');
-      this.save.save();
-    }
-    this.showToast(res.message, res.ok);
-    this.notify();
-  }
-
   buyOffer(offerId: string): void {
-    const res = buyShopOffer(this.sim.profile, offerId, this.sim.rng);
+    const res = buyShopOffer(this.sim.profile, offerId);
     if (res.ok) {
       this.audio.play('pickup');
       this.save.save();
@@ -543,7 +441,7 @@ export class GameBridge {
       const r = claimMainQuestReward(this.sim.profile);
       ok = r.ok;
       msg = r.message;
-      if (r.ok) this.audio.play(r.graduatedNow ? 'victory' : 'levelup');
+      if (r.ok) this.audio.play('levelup');
     });
     this.showToast(msg, ok);
   }
@@ -589,7 +487,7 @@ export class GameBridge {
     if (res.ok) {
       this.sim.profile = this.save.profile;
       this.sim.enterTown();
-      this.modal = 'none';
+      this.modal = this.sim.profile.starterWeaponChosen ? 'none' : 'starter_weapon';
     }
     this.showToast(res.message, res.ok);
     this.notify();
@@ -599,8 +497,8 @@ export class GameBridge {
     this.save.resetSave();
     this.sim.profile = this.save.profile;
     this.sim.enterTown();
-    this.modal = 'none';
-    this.showToast('已重置存档，开启全新星辉入学之旅！', true);
+    this.modal = 'starter_weapon';
+    this.showToast('已重置档案，请选择你的初始武器开启旧书库之旅！', true);
     this.notify();
   }
 
@@ -614,7 +512,7 @@ export class GameBridge {
         const ori = screen.orientation as unknown as { lock?: (mode: string) => Promise<void> };
         void ori?.lock?.('landscape').catch(() => {});
       } catch {
-        // iOS Safari ignores orientation lock cleanly
+        // Ignore on unsupported browsers
       }
     } else {
       if (document.exitFullscreen) void document.exitFullscreen().catch(() => {});

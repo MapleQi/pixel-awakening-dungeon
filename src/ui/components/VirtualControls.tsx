@@ -143,6 +143,21 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
 
         {inDungeon && (
           <>
+            {sim.build.weaponArchetype === 'gun' && (
+              <button
+                className={`vctrl-btn vctrl-auto ${sim.player.reloadTimer > 0 ? 'cd' : ''}`}
+                style={{ right: 170, bottom: 132 }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  input.triggerVirtualReload();
+                }}
+              >
+                {sim.player.reloadTimer > 0
+                  ? `${sim.player.reloadTimer.toFixed(1)}s`
+                  : `换弹 ${sim.player.ammo}/12`}
+              </button>
+            )}
+
             <button
               className={`vctrl-btn vctrl-auto ${input.autoFire ? 'on' : ''}`}
               onPointerDown={(e) => {

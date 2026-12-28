@@ -6,6 +6,7 @@ export const enum TileType {
   WALL = 2,
   PILLAR = 3,
   GATE = 4,
+  BOOKSHELF = 5,
 }
 
 export interface CircleBody {
@@ -15,7 +16,7 @@ export interface CircleBody {
 }
 
 /**
- * Compact Uint8Array tilemap for O(1) wall, pillar, and room-gate collision.
+ * Compact Uint8Array tilemap for O(1) wall, pillar, bookshelf, and gate collision.
  */
 export class TileGrid {
   readonly cols: number;
@@ -44,7 +45,13 @@ export class TileGrid {
 
   isSolidTile(tx: number, ty: number): boolean {
     const t = this.get(tx, ty);
-    return t === TileType.VOID || t === TileType.WALL || t === TileType.PILLAR || t === TileType.GATE;
+    return (
+      t === TileType.VOID ||
+      t === TileType.WALL ||
+      t === TileType.PILLAR ||
+      t === TileType.GATE ||
+      t === TileType.BOOKSHELF
+    );
   }
 
   isSolidWorld(wx: number, wy: number): boolean {
@@ -92,7 +99,6 @@ export class TileGrid {
             body.x += (dx / d) * push;
             body.y += (dy / d) * push;
           } else {
-            // Center embedded inside tile — push toward nearest edge
             const left = body.x - rx;
             const right = rx + TILE_SIZE - body.x;
             const top = body.y - ry;

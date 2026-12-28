@@ -1,107 +1,68 @@
 import { WeaponArchetype } from '../../sim/core/types';
 import { WeaponAttackDef } from '../../sim/rpg/types';
-import { getItemTemplate } from '../items/items';
 
 /**
- * Composable, data-driven Weapon Attack Definitions (exact tuned balance).
- * Adding new weapons or exotic Legendary attack patterns only requires configuring
- * an archetype or template-level `attackOverride` — zero changes to combat engine code.
+ * Exact Chapter 1 Benchmark Weapon Definitions (3 independent lines):
+ * - 剑 (sword): 30 dmg, 1.2/s, fan arc; flame ignite 5/s for 3s
+ * - 枪 (gun): 12 dmg, 3.0/s, non-piercing, 12-round mag, 1.2s reload (moveable, cannot shoot)
+ * - 法杖 (staff): 55 dmg, 0.65/s, AoE explosion; 20 mana cost (100 max, 10/s regen)
  */
 export const WEAPON_ATTACK_DEFS: Record<WeaponArchetype, WeaponAttackDef> = {
-  pen_blade: {
-    archetype: 'pen_blade',
-    delivery: 'melee_wave',
-    projShape: 'slash_wave',
-    baseCd: 0.34,
-    baseCount: 1,
-    multishotBonus: 2,
-    spreadRad: 0.24,
-    speed: 620,
-    radius: 10,
-    life: 0.34,
-    pierce: 2,
-    homing: 0,
-    explosiveRadius: 0,
-    damageMult: 1.15,
-    waveDamageMult: 0.65,
-    waveColor: 0x67e8f9,
-    meleeRadius: 126,
-    meleeMultiRadius: 148,
-    meleeArc: 1.95,
-    meleeMultiArc: 2.45,
-    recoil: 7,
-    color: 0x38bdf8,
-    sfx: 'shoot',
-  },
-  cube_gun: {
-    archetype: 'cube_gun',
-    delivery: 'projectile_fan',
+  sword: {
+    archetype: 'sword',
+    delivery: 'melee_fan',
     projShape: 'bullet',
-    baseCd: 0.21,
-    baseCount: 1,
-    multishotBonus: 2,
-    spreadRad: 0.14,
-    jitterRad: 0.025,
-    speed: 740,
-    useStatProjSpeed: true,
-    radius: 6,
-    life: 1.15,
+    attacksPerSec: 1.2,
+    baseCd: 1 / 1.2,
+    speed: 0,
+    radius: 0,
+    life: 0,
     pierce: 0,
-    homing: 0,
     explosiveRadius: 0,
-    damageMult: 1.0,
-    multishotDmgMult: 0.78,
-    recoil: 7,
+    meleeRadius: 124,
+    meleeArc: 1.95,
+    burnDmgPerSec: 5,
+    burnDurationSec: 3.0,
+    recoil: 6,
+    color: 0xf97316,
+    sfx: 'slash',
+  },
+  gun: {
+    archetype: 'gun',
+    delivery: 'gun_shot',
+    projShape: 'bullet',
+    attacksPerSec: 3.0,
+    baseCd: 1 / 3.0,
+    speed: 780,
+    radius: 5.5,
+    life: 1.05,
+    pierce: 0,
+    explosiveRadius: 0,
+    magSize: 12,
+    reloadSec: 1.2,
+    recoil: 5,
     color: 0x38bdf8,
     sfx: 'shoot',
   },
-  alch_cannon: {
-    archetype: 'alch_cannon',
-    delivery: 'mortar_blast',
-    projShape: 'rocket',
-    baseCd: 0.56,
-    baseCount: 1,
-    multishotBonus: 2,
-    spreadRad: 0.2,
-    speed: 610,
-    radius: 9.5,
-    life: 1.15,
-    pierce: 0,
-    homing: 0,
-    explosiveRadius: 96,
-    damageMult: 1.25,
-    multishotDmgMult: 0.85,
-    recoil: 7,
-    shakeMag: 3.5,
-    color: 0xf97316,
-    sfx: 'explosion',
-  },
-  star_staff: {
-    archetype: 'star_staff',
-    delivery: 'homing_orb',
+  staff: {
+    archetype: 'staff',
+    delivery: 'staff_blast',
     projShape: 'star_orb',
-    baseCd: 0.3,
-    baseCount: 1,
-    multishotBonus: 2,
-    spreadRad: 0.26,
-    speed: 660,
-    radius: 8,
-    life: 1.3,
-    pierce: 1,
-    homing: 4.8,
-    explosiveRadius: 0,
-    damageMult: 1.05,
-    multishotDmgMult: 0.8,
+    attacksPerSec: 0.65,
+    baseCd: 1 / 0.65,
+    speed: 580,
+    radius: 9,
+    life: 1.25,
+    pierce: 0,
+    explosiveRadius: 96,
+    manaCost: 20,
     recoil: 7,
+    shakeMag: 3.0,
     color: 0xa78bfa,
-    sfx: 'shoot',
+    sfx: 'explosion',
   },
 };
 
-export function resolveWeaponAttackDef(archetype: WeaponArchetype, templateId?: string): WeaponAttackDef {
-  const base = WEAPON_ATTACK_DEFS[archetype] ?? WEAPON_ATTACK_DEFS.pen_blade;
-  if (!templateId) return base;
-  const tpl = getItemTemplate(templateId);
-  if (!tpl.attackOverride) return base;
-  return { ...base, ...tpl.attackOverride };
+export function resolveWeaponAttackDef(archetype: WeaponArchetype): WeaponAttackDef {
+  return WEAPON_ATTACK_DEFS[archetype] ?? WEAPON_ATTACK_DEFS.sword;
 }

@@ -24,8 +24,8 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
   npcs: [
     {
       id: 'portal_dungeon',
-      name: '试炼传送阵',
-      roleTag: '5层试炼塔',
+      name: '旧书库入口阵',
+      roleTag: '第一章 · 8层旧书库',
       spriteKey: 'portal_dungeon',
       tileX: 13.5,
       tileY: 3.3,
@@ -42,8 +42,8 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     },
     {
       id: 'armorer',
-      name: '装备商 · 巴伦',
-      roleTag: '兵器与防具行',
+      name: '换装商 · 巴伦',
+      roleTag: '初级武器·满级进阶',
       spriteKey: 'npc_armorer',
       tileX: 21.5,
       tileY: 6.5,
@@ -52,7 +52,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     {
       id: 'blacksmith',
       name: '炼金主管 · 霍克',
-      roleTag: '打造·强化·镶嵌',
+      roleTag: '强化(+20)·宝石镶嵌',
       spriteKey: 'npc_blacksmith',
       tileX: 6.5,
       tileY: 13.0,
@@ -69,8 +69,8 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     },
     {
       id: 'portal_tower',
-      name: '第 99 号大厦推荐门',
-      roleTag: '第二幕入口',
+      name: '封印之门（未开放）',
+      roleTag: '后续章节敬请期待',
       spriteKey: 'portal_tower',
       tileX: 13.5,
       tileY: 14.8,

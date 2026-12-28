@@ -1,345 +1,180 @@
-import { SeededRNG } from '../../sim/core/rng';
-import { ItemRarity } from '../../sim/core/types';
-import { getHighestClearedChapter } from '../../sim/rpg/blacksmith';
+import { WeaponArchetype } from '../../sim/core/types';
 import { createItemInstance } from '../../sim/rpg/itemFactory';
 import { ItemInstance, RpgSaveProfile } from '../../sim/rpg/types';
-import { getItemTemplate, ITEM_TEMPLATES, RARITY_META } from '../items/items';
+import { ADVANCE_BLUEPRINT_COST, ADVANCE_CREDITS_COST, MAX_ENHANCE_LEVEL } from '../crafting/crafting';
+import { getBlueprintMaterialForCategory, getItemTemplate } from '../items/items';
 
-export interface GearCatalogOffer {
-  id: string;
+export interface StarterWeaponOffer {
+  archetype: WeaponArchetype;
   templateId: string;
-  rarity: ItemRarity;
+  name: string;
   creditsCost: number;
-  unlockChapterCleared: number;
-  desc: string;
-}
-
-export interface FeaturedGearOffer {
-  item: ItemInstance;
-  creditsCost: number;
-  sold: boolean;
+  summary: string;
+  mechanicTag: string;
 }
 
 /**
- * V5 Hardcore Armory Catalog (Armorer Baron in Upper-Right Hall):
- * Sells reliable Common/Uncommon/Rare base gear for trying weapon archetypes & filling weak slots.
- * Epic & Legendary Set gear must primarily be forged at Hawk's Alchemy Forge or hunted as rare expensive black-market finds!
+ * Baron the Equipment Advancement Merchant (换装商人):
+ * - NO random shelf, NO random gear sales!
+ * - Role 1: Sell the other two T1 starter weapons (150 credits each, one-time per line) for 3-line independent growth.
+ * - Role 2: Advance any +20 T1 item (+ 5 category blueprints + 200 credits) -> T2 +0 item, inheriting all socketed gems!
  */
-export const GEAR_CATALOG: GearCatalogOffer[] = [
-  // Tier 1 (Available from start — all 4 weapon archetypes + full armor set, Uncommon base)
+export const STARTER_WEAPON_OFFERS: StarterWeaponOffer[] = [
   {
-    id: 'gear_wpn_pen_t1_unc',
-    templateId: 'wpn_pen_t1',
-    rarity: 'uncommon',
-    creditsCost: 120,
-    unlockChapterCleared: 0,
-    desc: '顺手好用的近中程宽弧剑气，带 1 条随机词条。',
+    archetype: 'sword',
+    templateId: 'wpn_sword_t1',
+    name: '见习烈焰剑',
+    creditsCost: 150,
+    summary: '每刀 30 · 攻速 1.2/秒 · 扇形范围斩击',
+    mechanicTag: '火焰附加：点燃 5/秒 持续 3 秒',
   },
   {
-    id: 'gear_wpn_cube_t1_unc',
-    templateId: 'wpn_cube_t1',
-    rarity: 'uncommon',
-    creditsCost: 125,
-    unlockChapterCleared: 0,
-    desc: '轻巧高频连射魔方枪，攻速暴击流入门之选。',
+    archetype: 'gun',
+    templateId: 'wpn_gun_t1',
+    name: '见习魔导手铳',
+    creditsCost: 150,
+    summary: '每发 12 · 攻速 3.0/秒 · 单体不穿透',
+    mechanicTag: '弹匣 12 发 · 换弹 1.2 秒（可移动）',
   },
   {
-    id: 'gear_wpn_cannon_t1_unc',
-    templateId: 'wpn_cannon_t1',
-    rarity: 'uncommon',
-    creditsCost: 135,
-    unlockChapterCleared: 0,
-    desc: '高爆发范围炼金爆裂炮，一发清群怪爽感拉满。',
-  },
-  {
-    id: 'gear_wpn_staff_t1_unc',
+    archetype: 'staff',
     templateId: 'wpn_staff_t1',
-    rarity: 'uncommon',
-    creditsCost: 130,
-    unlockChapterCleared: 0,
-    desc: '自动追踪穿透星辉法球，走位风筝 Boss 极其省心。',
-  },
-  {
-    id: 'gear_head_t1_unc',
-    templateId: 'head_t1',
-    rarity: 'uncommon',
-    creditsCost: 105,
-    unlockChapterCleared: 0,
-    desc: '提升生命与护甲值的一阶学院头饰。',
-  },
-  {
-    id: 'gear_body_t1_unc',
-    templateId: 'body_t1',
-    rarity: 'uncommon',
-    creditsCost: 120,
-    unlockChapterCleared: 0,
-    desc: '扎实提升前期生命与护甲值，稳健挑战第一章 5 层试炼。',
-  },
-  {
-    id: 'gear_hands_t1_unc',
-    templateId: 'hands_t1',
-    rarity: 'uncommon',
-    creditsCost: 110,
-    unlockChapterCleared: 0,
-    desc: '提升攻速与攻击力的书库护腕。',
-  },
-  {
-    id: 'gear_feet_t1_unc',
-    templateId: 'feet_t1',
-    rarity: 'uncommon',
-    creditsCost: 105,
-    unlockChapterCleared: 0,
-    desc: '轻便跑课战靴，提升移速助你躲开轰炸圈。',
-  },
-  {
-    id: 'gear_acc_t1_rare',
-    templateId: 'acc_t1',
-    rarity: 'rare',
-    creditsCost: 260,
-    unlockChapterCleared: 0,
-    desc: '自带 1 孔的稀有学院徽章，可立刻镶嵌宝石或符文。',
-  },
-
-  // Tier 2 (Unlocked after clearing Ch.1 — Rare base transition gear)
-  {
-    id: 'gear_wpn_pen_t2_rare',
-    templateId: 'wpn_pen_t2',
-    rarity: 'rare',
-    creditsCost: 540,
-    unlockChapterCleared: 1,
-    desc: '二阶 1 孔稀有光绘斩舰笔，刷二章打造史诗前的稳妥过渡。',
-  },
-  {
-    id: 'gear_wpn_cube_t2_rare',
-    templateId: 'wpn_cube_t2',
-    rarity: 'rare',
-    creditsCost: 540,
-    unlockChapterCleared: 1,
-    desc: '二阶 1 孔稀有脉冲魔方枪，高频率魔弹输出。',
-  },
-  {
-    id: 'gear_wpn_cannon_t2_rare',
-    templateId: 'wpn_cannon_t2',
-    rarity: 'rare',
-    creditsCost: 570,
-    unlockChapterCleared: 1,
-    desc: '二阶 1 孔稀有炼金重炮，范围轰炸火力再上台阶。',
-  },
-  {
-    id: 'gear_wpn_staff_t2_rare',
-    templateId: 'wpn_staff_t2',
-    rarity: 'rare',
-    creditsCost: 560,
-    unlockChapterCleared: 1,
-    desc: '二阶 1 孔稀有追踪星杖，高频触发电链与星爆。',
-  },
-  {
-    id: 'gear_body_t2_rare',
-    templateId: 'body_t2',
-    rarity: 'rare',
-    creditsCost: 480,
-    unlockChapterCleared: 1,
-    desc: '耐酸炼金实验大衣，自带 1 孔位与扎实护甲值。',
-  },
-  {
-    id: 'gear_acc_t2_rare',
-    templateId: 'acc_t2',
-    rarity: 'rare',
-    creditsCost: 520,
-    unlockChapterCleared: 1,
-    desc: '嗜血炼金怀表，提供续航吸血与暴击率。',
-  },
-
-  // Tier 3 (Unlocked after clearing Ch.2 — Rare base only! Epic/Legendary must be crafted!)
-  {
-    id: 'gear_wpn_pen_t3_rare',
-    templateId: 'wpn_pen_t3',
-    rarity: 'rare',
-    creditsCost: 1180,
-    unlockChapterCleared: 2,
-    desc: '三阶 1 孔制式光刃笔（史诗/传说高阶版请在炼金工坊亲手锻造）。',
-  },
-  {
-    id: 'gear_wpn_cube_t3_rare',
-    templateId: 'wpn_cube_t3',
-    rarity: 'rare',
-    creditsCost: 1180,
-    unlockChapterCleared: 2,
-    desc: '三阶 1 孔制式高速魔方枪，平稳过渡第三章高危弹幕。',
-  },
-  {
-    id: 'gear_wpn_cannon_t3_rare',
-    templateId: 'wpn_cannon_t3',
-    rarity: 'rare',
-    creditsCost: 1220,
-    unlockChapterCleared: 2,
-    desc: '三阶 1 孔制式重力炼金炮，高额单发与血量加成。',
-  },
-  {
-    id: 'gear_wpn_staff_t3_rare',
-    templateId: 'wpn_staff_t3',
-    rarity: 'rare',
-    creditsCost: 1200,
-    unlockChapterCleared: 2,
-    desc: '三阶 1 孔制式天体法杖，追踪星潮统治全场。',
-  },
-  {
-    id: 'gear_body_t3_rare',
-    templateId: 'body_t3',
-    rarity: 'rare',
-    creditsCost: 1080,
-    unlockChapterCleared: 2,
-    desc: '三阶 1 孔铁血配重训练甲，攻防兼备。',
-  },
-  {
-    id: 'gear_feet_t3_rare',
-    templateId: 'feet_t3',
-    rarity: 'rare',
-    creditsCost: 980,
-    unlockChapterCleared: 2,
-    desc: '三阶 1 孔弹簧冲刺靴，压缩翻滚冷却应对体育馆弹幕。',
-  },
-
-  // Tier 4 (Unlocked after clearing Ch.3 — Rare base transition; Epic/Leg crafted at Forge)
-  {
-    id: 'gear_body_t4_rare',
-    templateId: 'body_t4',
-    rarity: 'rare',
-    creditsCost: 2200,
-    unlockChapterCleared: 3,
-    desc: '四阶 1 孔制式星辰法袍，为锻造毕业传说神装铺路。',
-  },
-  {
-    id: 'gear_acc_t4_rare',
-    templateId: 'acc_t4',
-    rarity: 'rare',
-    creditsCost: 2300,
-    unlockChapterCleared: 3,
-    desc: '四阶 1 孔星象圣徽，毕业前关键属性过渡。',
+    name: '见习爆裂法杖',
+    creditsCost: 150,
+    summary: '每发 55 · 攻速 0.65/秒 · 范围爆炸',
+    mechanicTag: '耗蓝 20 · 上限 100 · 每秒回蓝 10',
   },
 ];
 
-export function getGearRefreshCost(profile: RpgSaveProfile): number {
-  const maxCh = getHighestClearedChapter(profile);
-  return 75 + maxCh * 45;
+export function hasWeaponLine(profile: RpgSaveProfile, archetype: WeaponArchetype): boolean {
+  const all: ItemInstance[] = [];
+  if (profile.equipped.weapon) all.push(profile.equipped.weapon);
+  for (const it of profile.inventory) {
+    if (it.slot === 'weapon') all.push(it);
+  }
+  return all.some((it) => getItemTemplate(it.templateId).weaponArchetype === archetype);
 }
 
-export function getFeaturedGearPrice(item: ItemInstance): number {
+export function buyStarterWeaponFromBaron(
+  profile: RpgSaveProfile,
+  archetype: WeaponArchetype
+): { ok: boolean; item?: ItemInstance; message: string } {
+  const offer = STARTER_WEAPON_OFFERS.find((o) => o.archetype === archetype);
+  if (!offer) return { ok: false, message: '未找到该初级武器' };
+  if (hasWeaponLine(profile, archetype)) {
+    return { ok: false, message: `你已拥有【${offer.name}】武器线，三系武器各自独立成长` };
+  }
+  if (profile.credits < offer.creditsCost) {
+    return { ok: false, message: `学分币不足（需要 ${offer.creditsCost} 币）` };
+  }
+
+  profile.credits -= offer.creditsCost;
+  const item = createItemInstance(offer.templateId);
+  profile.inventory.unshift(item);
+  return { ok: true, item, message: `购入【${item.name}】！可在角色行囊切换，三条武器线独立强化进阶。` };
+}
+
+export function getAdvanceRequirement(item: ItemInstance): {
+  canAdvanceTemplate: boolean;
+  nextTemplateId?: string;
+  blueprintId: string;
+  blueprintCost: number;
+  creditsCost: number;
+  requiresEnhanceLevel: number;
+} {
   const tpl = getItemTemplate(item.templateId);
-  const tierBase = [0, 125, 390, 980, 2150][tpl.tier] ?? 200;
-  const rarityPriceMult: Record<ItemRarity, number> = {
-    common: 0.72,
-    uncommon: 1.0,
-    rare: 1.65,
-    epic: 2.85,
-    legendary: 4.8,
+  const blueprintId = getBlueprintMaterialForCategory(tpl.category);
+  return {
+    canAdvanceTemplate: Boolean(tpl.nextTemplateId),
+    nextTemplateId: tpl.nextTemplateId,
+    blueprintId,
+    blueprintCost: ADVANCE_BLUEPRINT_COST,
+    creditsCost: ADVANCE_CREDITS_COST,
+    requiresEnhanceLevel: MAX_ENHANCE_LEVEL,
   };
-  return Math.round((tierBase * rarityPriceMult[item.rarity]) / 5) * 5;
+}
+
+export function checkCanAdvanceItem(
+  profile: RpgSaveProfile,
+  item: ItemInstance
+): { ok: boolean; reason?: string } {
+  const req = getAdvanceRequirement(item);
+  if (!req.canAdvanceTemplate || !req.nextTemplateId) {
+    return { ok: false, reason: '已达当前版本最高阶（二阶）' };
+  }
+  if (item.enhanceLevel < req.requiresEnhanceLevel) {
+    return { ok: false, reason: `需先强化至满级 +${req.requiresEnhanceLevel}（当前 +${item.enhanceLevel}）` };
+  }
+  if (profile.credits < req.creditsCost) {
+    return { ok: false, reason: `学分币不足（需要 ${req.creditsCost} 币）` };
+  }
+  const haveBp = profile.materials[req.blueprintId] ?? 0;
+  if (haveBp < req.blueprintCost) {
+    return { ok: false, reason: `进阶图纸不足（${haveBp}/${req.blueprintCost} 张）` };
+  }
+  return { ok: true };
 }
 
 /**
- * Rolls 6 inspectable real-affix gear pieces for Baron's Featured Black-Market shelf.
- * V5 Hardcore Curve: keeps Epic & Legendary genuinely scarce & expensive so crafting remains king!
+ * Advances a +20 T1 item into its T2 +0 successor at Baron:
+ * - Consumes 5 category blueprints + 200 credits
+ * - Replaces the item in-place (equipped or inventory)
+ * - Resets enhanceLevel to 0 while strictly increasing base stats above T1 +20
+ * - Inherits all socketed gems cleanly into the new item's sockets!
  */
-export function rollFeaturedGearStock(profile: RpgSaveProfile, rng: SeededRNG): FeaturedGearOffer[] {
-  const cleared = getHighestClearedChapter(profile);
-  const maxTier = Math.min(4, cleared + 1);
-  const minTier = Math.max(1, maxTier - 1);
-
-  const pool = ITEM_TEMPLATES.filter((t) => t.tier >= minTier && t.tier <= maxTier);
-  const weapons = pool.filter((t) => t.slot === 'weapon');
-  const armors = pool.filter((t) => t.slot !== 'weapon');
-
-  const rollRarity = (isSpotlight: boolean): ItemRarity => {
-    const r = rng.next();
-    if (cleared >= 3) {
-      // Late-game Act I: Rare backbone, Epic 22%~32%, Legendary ultra-rare (4%~6%)
-      if (r < (isSpotlight ? 0.06 : 0.025)) return 'legendary';
-      if (r < (isSpotlight ? 0.34 : 0.2)) return 'epic';
-      if (r < 0.85) return 'rare';
-      return 'uncommon';
-    }
-    if (cleared === 2) {
-      // Ch.3 unlocked: Mostly Uncommon/Rare, Epic scarce (8%~12%), Legendary 0.8%
-      if (r < (isSpotlight ? 0.01 : 0.004)) return 'legendary';
-      if (r < (isSpotlight ? 0.13 : 0.07)) return 'epic';
-      if (r < 0.62) return 'rare';
-      return 'uncommon';
-    }
-    if (cleared === 1) {
-      // Ch.2 unlocked: Uncommon (58%) & Rare (36%), rare Epic glimpse (4%)
-      if (r < (isSpotlight ? 0.05 : 0.025)) return 'epic';
-      if (r < (isSpotlight ? 0.42 : 0.32)) return 'rare';
-      return 'uncommon';
-    }
-    // Ch.1 Fresh Trainee: Mostly Common (42%) & Uncommon (48%), Rare 10%, Epic 0%!
-    if (r < (isSpotlight ? 0.14 : 0.07)) return 'rare';
-    if (r < 0.58) return 'uncommon';
-    return 'common';
-  };
-
-  const stock: FeaturedGearOffer[] = [];
-  for (let i = 0; i < 6; i++) {
-    const pickPool = i < 2 ? weapons : armors;
-    const tpl = rng.pick(pickPool.length > 0 ? pickPool : pool);
-    const rarity = rollRarity(i === 0);
-    const item = createItemInstance(tpl.id, rarity, rng);
-    stock.push({
-      item,
-      creditsCost: getFeaturedGearPrice(item),
-      sold: false,
-    });
-  }
-  return stock;
-}
-
-export function buyCatalogGear(
+export function advanceItemAtBaron(
   profile: RpgSaveProfile,
-  offerId: string,
-  rng: SeededRNG
-): { ok: boolean; item?: ItemInstance; message: string } {
-  const offer = GEAR_CATALOG.find((o) => o.id === offerId);
-  if (!offer) return { ok: false, message: '装备商品不存在' };
-  if (getHighestClearedChapter(profile) < offer.unlockChapterCleared) {
-    return { ok: false, message: `需通关第 ${offer.unlockChapterCleared} 章解锁该阶军械` };
-  }
-  if (profile.credits < offer.creditsCost) {
-    return { ok: false, message: `学分币不足（需要 ${offer.creditsCost}）` };
-  }
-  if (profile.inventory.length >= 80) {
-    return { ok: false, message: '行囊已满，请先分解多余装备' };
-  }
-  profile.credits -= offer.creditsCost;
-  const item = createItemInstance(offer.templateId, offer.rarity, rng);
-  if (item.rarity === 'legendary') profile.stats.legendariesFound += 1;
-  profile.inventory.unshift(item);
-  return {
-    ok: true,
-    item,
-    message: `购买成功！[${RARITY_META[item.rarity].name}] ${item.name} 已入囊`,
-  };
-}
-
-export function buyFeaturedGear(
-  profile: RpgSaveProfile,
-  stock: FeaturedGearOffer[],
   itemUid: string
-): { ok: boolean; item?: ItemInstance; message: string } {
-  const entry = stock.find((e) => e.item.uid === itemUid);
-  if (!entry || entry.sold) return { ok: false, message: '该奇珍装备已售罄' };
-  if (profile.credits < entry.creditsCost) {
-    return { ok: false, message: `学分币不足（需要 ${entry.creditsCost}）` };
+): { ok: boolean; newItem?: ItemInstance; message: string } {
+  let location: 'equipped' | 'inventory' | null = null;
+  let target: ItemInstance | null = null;
+  let invIdx = -1;
+
+  for (const it of Object.values(profile.equipped)) {
+    if (it && it.uid === itemUid) {
+      location = 'equipped';
+      target = it;
+      break;
+    }
   }
-  if (profile.inventory.length >= 80) {
-    return { ok: false, message: '行囊已满，请先分解多余装备' };
+  if (!target) {
+    invIdx = profile.inventory.findIndex((i) => i.uid === itemUid);
+    if (invIdx >= 0) {
+      location = 'inventory';
+      target = profile.inventory[invIdx];
+    }
   }
-  profile.credits -= entry.creditsCost;
-  entry.sold = true;
-  if (entry.item.rarity === 'legendary') profile.stats.legendariesFound += 1;
-  profile.inventory.unshift(entry.item);
+  if (!target || !location) return { ok: false, message: '未找到目标装备' };
+
+  const check = checkCanAdvanceItem(profile, target);
+  if (!check.ok) return { ok: false, message: check.reason ?? '无法进阶' };
+
+  const req = getAdvanceRequirement(target);
+  const nextItem = createItemInstance(req.nextTemplateId!);
+
+  // Inherit socketed gems cleanly!
+  let inheritedCount = 0;
+  for (let i = 0; i < target.sockets.length && i < nextItem.sockets.length; i++) {
+    if (target.sockets[i]) {
+      nextItem.sockets[i] = target.sockets[i];
+      inheritedCount += 1;
+    }
+  }
+
+  profile.credits -= req.creditsCost;
+  profile.materials[req.blueprintId] = Math.max(0, (profile.materials[req.blueprintId] ?? 0) - req.blueprintCost);
+  profile.stats.advancesDone += 1;
+
+  if (location === 'equipped') {
+    profile.equipped[target.slot] = nextItem;
+  } else {
+    profile.inventory[invIdx] = nextItem;
+  }
+
+  const gemNote = inheritedCount > 0 ? `，已完整继承 ${inheritedCount} 颗宝石` : '';
   return {
     ok: true,
-    item: entry.item,
-    message: `购得奇珍 [${RARITY_META[entry.item.rarity].name}] ${entry.item.name}！`,
+    newItem: nextItem,
+    message: `进阶成功！【${target.name} +20】已蜕变为二阶【${nextItem.name} +0】${gemNote}！`,
   };
 }

@@ -20,32 +20,27 @@ export const VOXEL_ENTITY_KEYS = new Set<string>([
   'npc_armorer',
   'portal_dungeon',
   'portal_tower',
-  'portal_blackhole',
   // Companion Pets
   'pet_cat',
   'pet_owl',
   'pet_plane',
-  // 9 Dungeon Monsters
-  'origami',
-  'ink_slime',
-  'type_golem',
-  'flask_imp',
-  'coil_sentinel',
-  'condenser',
-  'ball_turret',
-  'dumbbell_golem',
-  'hourglass_wraith',
-  // 4 Monumental Chapter Bosses
+  // Chapter 1 Old Library Monsters & Bosses
+  'paper_imp',
+  'ink_spitter',
+  'bookshelf_guard',
+  'mini_boss_catalog',
   'boss_grimoire',
+  // Locked Ch.2-4 Boss Portrait Placeholders
   'boss_reactor',
   'boss_coach',
   'boss_clock',
-  // Weapons (3D sculpted via voxelEquipment.ts)
-  'wpn_pen_blade',
-  'wpn_cube_gun',
-  'wpn_alch_cannon',
-  'wpn_star_staff',
-  // Interactive Props & Town Set-Dressing
+  // 3 Weapons (3D sculpted via voxelEquipment.ts)
+  'wpn_sword',
+  'wpn_gun',
+  'wpn_staff',
+  // Interactive Props, Library Exits & Town Set-Dressing
+  'prop_stairs',
+  'prop_extract_altar',
   'crate',
   'chest',
   'shrine',
@@ -1331,6 +1326,179 @@ function buildDecorProp(key: string): VoxelRigHandle {
   return { root, shatterColors: [0x1e6b4f, 0x5c3921], height: 2.15, update: () => {} };
 }
 
+function buildBookshelfGuard(): VoxelRigHandle {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  const shelfMat = createBookshelfMaterial();
+  body.add(
+    buildMergedSculpt([
+      { geo: new THREE.BoxGeometry(1.18, 1.48, 0.72), mat: shelfMat, pos: [0, 1.18, 0] },
+      { geo: new THREE.BoxGeometry(1.26, 0.16, 0.8), mat: MATS.darkWood, pos: [0, 1.95, 0] },
+      { geo: new THREE.BoxGeometry(1.26, 0.16, 0.8), mat: MATS.darkWood, pos: [0, 0.44, 0] },
+      { geo: new THREE.BoxGeometry(0.42, 0.32, 0.42), mat: MATS.iron, pos: [-0.72, 1.56, 0] },
+      { geo: new THREE.BoxGeometry(0.42, 0.32, 0.42), mat: MATS.iron, pos: [0.72, 1.56, 0] },
+      { geo: new THREE.BoxGeometry(0.18, 0.14, 0.08), mat: MATS.amberGlow, pos: [-0.22, 1.66, 0.38] },
+      { geo: new THREE.BoxGeometry(0.18, 0.14, 0.08), mat: MATS.amberGlow, pos: [0.22, 1.66, 0.38] },
+      { geo: new THREE.BoxGeometry(0.32, 0.48, 0.36), mat: MATS.darkWood, pos: [-0.32, 0.24, 0] },
+      { geo: new THREE.BoxGeometry(0.32, 0.48, 0.36), mat: MATS.darkWood, pos: [0.32, 0.24, 0] },
+    ])
+  );
+  const leftArm = buildMergedSculpt([
+    { geo: new THREE.BoxGeometry(0.34, 0.88, 0.34), mat: MATS.wood, pos: [0, -0.35, 0] },
+    { geo: new THREE.BoxGeometry(0.42, 0.34, 0.42), mat: MATS.gold, pos: [0, -0.78, 0.05] },
+  ]);
+  leftArm.position.set(-0.78, 1.42, 0.06);
+  const rightArm = leftArm.clone();
+  rightArm.position.set(0.78, 1.42, 0.06);
+  body.add(leftArm, rightArm);
+  root.add(body);
+  const setHitFlash = attachHitFlashSupport(root);
+  return {
+    root,
+    shatterColors: [0x5c3921, 0xf97316, 0xefc654],
+    height: 2.25,
+    setHitFlash,
+    update: (_dt, time, opts) => {
+      const stag = opts?.staggered;
+      body.position.y = stag ? -0.1 : Math.abs(Math.sin(time * 4.2)) * 0.09;
+      leftArm.rotation.x = Math.sin(time * 4.2) * 0.45;
+      rightArm.rotation.x = -Math.sin(time * 4.2) * 0.45;
+    },
+  };
+}
+
+function buildMiniBossCatalog(): VoxelRigHandle {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.add(
+    buildMergedSculpt([
+      { geo: new THREE.BoxGeometry(0.92, 1.38, 0.62), mat: MATS.navy, pos: [0, 1.22, 0] },
+      { geo: new THREE.BoxGeometry(0.98, 0.16, 0.68), mat: MATS.gold, pos: [0, 1.85, 0] },
+      { geo: new THREE.BoxGeometry(0.24, 1.15, 0.66), mat: MATS.crimson, pos: [0, 1.24, 0.02] },
+      { geo: new THREE.BoxGeometry(0.72, 0.72, 0.72), mat: MATS.ivory, pos: [0, 2.34, 0] },
+      { geo: new THREE.BoxGeometry(1.06, 0.14, 1.06), mat: MATS.navy, pos: [0, 2.74, 0] },
+      { geo: new THREE.BoxGeometry(0.68, 0.48, 0.68), mat: MATS.navy, pos: [0, 3.02, -0.05] },
+      { geo: new THREE.BoxGeometry(0.22, 0.22, 0.1), mat: MATS.cyanGlow, pos: [0.16, 2.36, 0.37] },
+      { geo: new THREE.BoxGeometry(0.18, 0.12, 0.08), mat: MATS.amberGlow, pos: [-0.16, 2.36, 0.36] },
+    ])
+  );
+  const cardsRing = new THREE.Group();
+  cardsRing.position.set(0, 1.55, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const card = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.04), i % 2 === 0 ? MATS.parchment : MATS.gold);
+    card.position.set(Math.cos(a) * 1.05, Math.sin(i * 1.4) * 0.14, Math.sin(a) * 1.05);
+    card.rotation.y = -a + Math.PI * 0.5;
+    cardsRing.add(card);
+  }
+  root.add(body, cardsRing);
+  const setHitFlash = attachHitFlashSupport(root);
+  return {
+    root,
+    shatterColors: [0x1f3261, 0xefc654, 0x38bdf8],
+    height: 3.3,
+    setHitFlash,
+    update: (_dt, time, opts) => {
+      body.position.y = opts?.staggered ? -0.18 : 0.18 + Math.sin(time * 3.0) * 0.12;
+      cardsRing.rotation.y = time * (opts?.staggered ? 0.5 : 2.2);
+    },
+  };
+}
+
+function buildLibraryStairs(): VoxelRigHandle {
+  const root = new THREE.Group();
+  root.add(
+    buildMergedSculpt([
+      { geo: new THREE.BoxGeometry(1.75, 0.24, 1.95), mat: MATS.stone, pos: [0, 0.12, 0] },
+      { geo: new THREE.BoxGeometry(1.35, 0.18, 1.45), mat: MATS.darkStone, pos: [0.16, 0.06, 0] },
+      { geo: new THREE.BoxGeometry(1.75, 0.72, 0.18), mat: MATS.wood, pos: [0, 0.42, -0.92] },
+      { geo: new THREE.BoxGeometry(1.75, 0.72, 0.18), mat: MATS.wood, pos: [0, 0.42, 0.92] },
+      { geo: new THREE.BoxGeometry(0.22, 1.15, 0.22), mat: MATS.gold, pos: [-0.78, 0.58, -0.92] },
+      { geo: new THREE.BoxGeometry(0.22, 1.15, 0.22), mat: MATS.gold, pos: [-0.78, 0.58, 0.92] },
+      { geo: new THREE.BoxGeometry(0.22, 1.45, 0.22), mat: MATS.gold, pos: [0.78, 0.72, -0.92] },
+      { geo: new THREE.BoxGeometry(0.22, 1.45, 0.22), mat: MATS.gold, pos: [0.78, 0.72, 0.92] },
+      { geo: new THREE.BoxGeometry(0.24, 0.24, 2.02), mat: MATS.gold, pos: [0.78, 1.48, 0] },
+    ])
+  );
+  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), MATS.cyanGlow);
+  beacon.position.set(0, 1.25, 0);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.95, 1.15, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x67e8f9,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  ring.rotation.x = -Math.PI * 0.5;
+  ring.position.y = 0.06;
+  root.add(beacon, ring);
+  return {
+    root,
+    shatterColors: [0x67e8f9, 0xefc654],
+    height: 1.8,
+    update: (_dt, time, opts) => {
+      const unlocked = Boolean(opts?.active);
+      beacon.visible = unlocked;
+      ring.visible = unlocked;
+      if (unlocked) {
+        beacon.position.y = 1.25 + Math.sin(time * 4) * 0.16;
+        beacon.rotation.y = time * 2.2;
+        ring.rotation.z = time * 1.1;
+      }
+    },
+  };
+}
+
+function buildExtractAltar(): VoxelRigHandle {
+  const root = new THREE.Group();
+  root.add(
+    buildMergedSculpt([
+      { geo: new THREE.CylinderGeometry(0.82, 0.95, 0.22, 8), mat: MATS.darkStone, pos: [0, 0.11, 0] },
+      { geo: new THREE.CylinderGeometry(0.45, 0.55, 0.75, 8), mat: MATS.stone, pos: [0, 0.56, 0] },
+      { geo: new THREE.CylinderGeometry(0.58, 0.48, 0.14, 8), mat: MATS.gold, pos: [0, 0.98, 0] },
+    ])
+  );
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), MATS.amberGlow);
+  crystal.position.set(0, 1.55, 0);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 6, 20), MATS.gold);
+  ring.position.set(0, 1.55, 0);
+  const floorHalo = new THREE.Mesh(
+    new THREE.RingGeometry(1.0, 1.22, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xf6dc8d,
+      transparent: true,
+      opacity: 0.7,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  floorHalo.rotation.x = -Math.PI * 0.5;
+  floorHalo.position.y = 0.06;
+  root.add(crystal, ring, floorHalo);
+  return {
+    root,
+    shatterColors: [0xf6dc8d, 0x4ade80],
+    height: 2.0,
+    update: (_dt, time, opts) => {
+      const active = Boolean(opts?.active);
+      crystal.visible = active;
+      ring.visible = active;
+      floorHalo.visible = active;
+      if (active) {
+        crystal.position.y = 1.55 + Math.sin(time * 3.8) * 0.15;
+        crystal.rotation.y = time * 2.4;
+        ring.rotation.x = Math.PI * 0.35 + Math.sin(time * 2) * 0.2;
+        ring.rotation.y = -time * 1.8;
+      }
+    },
+  };
+}
+
 /**
  * Unified 3D Voxel Entity Factory for ALL NPCs, Pets, Monsters, Bosses, Portals, and Props.
  */
@@ -1450,10 +1618,20 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
       return buildPetOwl();
     case 'pet_plane':
       return buildPetPlane();
+    case 'paper_imp':
     case 'origami':
       return buildOrigami();
+    case 'ink_spitter':
     case 'ink_slime':
       return buildInkSlime();
+    case 'bookshelf_guard':
+      return buildBookshelfGuard();
+    case 'mini_boss_catalog':
+      return buildMiniBossCatalog();
+    case 'prop_stairs':
+      return buildLibraryStairs();
+    case 'prop_extract_altar':
+      return buildExtractAltar();
     case 'type_golem':
       return buildTypeGolem();
     case 'flask_imp':

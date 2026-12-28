@@ -4,7 +4,6 @@ export type SimState =
   | 'title'
   | 'town'
   | 'dungeon_playing'
-  | 'spire_choice'
   | 'paused'
   | 'dungeon_victory'
   | 'dungeon_defeat'
@@ -16,12 +15,12 @@ export type BiomeId =
   | 'arcane_gym'
   | 'star_clocktower';
 
-export type Difficulty = 'normal' | 'elite' | 'nightmare';
-export type WeaponArchetype = 'pen_blade' | 'cube_gun' | 'alch_cannon' | 'star_staff';
-export type EquipSlot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'accessory';
+export type WeaponArchetype = 'sword' | 'gun' | 'staff';
+export type EquipSlot = 'weapon' | 'head' | 'body' | 'legs' | 'feet' | 'accessory';
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type GearCategory = 'weapon' | 'armor' | 'accessory';
 
-export type RoomType = 'start' | 'combat' | 'treasure' | 'shrine' | 'boss';
+export type RoomType = 'start' | 'combat' | 'boss';
 export type RoomState = 'unvisited' | 'locked' | 'cleared';
 
 export type DamageTag =
@@ -29,19 +28,14 @@ export type DamageTag =
   | 'slash'
   | 'skill'
   | 'ultimate'
-  | 'orb'
-  | 'lightning'
-  | 'laser'
   | 'explosion'
-  | 'thorns'
-  | 'aura'
   | 'vortex'
   | 'dot'
   | 'pet'
   | 'proc';
 
-export type ProjectileShape = 'bullet' | 'rocket' | 'star_orb' | 'slash_wave' | 'enemy_orb';
-export type PickupKind = 'xp' | 'credits' | 'material' | 'equip' | 'gem' | 'heart';
+export type ProjectileShape = 'bullet' | 'star_orb' | 'enemy_orb' | 'page_blade';
+export type PickupKind = 'xp' | 'credits' | 'material' | 'heart';
 
 export interface EffectContext {
   chainDepth: number;
@@ -93,6 +87,7 @@ export interface InputState {
   fireHeld: boolean;
   autoFire: boolean;
   dashPressed: boolean;
+  reloadPressed?: boolean;
   skillPressed?: boolean;
   ultPressed?: boolean;
   interactPressed: boolean;

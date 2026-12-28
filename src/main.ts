@@ -26,13 +26,13 @@ async function bootstrap(): Promise<void> {
       bridge.notify();
     },
     onToggleCharacterModal: () => {
-      if (sim.sceneMode === 'title') return;
+      if (sim.sceneMode === 'title' || bridge.modal === 'starter_weapon') return;
       if (bridge.modal === 'character') bridge.closeModal();
       else bridge.openModal('character');
     },
     onEscapePressed: () => {
-      if (sim.state === 'spire_choice') bridge.closeSpireChoice();
-      else if (bridge.modal !== 'none') bridge.closeModal();
+      if (bridge.modal === 'starter_weapon') return;
+      if (bridge.modal !== 'none') bridge.closeModal();
       else if (sim.sceneMode === 'town' || sim.sceneMode === 'dungeon') bridge.openModal('save_settings');
     },
     onUserGesture: () => audio.init(),
@@ -40,8 +40,7 @@ async function bootstrap(): Promise<void> {
     isModalOpen: () =>
       bridge.modal !== 'none' ||
       bridge.settlement !== null ||
-      bridge.isPortraitBlocked ||
-      sim.state === 'spire_choice',
+      bridge.isPortraitBlocked,
   });
 
   bridge = new GameBridge(sim, renderer, audio, input, save);
@@ -55,10 +54,8 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('orientationchange', checkOrientation);
   checkOrientation();
 
-  // Mount React 19 UI layer cleanly over the PixiJS WebGL canvas
   createRoot(uiRootEl).render(React.createElement(App, { bridge }));
 
-  // Fixed-timestep 60Hz Simulation + 60/120fps PixiJS Render Loop
   const FIXED_DT = 1 / 60;
   let accumulator = 0;
   let lastTime = performance.now();
@@ -71,7 +68,6 @@ async function bootstrap(): Promise<void> {
     const paused =
       bridge.isPortraitBlocked ||
       bridge.settlement !== null ||
-      sim.state === 'spire_choice' ||
       (sim.sceneMode === 'dungeon' && bridge.modal !== 'none');
 
     if (!paused) {
@@ -88,7 +84,6 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Consume presentation events from simulation -> Audio, Renderer, UI Notices
     const events = sim.drainEvents();
     if (events.length > 0) {
       for (const ev of events) {
@@ -100,7 +95,6 @@ async function bootstrap(): Promise<void> {
       renderer.consumeEvents(events);
     }
 
-    // Update pointer parallax for live WebGL2 Title backdrop
     renderer.pointerNormX = (input.mouseScreenX / Math.max(1, window.innerWidth) - 0.5) * 2;
     renderer.pointerNormY = (input.mouseScreenY / Math.max(1, window.innerHeight) - 0.5) * 2;
 

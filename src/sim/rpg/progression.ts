@@ -1,21 +1,15 @@
 import { SHOP_OFFERS } from '../../content/crafting/crafting';
-import { getItemTemplate } from '../../content/items/items';
+import { getUnlockedStartFloorsForMaxCleared } from '../../content/dungeon/ch1Floors';
 import { getPetDef, PETS } from '../../content/pets';
 import { getMainQuest, getNextMainQuest } from '../../content/quests/quests';
 import { TITLES } from '../../content/titles';
-import { SeededRNG } from '../core/rng';
-import { ItemRarity } from '../core/types';
-import { getHighestClearedChapter } from './blacksmith';
+import { WeaponArchetype } from '../core/types';
 import { evaluateCondition, isChapterCleared } from './conditionEngine';
-import { createGemInstance, createItemInstance, createRuneInstance, getSalvageValue } from './itemFactory';
+import { createGemInstance, createStarterEquipped } from './itemFactory';
 import { AttributeKey, QuestDef, RpgSaveProfile } from './types';
 
 export { isChapterCleared } from './conditionEngine';
 
-/**
- * V5 Hardcore Slow-Burn XP curve (5-10 hour Act I pacing):
- * Steady early leveling (Lv.1->6 in Ch.1), deep RPG progression across Lv.1->30+.
- */
 export function xpRequiredForNextLevel(level: number): number {
   return Math.round(120 + (level - 1) * 95 + Math.pow(level - 1, 2) * 32);
 }
@@ -30,6 +24,31 @@ export function grantProfileXp(profile: RpgSaveProfile, amount: number): { level
     levelsGained += 1;
   }
   return { levelsGained };
+}
+
+export function selectStarterWeapon(profile: RpgSaveProfile, weapon: WeaponArchetype): void {
+  profile.equipped = createStarterEquipped(weapon);
+  profile.inventory = [];
+  profile.starterWeaponChosen = true;
+}
+
+/**
+ * Updates unlocked Chapter 1 starting floors strictly per directive:
+ * - Floor 1 default
+ * - Clearing Floor 4 unlocks Floor 3 start
+ * - Clearing Floor 6 unlocks Floor 5 start
+ * - Clearing Floor 8 unlocks Floor 7 start
+ * - Clearing up to Floor 6 in one run unlocks BOTH 3 and 5 simultaneously!
+ */
+export function applyFloorClearUnlocks(profile: RpgSaveProfile, highestFloorClearedInRun: number): number[] {
+  const prevUnlocked = new Set(profile.ch1UnlockedStartFloors ?? [1]);
+  profile.ch1MaxClearedFloor = Math.max(profile.ch1MaxClearedFloor ?? 0, highestFloorClearedInRun);
+  const nextUnlocked = getUnlockedStartFloorsForMaxCleared(profile.ch1MaxClearedFloor);
+  profile.ch1UnlockedStartFloors = nextUnlocked;
+  if (profile.ch1MaxClearedFloor >= 8) {
+    profile.clearedChapters.ch1 = true;
+  }
+  return nextUnlocked.filter((f) => !prevUnlocked.has(f));
 }
 
 export function allocateAttribute(profile: RpgSaveProfile, attr: AttributeKey, points = 1): boolean {
@@ -51,75 +70,20 @@ export function respecAttributes(profile: RpgSaveProfile): boolean {
 
 export function equipInventoryItem(profile: RpgSaveProfile, itemUid: string): { ok: boolean; message: string } {
   const idx = profile.inventory.findIndex((i) => i.uid === itemUid);
-  if (idx < 0) return { ok: false, message: '背包中未找到该装备' };
+  if (idx < 0) return { ok: false, message: '行囊中未找到该装备' };
   const item = profile.inventory[idx];
-  const tpl = getItemTemplate(item.templateId);
-  if (profile.level < tpl.reqLevel) {
-    return { ok: false, message: `需要等级 Lv.${tpl.reqLevel} 才能穿戴` };
-  }
   profile.inventory.splice(idx, 1);
   const old = profile.equipped[item.slot];
   if (old) {
     profile.inventory.unshift(old);
   }
   profile.equipped[item.slot] = item;
-  return { ok: true, message: `已装备【${item.name}】` };
+  return { ok: true, message: `已切换装备【${item.name}】` };
 }
 
-export function salvageItem(profile: RpgSaveProfile, itemUid: string): { ok: boolean; message: string } {
-  const idx = profile.inventory.findIndex((i) => i.uid === itemUid);
-  if (idx < 0) return { ok: false, message: '仅可分解背包中的未穿戴装备' };
-  const item = profile.inventory[idx];
-  if (item.locked) return { ok: false, message: '该装备已锁定，请先解锁' };
-
-  for (const g of item.sockets) {
-    if (g) profile.gems.unshift(g);
-  }
-  const val = getSalvageValue(item);
-  profile.inventory.splice(idx, 1);
-  profile.credits += val.credits;
-  profile.materials.enhance_stone = (profile.materials.enhance_stone ?? 0) + val.enhanceStones;
-  return {
-    ok: true,
-    message: `分解【${item.name}】：+${val.credits} 学分币，+${val.enhanceStones} 强化石`,
-  };
-}
-
-export function batchSalvageByRarity(
-  profile: RpgSaveProfile,
-  maxRarity: 'common' | 'uncommon'
-): { count: number; credits: number; stones: number } {
-  const allowed = new Set<ItemRarity>(maxRarity === 'common' ? ['common'] : ['common', 'uncommon']);
-  let count = 0;
-  let credits = 0;
-  let stones = 0;
-  for (let i = profile.inventory.length - 1; i >= 0; i--) {
-    const it = profile.inventory[i];
-    if (it.locked || !allowed.has(it.rarity)) continue;
-    for (const g of it.sockets) {
-      if (g) profile.gems.unshift(g);
-    }
-    const v = getSalvageValue(it);
-    credits += v.credits;
-    stones += v.enhanceStones;
-    count += 1;
-    profile.inventory.splice(i, 1);
-  }
-  profile.credits += credits;
-  profile.materials.enhance_stone = (profile.materials.enhance_stone ?? 0) + stones;
-  return { count, credits, stones };
-}
-
-export function buyShopOffer(
-  profile: RpgSaveProfile,
-  offerId: string,
-  rng: SeededRNG
-): { ok: boolean; message: string } {
+export function buyShopOffer(profile: RpgSaveProfile, offerId: string): { ok: boolean; message: string } {
   const offer = SHOP_OFFERS.find((o) => o.id === offerId);
   if (!offer) return { ok: false, message: '商品不存在' };
-  if (getHighestClearedChapter(profile) < offer.unlockChapterCleared) {
-    return { ok: false, message: `需通关第 ${offer.unlockChapterCleared} 章解锁供应` };
-  }
   if (profile.credits < offer.creditsCost) {
     return { ok: false, message: `学分币不足（需要 ${offer.creditsCost}）` };
   }
@@ -129,18 +93,9 @@ export function buyShopOffer(
     profile.potions += offer.qty ?? 1;
     return { ok: true, message: `购买成功！活力剂 +${offer.qty ?? 1}` };
   }
-  if (offer.kind === 'material' && offer.materialId) {
-    profile.materials[offer.materialId] = (profile.materials[offer.materialId] ?? 0) + (offer.qty ?? 1);
-    return { ok: true, message: `购买成功！获得 ${offer.name}` };
-  }
   if (offer.kind === 'gem' && offer.gemColor) {
     profile.gems.unshift(createGemInstance(offer.gemColor, offer.gemTier ?? 1));
-    return { ok: true, message: `购买成功！获得 ${offer.name}` };
-  }
-  if (offer.kind === 'item' && offer.templateId) {
-    const item = createItemInstance(offer.templateId, offer.rarity ?? 'uncommon', rng);
-    profile.inventory.unshift(item);
-    return { ok: true, message: `购买成功！【${item.name}】已存入背包` };
+    return { ok: true, message: `购买成功！获得 ${offer.name}（可随时在霍克处镶嵌/拆换）` };
   }
   return { ok: false, message: '无效商品' };
 }
@@ -169,22 +124,16 @@ export function isMainQuestReadyToClaim(profile: RpgSaveProfile): boolean {
 export function claimMainQuestReward(profile: RpgSaveProfile): {
   ok: boolean;
   quest: QuestDef | null;
-  graduatedNow: boolean;
   message: string;
 } {
   const q = getMainQuest(profile.activeMainQuestId);
   if (!q || !isMainQuestReadyToClaim(profile)) {
-    return { ok: false, quest: q, graduatedNow: false, message: '主线目标尚未达成' };
+    return { ok: false, quest: q, message: '主线目标尚未达成' };
   }
   profile.completedQuests.push(q.id);
   profile.credits += q.rewards.credits;
   grantProfileXp(profile, q.rewards.xp);
   if (q.rewards.potions) profile.potions += q.rewards.potions;
-  if (q.rewards.materials) {
-    for (const [m, qty] of Object.entries(q.rewards.materials)) {
-      profile.materials[m] = (profile.materials[m] ?? 0) + qty;
-    }
-  }
   if (q.rewards.petId && !profile.unlockedPets.includes(q.rewards.petId)) {
     profile.unlockedPets.push(q.rewards.petId);
     if (!profile.activePetId) profile.activePetId = q.rewards.petId;
@@ -193,15 +142,7 @@ export function claimMainQuestReward(profile: RpgSaveProfile): {
     profile.unlockedTitles.push(q.rewards.titleId);
     profile.activeTitleId = q.rewards.titleId;
   }
-  if (q.rewards.runeId) {
-    profile.gems.unshift(createRuneInstance(q.rewards.runeId));
-  }
 
-  let graduatedNow = false;
-  if (q.grantsGraduation) {
-    profile.graduated = true;
-    graduatedNow = true;
-  }
   const next = getNextMainQuest(q.id);
   if (next) {
     profile.activeMainQuestId = next.id;
@@ -210,26 +151,22 @@ export function claimMainQuestReward(profile: RpgSaveProfile): {
   return {
     ok: true,
     quest: q,
-    graduatedNow,
-    message: graduatedNow
-      ? '【毕业达成】恭喜获得【星辉荣誉毕业生】与第 99 号异象大厦推荐函！'
-      : `已完成主线【${q.title}】，奖励已发放！`,
+    message: `已完成主线【${q.title}】，报酬已发放！`,
   };
 }
 
+/**
+ * Modest credit-only bounty (30 kills -> 60 credits + 50 XP, ZERO free materials/shards/blueprints!)
+ */
 export function claimBountyReward(profile: RpgSaveProfile): { ok: boolean; message: string } {
   const target = 30;
   if (profile.bountyKills < target) {
     return { ok: false, message: `还需击败 ${target - profile.bountyKills} 只异象怪物` };
   }
   profile.bountyKills -= target;
-  const maxCh = Math.max(1, getHighestClearedChapter(profile));
-  const credits = 70 + maxCh * 45;
-  const stones = 2 + Math.floor(maxCh * 0.75);
-  profile.credits += credits;
-  profile.materials.enhance_stone = (profile.materials.enhance_stone ?? 0) + stones;
-  grantProfileXp(profile, 65 + maxCh * 40);
-  return { ok: true, message: `悬赏交付成功！+${credits} 学分币，+${stones} 星辉强化石` };
+  profile.credits += 60;
+  grantProfileXp(profile, 50);
+  return { ok: true, message: '外勤悬赏交付成功！+60 学分币，+50 经验' };
 }
 
 export function syncAchievementTitles(profile: RpgSaveProfile): string[] {
@@ -239,9 +176,6 @@ export function syncAchievementTitles(profile: RpgSaveProfile): string[] {
       if (!profile.unlockedTitles.includes(title.id)) {
         profile.unlockedTitles.push(title.id);
         newlyUnlocked.push(title.id);
-      }
-      if (title.grantsGraduation) {
-        profile.graduated = true;
       }
     }
   }
@@ -254,8 +188,4 @@ export function syncAchievementTitles(profile: RpgSaveProfile): string[] {
   const validPets = new Set(PETS.map((p) => p.id));
   profile.unlockedPets = profile.unlockedPets.filter((p) => validPets.has(p));
   return newlyUnlocked;
-}
-
-export function hasClearedChapter(profile: RpgSaveProfile, ch: number): boolean {
-  return isChapterCleared(profile, ch);
 }

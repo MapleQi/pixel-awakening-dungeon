@@ -1,152 +1,123 @@
 import { QuestDef } from '../../sim/rpg/types';
 
+/**
+ * Chapter 1 Benchmark Main Quests (Old Library 8-Floor Linear Progression).
+ * Strictly aligned to Chapter 1 — zero Ch.2..4 quests, zero enhancement material shortcuts!
+ */
 export const MAIN_QUESTS: QuestDef[] = [
   {
-    id: 'q1_library',
+    id: 'q1_library_extract',
     order: 1,
-    title: '第一章：旧书库的失控古籍',
+    title: '初入旧书库：阅览区撤离',
     kind: 'main',
-    summary: '前往试炼传送阵，挑战并通关【第一章 · 旧书库地窖（普通）】。',
+    summary: '进入第一章·旧书库，打通第 1~2 层并完成一次撤离（或继续深入）。',
     introDialogue: [
       {
         speaker: '导师 · 艾尔文',
         avatarKey: 'npc_mentor',
-        text: '欢迎来到星辉魔导学院，见习生！昨晚旧书库地窖的魔力法阵突然过载，折纸怪和未完结的古籍全暴走了。',
+        text: '欢迎来到星辉魔导学院，见习生！旧书库共 8 层已陷入异象封锁。前 2 层是入口走廊与阅览区，适合熟悉武器手感与走位。',
       },
       {
         speaker: '导师 · 艾尔文',
         avatarKey: 'npc_mentor',
-        text: '去补给站备点活力剂，再从北方【试炼传送阵】下去清场。记住：打不过可以清完房间先安全撤离，但若体力透支会被强行传回、遗落 30% 未结算学分与材料！',
+        text: '每推进 2 层（2/4/6 层）都会在楼梯旁激活撤离阵。见好就收可带走 100% 收获，若倒下则会遗失本趟一半收获，务必量力而行！',
       },
     ],
     completeDialogue: [
       {
         speaker: '导师 · 艾尔文',
         avatarKey: 'npc_mentor',
-        text: '干得漂亮！那本暴走古籍总算安静下来了。广场上常来蹭吃蹭喝的【流浪橘座校猫】好像特别喜欢你，以后就让它跟着你一起出外勤捡掉落物吧！',
+        text: '干得漂亮！广场上的【流浪橘座校猫】已经认可你了，带它一起进书库帮忙拾取学分币与强化材料吧。',
       },
     ],
-    objective: { type: 'clear_chapter', chapterIndex: 1, difficulty: 'normal' },
+    objective: { type: 'clear_floor', floor: 2 },
     rewards: {
-      credits: 180,
-      xp: 120,
-      materials: { enhance_stone: 4, mat_paper: 6 },
+      credits: 80,
+      xp: 60,
       petId: 'pet_cat',
       titleId: 'title_early_bird',
+      potions: 1,
+    },
+  },
+  {
+    id: 'q2_enhance_five',
+    order: 2,
+    title: '工坊修行：强化与镶嵌',
+    kind: 'main',
+    summary: '前往炼金工坊找霍克，将任意一件装备强化至 +5。',
+    introDialogue: [
+      {
+        speaker: '炼金主管 · 霍克',
+        avatarKey: 'npc_blacksmith',
+        text: '书库 3 层往后的书架迷宫与目录大厅可不轻松！用刚攒到的学分币和强化材料，把你的趁手兵器强化到 +5 再深入。',
+      },
+    ],
+    completeDialogue: [
+      {
+        speaker: '炼金主管 · 霍克',
+        avatarKey: 'npc_blacksmith',
+        text: '手稳心细！记住：+10→+11 与 +15→+16 两个突破节点需要第 4 层小 Boss 掉落的对应强化碎片，满 +20 后就能去找巴伦进阶二阶神兵！',
+      },
+    ],
+    objective: { type: 'enhance_any', targetLevel: 5 },
+    rewards: {
+      credits: 100,
+      xp: 80,
+      titleId: 'title_steady_forge',
+    },
+  },
+  {
+    id: 'q3_catalog_miniboss',
+    order: 3,
+    title: '目录大厅：击败目录管理员',
+    kind: 'main',
+    summary: '打通旧书库第 4 层，击败小 Boss【目录管理员】并解锁 3 层起点。',
+    introDialogue: [
+      {
+        speaker: '导师 · 艾尔文',
+        avatarKey: 'npc_mentor',
+        text: '第 4 层目录大厅盘踞着【目录管理员】，它会定时召唤纸页小鬼，半血后还会释放环形纸页旋风。击败它不仅能拿到三类一阶强化碎片，还能解锁第 3 层起点！',
+      },
+    ],
+    completeDialogue: [
+      {
+        speaker: '导师 · 艾尔文',
+        avatarKey: 'npc_mentor',
+        text: '第 3 层直达起点已经开通！接下来第 5~7 层会出现挥舞重砸红圈预警的【书架守卫】与高密度墨水回廊，记得先找霍克突破装备！',
+      },
+    ],
+    objective: { type: 'clear_floor', floor: 4 },
+    rewards: {
+      credits: 160,
+      xp: 140,
       potions: 2,
     },
   },
   {
-    id: 'q2_forge',
-    order: 2,
-    title: '工坊进修：稳健锻造之道',
-    kind: 'main',
-    summary: '前往【炼金工坊】，将任意一件装备强化至 +3（或打造 1 件装备）。',
-    introDialogue: [
-      {
-        speaker: '炼金主管 · 霍克',
-        avatarKey: 'npc_blacksmith',
-        text: '嘿，新人！听说你把旧书库扫平了？接下来实验楼的怪物可不是白装能硬扛的。来我工坊把武器稳健强化到 +3，顺便看看怎么用书页和核心定向打造稀有装备！',
-      },
-    ],
-    completeDialogue: [
-      {
-        speaker: '炼金主管 · 霍克',
-        avatarKey: 'npc_blacksmith',
-        text: '不错，手感沉稳多了吧？咱学院工坊讲究科学保底，强化绝不碎装！收下这批锻造石与入门【多重齐射符文】——注意核心符文皆有构筑代价且最多同时激活 3 枚，搭配主动技破韧才是王道！',
-      },
-    ],
-    objective: { type: 'enhance_any', targetLevel: 3, allowCraftFallback: true },
-    rewards: {
-      credits: 180,
-      xp: 140,
-      materials: { enhance_stone: 5, mat_paper: 6 },
-      runeId: 'mech_multishot',
-    },
-  },
-  {
-    id: 'q3_alchemy',
-    order: 3,
-    title: '第二章：沸腾的废弃实验楼',
-    kind: 'main',
-    summary: '强化装备与加点后，通关【第二章 · 废弃炼金实验楼（普通）】。',
-    introDialogue: [
-      {
-        speaker: '导师 · 艾尔文',
-        avatarKey: 'npc_mentor',
-        text: '我们追踪到旧书库的过载魔压来自隔壁的【废弃炼金实验楼】。里面那台反应釜巨像已经突破安全红线了，务必做好战力准备再进去！',
-      },
-    ],
-    completeDialogue: [
-      {
-        speaker: '导师 · 艾尔文',
-        avatarKey: 'npc_mentor',
-        text: '惊人的成长速度！你带回来的反应炉芯显示，异象的频率和城外【第 99 号异象大厦】如出一辙……接下来体育馆的敌人极为凶险，务必先在工坊打造二阶史诗并洗练理想词条！',
-      },
-    ],
-    objective: { type: 'clear_chapter', chapterIndex: 2, difficulty: 'normal' },
-    rewards: {
-      credits: 360,
-      xp: 320,
-      materials: { enhance_stone: 7, mat_crystal: 10 },
-      titleId: 'title_alchemist',
-    },
-  },
-  {
-    id: 'q4_gym',
+    id: 'q4_grimoire_boss',
     order: 4,
-    title: '第三章：铁血结界体育馆',
+    title: '古籍密室：终结未完结古籍魔导书',
     kind: 'main',
-    summary: '刷取二阶紫装、镶嵌符文提升战力，通关【第三章 · 结界体育馆（普通）】。',
+    summary: '通关旧书库第 8 层，击败三阶段大 Boss【未完结古籍魔导书】获取一阶进阶图纸。',
     introDialogue: [
       {
         speaker: '导师 · 艾尔文',
         avatarKey: 'npc_mentor',
-        text: '结界体育馆的体测构装体完全失控了，发球机把整座馆打成了弹幕地狱。如果觉得吃力，不妨先回前两章刷精英难度攒材料打造一套二阶紫装！',
+        text: '最深处的第 8 层古籍密室关押着暴走的【未完结古籍魔导书】。它拥有三个狂暴阶段与全屏墨浪，留意 0.8 秒以上红圈预警与安全缝隙，拿下首批进阶图纸吧！',
       },
     ],
     completeDialogue: [
       {
         speaker: '导师 · 艾尔文',
         avatarKey: 'npc_mentor',
-        text: '连铁血体测构装体都败在你手下！距离拿到星辉学院毕业证只差最后一道关卡——【星象钟楼终审厅】。收下这批珍贵精铁与星砂，去迎接毕业终审吧！',
+        text: '旧书库已彻底平定，第 7 层直达起点为你开放！攒齐满 +20 装备与 5 张对应进阶图纸后，找装备商巴伦换装踏入二阶之境吧！',
       },
     ],
-    objective: { type: 'clear_chapter', chapterIndex: 3, difficulty: 'normal' },
+    objective: { type: 'clear_floor', floor: 8 },
     rewards: {
-      credits: 720,
-      xp: 650,
-      materials: { enhance_stone: 10, mat_iron: 12, mat_stardust: 6 },
-      titleId: 'title_gym_ace',
-    },
-  },
-  {
-    id: 'q5_clocktower',
-    order: 5,
-    title: '终章大考：星象钟楼毕业终审',
-    kind: 'main',
-    summary: '打造高强神装，挑战并击败【第四章 · 星象钟楼终审厅】的终审时之钟魔！',
-    introDialogue: [
-      {
-        speaker: '导师 · 艾尔文',
-        avatarKey: 'npc_mentor',
-        text: '钟楼顶端的时间法阵已经鸣响。战胜【终审时之钟魔】，学院便会正式为你举办毕业典礼，并签发通往【第 99 号异象大厦（第二幕）】的最高推荐函！',
-      },
-    ],
-    completeDialogue: [
-      {
-        speaker: '导师 · 艾尔文',
-        avatarKey: 'npc_mentor',
-        text: '恭喜毕业，【星辉荣誉毕业生】！你已从稚嫩的见习生蜕变为独当一面的异象清障大师。现在北方试炼阵已为你开放【星渊无尽深潜】终局冲层，去冲击更高深渊阶数、打磨终极毕业套装吧！',
-      },
-    ],
-    objective: { type: 'clear_chapter', chapterIndex: 4, difficulty: 'normal' },
-    grantsGraduation: true,
-    rewards: {
-      credits: 1650,
-      xp: 1200,
-      materials: { enhance_stone: 18, mat_stardust: 16 },
-      titleId: 'title_graduate',
+      credits: 240,
+      xp: 240,
+      titleId: 'title_library_master',
     },
   },
 ];

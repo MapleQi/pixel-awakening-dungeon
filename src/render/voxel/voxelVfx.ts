@@ -496,10 +496,8 @@ export class VoxelVfxSystem {
       const sc = Math.max(0.65, pr.radius / 6.5);
       this.dummy.position.set(wx, 0.92, wz);
       this.dummy.rotation.set(0, yaw, time * 8);
-      if (pr.shape === 'slash_wave') {
-        this.dummy.scale.set(sc * 2.2, sc * 0.45, sc * 1.3);
-      } else if (pr.shape === 'rocket') {
-        this.dummy.scale.set(sc * 1.15, sc * 1.15, sc * 1.85);
+      if (pr.shape === 'star_orb') {
+        this.dummy.scale.set(sc * 1.25, sc * 1.25, sc * 1.25);
       } else {
         this.dummy.scale.set(sc * 0.9, sc * 0.9, sc * 1.45);
       }
@@ -658,7 +656,7 @@ export class VoxelVfxSystem {
         g.add(core);
 
         let beam: THREE.Mesh | undefined;
-        if (pk.kind === 'equip' || pk.kind === 'gem' || (pk.rarity && pk.rarity !== 'common')) {
+        if (pk.rarity && (pk.rarity === 'rare' || pk.rarity === 'epic' || pk.rarity === 'legendary')) {
           const bMat = new THREE.MeshBasicMaterial({
             color: hex,
             transparent: true,
@@ -771,9 +769,12 @@ export class VoxelVfxSystem {
       el.style.transform = `translate3d(${Math.round(p.sx)}px, ${Math.round(p.sy)}px, 0) translate(-50%, -100%)`;
     };
 
-    // 1. Hero Title Overhead
+    // 1. Hero Title & Gun Reload Overhead
     const titleDef = getTitleDef(sim.profile.activeTitleId);
-    if (titleDef) {
+    if (sim.sceneMode === 'dungeon' && sim.player.reloadTimer > 0) {
+      const pct = Math.round((1 - sim.player.reloadTimer / Math.max(0.1, sim.player.reloadDuration)) * 100);
+      placeTag(heroX, 2.52, heroZ, `<span style="color:#78c6ff">换弹中 ${pct}%</span>`, 'hero-title');
+    } else if (titleDef) {
       placeTag(heroX, 2.38, heroZ, `<span style="color:${titleDef.color}">【${titleDef.name}】</span>`, 'hero-title');
     }
 
@@ -810,29 +811,41 @@ export class VoxelVfxSystem {
         bar.ward.style.width = '0%';
       }
 
-      // Spire Black-Hole Portal
-      const portal = sim.spire?.spirePortal;
-      if (portal?.active) {
-        const px = portal.x / TILE_SIZE;
-        const pz = portal.y / TILE_SIZE;
-        const near = Math.hypot(heroX - px, heroZ - pz) < 2.8;
-        const lbl = portal.kind === 'victory' ? '凯旋星辉传送门' : '黑洞试炼传送门';
-        placeTag(
-          px,
-          2.45,
-          pz,
-          `${near ? '<div class="wov-e-pill">[E] 步入传送门</div>' : ''}<div class="wov-npc-name">${lbl}</div>`,
-          near ? 'npc-tag near' : 'npc-tag'
-        );
-      }
+      // Linear Old Library Stairs & Extraction Beacon (Floors 2, 4, 6)
+      const run = sim.libraryRun;
+      if (run) {
+        const sx = run.stairsPos.x / TILE_SIZE;
+        const sz = run.stairsPos.y / TILE_SIZE;
+        const nearStairs = Math.hypot(heroX - sx, heroZ - sz) < 2.8;
+        const stairsLbl =
+          run.currentFloor >= run.maxFloors ? '凯旋阶梯（第一章通关）' : `下行楼梯 → 第 ${run.currentFloor + 1} 层`;
+        if (run.floorCleared) {
+          placeTag(
+            sx,
+            2.2,
+            sz,
+            `${nearStairs ? '<div class="wov-e-pill">[E] 踏入阶梯</div>' : ''}<div class="wov-npc-name">${stairsLbl}</div>`,
+            nearStairs ? 'npc-tag near' : 'npc-tag'
+          );
+        } else if (nearStairs) {
+          placeTag(sx, 2.1, sz, `<div class="wov-npc-role">请先肃清本层全部敌人</div>`, 'npc-tag');
+        }
 
-      // Shrine prompt
-      for (const sh of sim.shrines) {
-        if (sh.used) continue;
-        const sx = sh.x / TILE_SIZE;
-        const sz = sh.y / TILE_SIZE;
-        if (Math.hypot(heroX - sx, heroZ - sz) < 2.2) {
-          placeTag(sx, 2.2, sz, `<div class="wov-e-pill">[E] 饮用星泉回复</div>`, 'npc-tag near');
+        if (run.extractPos) {
+          const ex = run.extractPos.x / TILE_SIZE;
+          const ez = run.extractPos.y / TILE_SIZE;
+          const nearEx = Math.hypot(heroX - ex, heroZ - ez) < 2.8;
+          if (run.floorCleared) {
+            placeTag(
+              ex,
+              2.25,
+              ez,
+              `${nearEx ? '<div class="wov-e-pill">[E] 安全撤离（带走 100% 收获）</div>' : ''}<div class="wov-npc-name">星辉撤离阵</div>`,
+              nearEx ? 'npc-tag near' : 'npc-tag'
+            );
+          } else if (nearEx) {
+            placeTag(ex, 2.1, ez, `<div class="wov-npc-role">星辉撤离阵（清层后激活）</div>`, 'npc-tag');
+          }
         }
       }
 
