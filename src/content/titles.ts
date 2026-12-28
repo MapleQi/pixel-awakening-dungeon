@@ -32,7 +32,7 @@ export const TITLES: TitleDef[] = [
     id: 'title_catalog_breaker',
     name: '目录破局者',
     color: '#38bdf8',
-    desc: '在第 4 层目录大厅击败目录管理员并解锁 3 层起点。',
+    desc: '在第 4 层目录大厅击败目录管理员并解锁第 4 层起点与技能【星辉冲击】。',
     conditionDesc: '通关旧书库第 4 层',
     condition: { type: 'clear_floor', floor: 4 },
     passiveBonuses: [{ stat: 'maxHp', kind: 'flat', value: 15 }],

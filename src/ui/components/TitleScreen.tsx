@@ -78,8 +78,8 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
 
           <p className="title-desc">
             3D 方块体素地牢动作与硬核装备进阶：原生支持 Minecraft 皮肤与贴身 3D 外穿护甲！
-            开局三系武器独立成长，深入旧书库 8 层走廊与书架隔间，在 2/4/6 层抉择撤离或深入，
-            击破目录管理员与三阶段古籍魔导书，收集强化碎片与进阶图纸一步步迈向二阶！
+            全八章八阶体系、开局三系武器独立成长，深入旧书库 8 层走廊与书架隔间，在第 4 / 8 层抉择撤离或深入，
+            击破目录管理员与三阶段古籍魔导书，解锁强力技能、收集双属性宝石与图纸稳步进阶！
           </p>
 
           <div className="title-feature-strip">
@@ -125,7 +125,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
           </div>
 
           <div className="title-ctrl-hint">
-            PC：WASD 移动 · 左键/F 普攻 · R 换弹 · Shift/1/右键 战技 · T 奥义 · Space 翻滚 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆
+            PC：WASD 移动 · 左键/F 普攻(自动默认关) · 1/Shift/右键 技能1 · 2/3 技能 · T 大招 · Space 冲刺 · Q 喝药 · E 交互 · C 行囊 ｜ 手机横屏双摇杆
           </div>
         </div>
       </div>

@@ -12,8 +12,8 @@ describe('Chapter 1 Old Library 8-Floor Linear Dungeon Generation', () => {
       const floor = generateLibraryFloor(f, 2026 + f);
       const { spawnTile, stairsTile, extractTile, hasExtractionPoint } = floor.floorDef;
 
-      // Extraction points strictly on Floors 2, 4, 6
-      const shouldHaveExtract = f === 2 || f === 4 || f === 6;
+      // Extraction & checkpoint beacons strictly on Floors 4 and 8!
+      const shouldHaveExtract = f === 4 || f === 8;
       expect(hasExtractionPoint).toBe(shouldHaveExtract);
       expect(extractTile !== null).toBe(shouldHaveExtract);
 

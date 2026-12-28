@@ -150,7 +150,7 @@ export const ACT1_CHAPTERS: ChapterDef[] = [
     bossId: 'boss_grimoire',
     bossName: '未完结古籍魔导书',
     bossIntroLine: '“警告：未登记借阅者！书库封锁，禁止携卷离馆！”',
-    dropSummary: '学分币 / 强化材料 / 第4层一阶强化碎片 / 第8层一阶进阶图纸',
+    dropSummary: '学分币 / 强化材料 / 三色双属性宝石 / 第4层强化碎片 / 第8层进阶图纸',
   },
   {
     index: 2,

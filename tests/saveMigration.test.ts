@@ -17,7 +17,7 @@ describe('Save Schema v6 Migration & Serialization', () => {
     expect(restored.starterWeaponChosen).toBe(true);
     expect(restored.credits).toBe(420);
     expect(restored.ch1MaxClearedFloor).toBe(6);
-    expect(restored.ch1UnlockedStartFloors).toEqual([1, 3, 5]);
+    expect(restored.ch1UnlockedStartFloors).toEqual([1, 4]);
     expect(restored.equipped.weapon?.enhanceLevel).toBe(14);
     expect(restored.materials.shard_weapon_t1).toBe(7);
   });
@@ -46,6 +46,6 @@ describe('Save Schema v6 Migration & Serialization', () => {
     const res = sm.importFromText(code);
     expect(res.ok).toBe(true);
     expect(sm.profile.credits).toBe(315);
-    expect(sm.profile.ch1UnlockedStartFloors).toEqual([1, 3]);
+    expect(sm.profile.ch1UnlockedStartFloors).toEqual([1, 4]);
   });
 });

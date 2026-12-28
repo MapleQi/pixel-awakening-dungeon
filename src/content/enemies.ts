@@ -30,9 +30,9 @@ export interface EnemyDef {
 
 /**
  * Chapter 1 Old Library Benchmark Monster Roster & Exact Baseline Stats:
- * - 纸页小鬼: HP 60, ATK 8, melee swarm
- * - 墨水喷吐者: HP 45, Ink Bolt 12, 2.0s interval, ranged
- * - 书架守卫: HP 300, Slam 25, elite with red-circle telegraph
+ * - 纸页小鬼: HP 60, ATK 20, melee swarm
+ * - 墨水喷吐者: HP 45, Ink Bolt 35, 2.0s interval, ranged
+ * - 书架守卫: HP 300, Slam 50, elite with red-circle telegraph
  * - 小 Boss 目录管理员: HP 1200, ATK 15, summons 3 imps / 15s (max 6), <=50% HP unlocks Paper Whirlwind ring (dmg 12)
  * - 大 Boss 未完结古籍魔导书: HP 2500, 3 phases, all skills >= 0.8s windup + red-circle telegraph
  */
@@ -44,7 +44,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     brain: 'paper_imp',
     hp: 60,
     speed: 132,
-    damage: 8,
+    damage: 20,
     radius: 16,
     xp: 12,
     credits: 10,
@@ -57,7 +57,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     brain: 'ink_spitter',
     hp: 45,
     speed: 92,
-    damage: 12,
+    damage: 35,
     fireRate: 2.0,
     radius: 17,
     xp: 16,
@@ -72,8 +72,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     brain: 'bookshelf_guard',
     hp: 300,
     speed: 88,
-    damage: 25,
-    skillDamage: 25,
+    damage: 50,
+    skillDamage: 50,
     radius: 23,
     xp: 35,
     credits: 24,

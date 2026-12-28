@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { SHOP_OFFERS } from '../../content/crafting/crafting';
+import { GEM_SPECS, SHOP_OFFERS } from '../../content/crafting/crafting';
 import { CH1_FLOORS, CH1_START_FLOORS } from '../../content/dungeon/ch1Floors';
 import { PETS } from '../../content/pets';
 import { getMainQuest, MAIN_QUESTS } from '../../content/quests/quests';
@@ -42,7 +42,7 @@ export const ShopModal: React.FC<Props> = ({ bridge }) => {
         </div>
         <div className="modal-single-scroll">
           <div className="rule-note" style={{ marginBottom: 12 }}>
-            莉娜供应旧书库探险所需的活力剂与 1 级基础宝石（随时可在霍克处免费拆换，进阶自动继承）。强化材料与碎片图纸均需亲赴旧书库获取！
+            莉娜仅供应旧书库探险所需的星辉活力剂（店内不售宝石与强化材料）。三色双属性宝石由怪物与 Boss 掉落，强化材料与碎片图纸均需亲赴旧书库获取！
           </div>
           <div className="recipe-grid">
             {SHOP_OFFERS.map((o) => {
@@ -159,7 +159,7 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
                 </div>
                 <h3>【旧书库征服者】</h3>
                 <p className="qh-sum">
-                  你已彻底打通旧书库 8 层并解锁全部起点层（1/3/5/7）。继续收集一阶强化碎片与进阶图纸，把六部位与三把武器逐一强化满 +20 并找巴伦进阶二阶吧！
+                  你已彻底打通旧书库 8 层并解锁第 4 / 8 层直达存档点与全套第一章技能。继续收集强化碎片、进阶图纸与双属性宝石，把六部位与三把武器逐一强化满 +20 并找巴伦进阶二阶吧！
                 </p>
               </div>
             )}
@@ -216,12 +216,11 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
   );
 };
 
-// ==================== 3. OLD LIBRARY PORTAL (CH.1 ONLY + 1/3/5/7 START FLOOR SELECTOR) ====================
+// ==================== 3. OLD LIBRARY PORTAL (CH.1 ONLY + 1/4/8 CHECKPOINT SELECTOR) ====================
 const START_FLOOR_UNLOCK_LABELS: Record<number, string> = {
   1: '默认解锁 · 入口走廊',
-  3: '打通第 4 层解锁 · 书架迷宫',
-  5: '打通第 6 层解锁 · 深层书库',
-  7: '打通第 8 层解锁 · 守卫长廊',
+  4: '打通第 4 层解锁 · 目录大厅（小Boss/存档点）',
+  8: '打通第 8 层解锁 · 古籍密室（大Boss/存档点）',
 };
 
 export const PortalModal: React.FC<Props> = ({ bridge }) => {
@@ -260,7 +259,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
         <div className="modal-cols">
           {/* Left Pane: Chapter List (ONLY Ch.1 Open; Ch.2-4 Locked!) */}
           <div className="modal-pane left-pane">
-            <div className="sec-label">章节列表（本期开放第一章标杆版）</div>
+            <div className="sec-label">章节列表（全八章八阶 · 本期开放第一章旧书库）</div>
             <div className="gear-list">
               {chapters.map((c) => {
                 const locked = Boolean(c.lockedPlaceholder);
@@ -294,12 +293,10 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
                   <span>{fl.name.split('·')[1]?.trim() ?? fl.name}</span>
                   <small>
                     {fl.isMiniBossFloor
-                      ? '小Boss·碎片·撤离点'
+                      ? '小Boss·碎片·撤离/存档点'
                       : fl.isBossFloor
-                        ? '大Boss·进阶图纸'
-                        : fl.hasExtractionPoint
-                          ? '撤离点'
-                          : '走廊推进'}
+                        ? '大Boss·图纸·撤离/存档点'
+                        : '走廊推进'}
                   </small>
                 </div>
               ))}
@@ -323,7 +320,7 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
                 </div>
               </div>
 
-              <div className="sec-label">选择出发起点层（1 / 3 / 5 / 7）</div>
+              <div className="sec-label">选择出发起点层（第 1 层默认 · 第 4 / 8 层通关解锁）</div>
               <div className="start-floor-grid">
                 {CH1_START_FLOORS.map((sf) => {
                   const unlocked = unlockedStarts.includes(sf);
@@ -346,11 +343,11 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
               </div>
 
               <div className="drop-info-box">
-                <b>旧书库撤离与结算规则：</b>
+                <b>旧书库存档点与撤离规则：</b>
                 <ul>
                   <li>线性推进 8 层走廊与书架隔间，每层清完全部怪后从右侧尽头楼梯进入下一层。</li>
-                  <li>每两层（2 / 4 / 6 层）尽头设有【星辉撤离阵】：安全撤离带走 100% 收获，深入奖励更高。</li>
-                  <li>若在途中阵亡，将损失本趟一半（50%）收获。一趟打通至第 6 层撤退可同时解锁 3 / 5 层起点！</li>
+                  <li>存档点与撤离点设在【第 4 层】与【第 8 层】：打通后可安全撤离带走 100% 收获，回大厅后可直达第 4 层或第 8 层。</li>
+                  <li>途中阵亡将损失本趟一半（50%）收获（含学分币、材料、碎片图纸与掉落宝石）。</li>
                 </ul>
               </div>
 
@@ -808,9 +805,23 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
             </div>
           )}
 
+          {loot.gemsCollected.length > 0 && (
+            <div className="settle-mats">
+              <b>掉落宝石结算：</b>
+              {loot.gemsCollected.slice(0, loot.gemsCollected.length - loot.lostGems.length).map((g, idx) => (
+                <span key={`kept_${idx}`} className="mat-chip" style={{ borderColor: GEM_SPECS[g.color].hex }}>
+                  Lv.{g.tier} {GEM_SPECS[g.color].name}
+                </span>
+              ))}
+              {loot.lostGems.length > 0 && (
+                <em className="loss-tag">死亡遗失 {loot.lostGems.length} 颗宝石</em>
+              )}
+            </div>
+          )}
+
           {outcome === 'defeat' && (
             <div className="rule-note">
-              旧书库严苛法则：阵亡将损失本趟收获的一半（50%）学分币与材料/碎片/图纸。建议先找霍克强化装备、在 2 / 4 / 6 层撤离点见好就收！
+              旧书库严苛法则：阵亡将损失本趟收获的一半（50%）学分币、材料、碎片图纸与宝石。建议先找霍克强化镶嵌、在第 4 / 8 层存档撤离点见好就收！
             </div>
           )}
 

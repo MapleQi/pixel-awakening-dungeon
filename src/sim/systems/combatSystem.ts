@@ -2,13 +2,13 @@ import { EnemyEntity } from '../ai/brains';
 import { createEffectContext, EffectContext, ProjectileShape } from '../core/types';
 import { computeArmorMitigation } from '../stats/statPipeline';
 import { clamp, dist, SimContext } from './simContext';
-import { applyBossWardDamage, getChronosEnemySpeedFactor, grantUltimateCharge } from './skillSystem';
+import { applyBossWardDamage, getTrapEnemySpeedFactor } from './skillSystem';
 
 /**
  * Clean Chapter 1 Combat System:
- * - Deterministic exact weapon hit values (Sword 30 + burn 5/s×3s, Gun 12 non-pierce, Staff 55 AoE)
- * - Staff explosion damages every enemy in blast radius cleanly ONCE (no double-hit on primary target!)
- * - Red-circle ground telegraphs for Bookshelf Guard slams & all Boss skills
+ * - Deterministic exact weapon hit values (Sword 20 + burn 5/s×3s, Gun 8 non-pierce, Staff 36 AoE)
+ * - Staff explosion damages every enemy in blast radius cleanly ONCE
+ * - Layered combat feel: ~0.03s hitstop, white flash, weapon-tuned knockback, weapon-layered hit SFX
  * - Hyperbolic Armor DR (`armor / (armor + 120 + tier*45)`)
  */
 export function registerCombatHooks(ctx: SimContext): void {
@@ -115,7 +115,7 @@ export function stepEnemyProjectiles(ctx: SimContext, dt: number): void {
   const list = ctx.enemyProjs.activeList;
   for (let i = list.length - 1; i >= 0; i--) {
     const ep = list[i];
-    const slowFactor = getChronosEnemySpeedFactor(ctx, ep.x, ep.y);
+    const slowFactor = getTrapEnemySpeedFactor(ctx, ep.x, ep.y);
     ep.life -= dt * slowFactor;
     if (ep.life <= 0) {
       ctx.enemyProjs.releaseAt(i);
@@ -151,6 +151,21 @@ export function stepZones(ctx: SimContext, dt: number): void {
   }
 }
 
+function resolveHitSfxForSource(sourceId: string): string {
+  if (sourceId === 'weapon_sword') return 'hit_sword';
+  if (sourceId === 'weapon_gun') return 'hit_gun';
+  if (sourceId === 'weapon_staff') return 'hit_staff';
+  if (sourceId.startsWith('skill_') || sourceId.startsWith('ult_')) return 'hit_skill';
+  return 'hit';
+}
+
+function resolveKnockbackForSource(sourceId: string): number {
+  if (sourceId === 'weapon_sword') return 175;
+  if (sourceId === 'weapon_gun') return 95;
+  if (sourceId === 'weapon_staff') return 210;
+  return 135;
+}
+
 export function damageEnemy(
   ctx: SimContext,
   e: EnemyEntity,
@@ -163,19 +178,26 @@ export function damageEnemy(
 ): number {
   if (e.hp <= 0) return 0;
   const isDot = effectCtx.tags.has('dot');
-  const chronosCritBonus = ctx.player.chronosDomainTimer > 0 ? 0.18 : 0;
-  const effCritChance = Math.min(0.9, ctx.build.stats.critChance + chronosCritBonus);
+  const effCritChance = Math.min(0.8, ctx.build.stats.critChance);
   const isCrit = canCrit && !isDot && ctx.rng.chance(effCritChance);
   const staggerMult = e.staggerTimer > 0 && !isDot ? 1.45 : 1.0;
   const dmg = Math.max(1, Math.round(rawDmg * (isCrit ? ctx.build.stats.critMult : 1) * staggerMult));
 
   e.hp -= dmg;
-  e.hitFlash = isDot ? 0.04 : 0.08;
-  if (!isDot) e.squash = 0.24;
-  if (!e.isBoss && !isDot) {
+  e.hitFlash = isDot ? 0.04 : 0.1;
+  if (!isDot) e.squash = 0.28;
+  if (!e.isBoss && !isDot && !effectCtx.tags.has('vortex')) {
     const ang = Math.atan2(e.y - srcY, e.x - srcX);
-    e.kbX += Math.cos(ang) * 125;
-    e.kbY += Math.sin(ang) * 125;
+    const kb = resolveKnockbackForSource(effectCtx.sourceId);
+    e.kbX += Math.cos(ang) * kb;
+    e.kbY += Math.sin(ang) * kb;
+  }
+
+  // Crisp ~0.03s hitstop on direct hits (rate-limited so rapid fire & multi-hits never stall gameplay!)
+  if (!isDot && !effectCtx.tags.has('vortex') && ctx.player.hitstopEmitCd <= 0) {
+    const stopSec = isCrit ? 0.036 : effectCtx.sourceId === 'weapon_gun' ? 0.024 : 0.03;
+    ctx.emit({ type: 'hitstop', sec: stopSec });
+    ctx.player.hitstopEmitCd = effectCtx.sourceId === 'weapon_gun' ? 0.16 : 0.11;
   }
 
   if (wardBreakAmt > 0) {
@@ -189,14 +211,15 @@ export function damageEnemy(
     y: e.y - e.radius - 6,
     text: isDot ? `灼烧${dmg}` : isCrit ? `${dmg}!` : `${dmg}`,
     color: isDot ? '#fb923c' : e.staggerTimer > 0 ? '#f6dc8d' : isCrit ? '#fde047' : '#f8fafc',
-    size: isCrit ? 19 : isDot ? 13 : 14,
+    size: isCrit ? 21 : isDot ? 13 : 15,
   });
-  if (!isDot) {
-    ctx.emit({ type: 'sfx', name: isCrit ? 'crit' : 'hit' });
-  }
 
-  if (effectCtx.procCoeff > 0 && !effectCtx.tags.has('ultimate')) {
-    grantUltimateCharge(ctx, 1.4 * effectCtx.procCoeff);
+  if (!isDot) {
+    const layerSfx = resolveHitSfxForSource(effectCtx.sourceId);
+    ctx.emit({ type: 'sfx', name: layerSfx });
+    if (isCrit) {
+      ctx.emit({ type: 'sfx', name: 'crit' });
+    }
   }
 
   ctx.bus.emit('OnHit', { enemyId: e.id, damage: dmg, isCrit, x: e.x, y: e.y, ctx: effectCtx });
@@ -205,9 +228,6 @@ export function damageEnemy(
   }
 
   if (e.hp <= 0) {
-    if (!effectCtx.tags.has('ultimate')) {
-      grantUltimateCharge(ctx, e.isBoss ? 25 : e.elite ? 10 : 4.5);
-    }
     ctx.onEnemyKilled(e, effectCtx);
   }
   return dmg;
@@ -230,7 +250,6 @@ export function damagePlayer(ctx: SimContext, rawDmg: number): void {
   p.invulnTimer = 0.54;
   p.hurtFlash = 0.16;
 
-  grantUltimateCharge(ctx, 5);
   ctx.emit({ type: 'sfx', name: 'hurt' });
   ctx.emit({ type: 'shake', mag: 7 });
   ctx.emit({ type: 'text', x: p.x, y: p.y - 26, text: `-${Math.round(finalDmg)}`, color: '#fb7185', size: 17 });

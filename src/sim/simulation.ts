@@ -1,6 +1,5 @@
-import { BASE_HERO } from '../content/hero';
 import { getActDef, getBiomeTheme, getChapterDefForAct } from '../content/registry/actRegistry';
-import { getTacticalSkill } from '../content/skills/skills';
+import { getUltimateSkill } from '../content/skills/skills';
 import { AIHost, EnemyEntity } from './ai/brains';
 import { ObjectPool } from './core/pool';
 import { SeededRNG } from './core/rng';
@@ -53,6 +52,7 @@ import {
   stepSpawnPortals,
 } from './systems/roomDirector';
 import {
+  BurningGroundEntity,
   ChestEntity,
   clamp,
   CrateEntity,
@@ -70,13 +70,14 @@ import {
   SpawnPortal,
   ZoneEntity,
 } from './systems/simContext';
-import { performTacticalSkill, performUltimateSkill, stepActiveSkills } from './systems/skillSystem';
+import { performFixedSkill, performUltimateSkill, stepActiveSkills } from './systems/skillSystem';
 import { stepTown } from './systems/townSystem';
-import { performWeaponAttack, startGunReload } from './systems/weaponSystem';
+import { performWeaponAttack, stepStaffCharge } from './systems/weaponSystem';
 import { DungeonRoom, GeneratedFloor, generateLibraryFloor } from './world/dungeonGen';
 import { GeneratedTown, generateTownFromDef } from './world/townGen';
 
 export type {
+  BurningGroundEntity,
   ChestEntity,
   CrateEntity,
   EnemyProjectile,
@@ -124,6 +125,7 @@ export class GameSimulation implements AIHost, SimContext {
   zones: ZoneEntity[] = [];
   gravityWells: GravityWellEntity[] = [];
   orbitalStrikes: OrbitalStrikeEntity[] = [];
+  burningGrounds: BurningGroundEntity[] = [];
   pickups: PickupEntity[] = [];
   crates: CrateEntity[] = [];
   chests: ChestEntity[] = [];
@@ -214,7 +216,7 @@ export class GameSimulation implements AIHost, SimContext {
   }
 
   private createInitialPlayer(): PlayerState {
-    const skillDef = getTacticalSkill(this.profile.activeSkillId);
+    const ultDef = getUltimateSkill(this.profile.activeUltimateId);
     return {
       x: 560,
       y: 380,
@@ -235,16 +237,12 @@ export class GameSimulation implements AIHost, SimContext {
       comboResetTimer: 0,
       lungeVx: 0,
       lungeVy: 0,
+      staffChargeTimer: 0,
+      staffChargeDuration: 0.16,
+      staffChargePending: false,
       skillCastTimer: 0,
       hp: this.build.stats.maxHp,
       shield: 0,
-      ammo: 12,
-      ammoMax: 12,
-      reloadTimer: 0,
-      reloadDuration: 1.2,
-      mana: BASE_HERO.maxMana,
-      maxMana: BASE_HERO.maxMana,
-      manaWarnCd: 0,
       invulnTimer: 0,
       hurtFlash: 0,
       attackCd: 0,
@@ -253,12 +251,12 @@ export class GameSimulation implements AIHost, SimContext {
       dashTime: 0,
       dashDirX: 1,
       dashDirY: 0,
-      skillCd: 0,
-      skillMaxCd: skillDef.cooldown,
-      ultCharge: 0,
-      chronosDomainTimer: 0,
-      chronosDomainX: 560,
-      chronosDomainY: 380,
+      dashTrailTimer: 0,
+      skillCds: [0, 0, 0],
+      ultCd: 0,
+      ultMaxCd: ultDef.cooldown,
+      frenzyTimer: 0,
+      hitstopEmitCd: 0,
       potionCd: 0,
       orbAngle: 0,
       orbPositions: [],
@@ -314,13 +312,11 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.vy = 0;
     this.player.aimAngle = Math.PI * 0.5;
     this.player.shield = 0;
-    this.player.ammo = 12;
-    this.player.reloadTimer = 0;
-    this.player.mana = BASE_HERO.maxMana;
     this.player.invulnTimer = 0;
     this.player.hurtFlash = 0;
     this.player.dashTime = 0;
     this.player.dashCd = 0;
+    this.player.dashTrailTimer = 0;
     this.player.recoil = 0;
     this.player.muzzleFlash = 0;
     this.player.attackCd = 0;
@@ -329,10 +325,13 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.comboResetTimer = 0;
     this.player.lungeVx = 0;
     this.player.lungeVy = 0;
+    this.player.staffChargeTimer = 0;
+    this.player.staffChargePending = false;
     this.player.skillCastTimer = 0;
-    this.player.skillCd = 0;
-    this.player.ultCharge = 0;
-    this.player.chronosDomainTimer = 0;
+    this.player.skillCds = [0, 0, 0];
+    this.player.ultCd = 0;
+    this.player.frenzyTimer = 0;
+    this.player.hitstopEmitCd = 0;
     this.player.potionCd = 0;
     this.player.orbPositions = [];
     this.pet.x = this.player.x - 36;
@@ -345,7 +344,7 @@ export class GameSimulation implements AIHost, SimContext {
   }
 
   /**
-   * Starts a Chapter 1 Old Library run from an unlocked starting floor (1 / 3 / 5 / 7).
+   * Starts a Chapter 1 Old Library run from an unlocked starting floor (1 / 4 / 8).
    */
   startOldLibraryRun(startFloor = 1, seed?: number): boolean {
     const unlocked = this.profile.ch1UnlockedStartFloors ?? [1];
@@ -366,18 +365,21 @@ export class GameSimulation implements AIHost, SimContext {
 
     this.placePlayerAtFloorSpawn(this.floor);
     this.player.shield = 0;
-    this.player.ammo = 12;
-    this.player.reloadTimer = 0;
-    this.player.mana = BASE_HERO.maxMana;
     this.player.invulnTimer = 0;
     this.player.hurtFlash = 0;
     this.player.dashTime = 0;
     this.player.dashCd = 0;
+    this.player.dashTrailTimer = 0;
     this.player.attackCd = 0;
-    this.player.skillCd = 0;
-    this.player.skillMaxCd = getTacticalSkill(this.profile.activeSkillId).cooldown;
-    this.player.ultCharge = 0;
-    this.player.chronosDomainTimer = 0;
+    this.player.lungeVx = 0;
+    this.player.lungeVy = 0;
+    this.player.staffChargeTimer = 0;
+    this.player.staffChargePending = false;
+    this.player.skillCds = [0, 0, 0];
+    this.player.ultCd = 0;
+    this.player.ultMaxCd = getUltimateSkill(this.profile.activeUltimateId).cooldown;
+    this.player.frenzyTimer = 0;
+    this.player.hitstopEmitCd = 0;
     this.player.potionCd = 0;
 
     this.runLoot = {
@@ -388,6 +390,7 @@ export class GameSimulation implements AIHost, SimContext {
       levelsGained: 0,
       creditsCollected: 0,
       materialsCollected: {},
+      gemsCollected: [],
       kills: 0,
       floorsCleared: 0,
       newlyUnlockedStartFloors: [],
@@ -396,6 +399,7 @@ export class GameSimulation implements AIHost, SimContext {
       extractedCleanly: false,
       lostCredits: 0,
       lostMaterials: {},
+      lostGems: [],
       recentToasts: [],
     };
 
@@ -441,9 +445,8 @@ export class GameSimulation implements AIHost, SimContext {
     this.floor = generateLibraryFloor(nextNum, nextSeed);
     resetRunStateForNextFloor(this.libraryRun, this.floor);
     this.placePlayerAtFloorSpawn(this.floor);
-    this.player.ammo = 12;
-    this.player.reloadTimer = 0;
-    this.player.mana = Math.min(this.player.maxMana, this.player.mana + 35);
+    this.player.staffChargePending = false;
+    this.player.staffChargeTimer = 0;
 
     if (this.runLoot) {
       this.runLoot.reachedFloor = Math.max(this.runLoot.reachedFloor, nextNum);
@@ -473,6 +476,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.zones.length = 0;
     this.gravityWells.length = 0;
     this.orbitalStrikes.length = 0;
+    this.burningGrounds.length = 0;
     this.pickups.length = 0;
     this.crates.length = 0;
     this.chests.length = 0;
@@ -565,36 +569,22 @@ export class GameSimulation implements AIHost, SimContext {
     const p = this.player;
     const grid = this.floor!.grid;
 
-    if (p.invulnTimer > 0) p.invulnTimer -= dt;
-    if (p.hurtFlash > 0) p.hurtFlash -= dt;
-    if (p.dashCd > 0) p.dashCd -= dt;
-    if (p.potionCd > 0) p.potionCd -= dt;
-    if (p.attackCd > 0) p.attackCd -= dt;
-    if (p.manaWarnCd > 0) p.manaWarnCd -= dt;
-    if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 26);
-    if (p.muzzleFlash > 0) p.muzzleFlash -= dt;
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.hurtFlash > 0) p.hurtFlash = Math.max(0, p.hurtFlash - dt);
+    if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+    if (p.potionCd > 0) p.potionCd = Math.max(0, p.potionCd - dt);
+    if (p.attackCd > 0) p.attackCd = Math.max(0, p.attackCd - dt);
+    if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 28);
+    if (p.muzzleFlash > 0) p.muzzleFlash = Math.max(0, p.muzzleFlash - dt);
     if (p.comboResetTimer > 0) {
       p.comboResetTimer -= dt;
       if (p.comboResetTimer <= 0) p.comboStep = 0;
     }
 
-    // Gun reload progression (player can freely move during reload, cannot fire!)
-    if (p.reloadTimer > 0) {
-      p.reloadTimer = Math.max(0, p.reloadTimer - dt);
-      if (p.reloadTimer <= 0) {
-        p.ammo = p.ammoMax;
-        this.emit({ type: 'sfx', name: 'pickup' });
-      }
-    }
-
-    // Staff mana regeneration: exact +10 / sec up to 100 max!
-    if (p.mana < p.maxMana) {
-      p.mana = Math.min(p.maxMana, p.mana + BASE_HERO.manaRegenPerSec * dt);
-    }
-
     if (input.potionPressed) this.tryUsePotion();
-    if (input.reloadPressed) startGunReload(this);
-    if (input.skillPressed) performTacticalSkill(this);
+    if (input.skill1Pressed) performFixedSkill(this, 0);
+    if (input.skill2Pressed) performFixedSkill(this, 1);
+    if (input.skill3Pressed) performFixedSkill(this, 2);
     if (input.ultPressed) performUltimateSkill(this);
 
     if (input.useAimDir && Math.hypot(input.aimDirX, input.aimDirY) > 0.15) {
@@ -613,15 +603,19 @@ export class GameSimulation implements AIHost, SimContext {
     }
     p.facingLeft = Math.cos(p.aimAngle) < 0;
 
+    // Dash (冲刺, NOT roll): along movement direction, 0.3s invuln, 3.0s cooldown, silhouette afterimage trail!
     if (input.dashPressed && p.dashCd <= 0 && p.dashTime <= 0) {
       const mag = Math.hypot(input.moveX, input.moveY);
       const dx = mag > 0.05 ? input.moveX / mag : Math.cos(p.aimAngle);
       const dy = mag > 0.05 ? input.moveY / mag : Math.sin(p.aimAngle);
       p.dashDirX = dx;
       p.dashDirY = dy;
-      p.dashTime = 0.2;
-      p.invulnTimer = Math.max(p.invulnTimer, 0.34);
-      p.dashCd = this.build.stats.dashCd;
+      p.dashTime = 0.22;
+      p.dashTrailTimer = 0;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.3); // Exact 0.3s invulnerability during dash!
+      p.dashCd = this.build.stats.dashCd; // Exact 3.0s cooldown!
+      p.lungeVx = 0;
+      p.lungeVy = 0;
       this.emit({ type: 'sfx', name: 'dash' });
       this.emit({
         type: 'afterimage',
@@ -630,16 +624,31 @@ export class GameSimulation implements AIHost, SimContext {
         scale: this.build.stats.scale,
         flipX: p.facingLeft,
         tint: this.build.visualLoadout.trailColor,
+        yaw: Math.PI * 0.5 - Math.atan2(dy, dx),
       });
     }
 
     let dx = 0;
     let dy = 0;
     if (p.dashTime > 0) {
-      p.dashTime -= dt;
-      const dashSpd = this.build.stats.moveSpeed * 2.8;
+      p.dashTime = Math.max(0, p.dashTime - dt);
+      const dashSpd = this.build.stats.moveSpeed * 2.9;
       dx = p.dashDirX * dashSpd * dt;
       dy = p.dashDirY * dashSpd * dt;
+      // Staggered afterimage silhouettes along dash trajectory!
+      p.dashTrailTimer -= dt;
+      if (p.dashTrailTimer <= 0) {
+        p.dashTrailTimer = 0.045;
+        this.emit({
+          type: 'afterimage',
+          x: p.x,
+          y: p.y,
+          scale: this.build.stats.scale,
+          flipX: p.facingLeft,
+          tint: this.build.visualLoadout.trailColor,
+          yaw: Math.PI * 0.5 - Math.atan2(p.dashDirY, p.dashDirX),
+        });
+      }
     } else {
       const mag = Math.hypot(input.moveX, input.moveY);
       if (mag > 0.05) {
@@ -650,6 +659,17 @@ export class GameSimulation implements AIHost, SimContext {
       } else {
         p.animTimer += dt * 2.2;
       }
+      // Subtle forward attack step for sword slashes
+      if (Math.hypot(p.lungeVx, p.lungeVy) > 5) {
+        dx += p.lungeVx * dt;
+        dy += p.lungeVy * dt;
+        const decay = Math.pow(0.00015, dt);
+        p.lungeVx *= decay;
+        p.lungeVy *= decay;
+      } else {
+        p.lungeVx = 0;
+        p.lungeVy = 0;
+      }
     }
 
     const res = grid.resolveCircleMove(p.x, p.y, dx, dy, p.radius);
@@ -658,8 +678,11 @@ export class GameSimulation implements AIHost, SimContext {
     p.x = res.x;
     p.y = res.y;
 
+    // Complete Staff raise-and-charge orb release when windup finishes
+    stepStaffCharge(this, dt);
+
     const wantsFire = input.fireHeld || (input.autoFire && this.enemies.length > 0);
-    if (wantsFire && p.attackCd <= 0) {
+    if (wantsFire && p.attackCd <= 0 && !p.staffChargePending) {
       performWeaponAttack(this);
     }
   }

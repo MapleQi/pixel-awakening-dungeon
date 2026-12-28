@@ -2174,6 +2174,15 @@ button {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
+.socket-slots-row.single-socket {
+  grid-template-columns: 1fr;
+}
+.sb-single-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 .socket-box {
   padding: 9px 10px;
   border-radius: 3px;
@@ -4227,6 +4236,79 @@ textarea {
   border: 1px solid #d97706;
   border-radius: 2px;
   padding: 1px 6px;
+}
+.wpn-res-badge.gun-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #dbeafe;
+  background: #173452;
+  border: 1px solid #38bdf8;
+  border-radius: 2px;
+  padding: 1px 6px;
+}
+.wpn-res-badge.staff-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ede9fe;
+  background: #362052;
+  border: 1px solid #a78bfa;
+  border-radius: 2px;
+  padding: 1px 6px;
+}
+
+.pc-slot.locked {
+  opacity: 0.56;
+  border-style: dashed;
+  color: #c2aa8b;
+  cursor: not-allowed;
+}
+.vctrl-btn.locked {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.skill-prog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.skill-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 2px;
+  background: var(--leather-well);
+  border: 1.5px solid var(--brass-mid);
+  color: var(--ink-cream);
+}
+.skill-prog-row.locked {
+  background: rgba(46, 29, 19, 0.14);
+  border: 1.5px dashed var(--parch-edge);
+  color: var(--ink-muted);
+}
+.spr-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.spr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.spr-body small {
+  font-size: 10.5px;
+  opacity: 0.9;
+}
+.skill-pick-btn.locked {
+  opacity: 0.56;
+  border-style: dashed;
 }
 
 .wpn-res-bar {

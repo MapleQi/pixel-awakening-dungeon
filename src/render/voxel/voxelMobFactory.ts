@@ -93,7 +93,7 @@ const MATS = {
   whiteGlow: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3c4, emissiveIntensity: 1.4, roughness: 0.15 }),
   glass: new THREE.MeshStandardMaterial({ color: 0xcffafe, transparent: true, opacity: 0.4, roughness: 0.12 }),
   slimeOuter: new THREE.MeshStandardMaterial({ color: 0x4338ca, transparent: true, opacity: 0.72, roughness: 0.18, metalness: 0.1 }),
-  hitFlash: new THREE.MeshBasicMaterial({ color: 0xfff6d6 }),
+  hitFlash: new THREE.MeshBasicMaterial({ color: 0xffffff }),
 };
 
 function attachHitFlashSupport(root: THREE.Group): (active: boolean) => void {

@@ -772,10 +772,17 @@ export class VoxelRenderer {
       this.heroRig.aimYaw = Math.PI * 0.5 - sim.player.aimAngle;
       this.heroRig.attackTimer = sim.player.attackSwingTimer;
       this.heroRig.attackDuration = sim.player.attackDuration;
+      this.heroRig.swingDir = sim.player.attackSwingDir;
       this.heroRig.comboStep = sim.player.comboStep;
       this.heroRig.recoil = sim.player.recoil;
+      this.heroRig.muzzleFlash = sim.player.muzzleFlash;
+      this.heroRig.staffChargeProg =
+        sim.player.staffChargePending && sim.player.staffChargeDuration > 0
+          ? Math.max(0.02, Math.min(1, 1 - sim.player.staffChargeTimer / sim.player.staffChargeDuration))
+          : 0;
       this.heroRig.dashTimer = sim.player.dashTime;
       this.heroRig.skillTimer = sim.player.skillCastTimer;
+      this.heroRig.frenzyActive = sim.player.frenzyTimer > 0;
       this.heroRig.hitFlash = sim.player.hurtFlash;
       this.heroRig.hasShield = sim.player.shield > 1;
       this.heroRig.update(clampedDt, this.elapsedTime, heroCfg);

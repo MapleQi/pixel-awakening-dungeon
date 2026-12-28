@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getItemTemplate, RARITY_META, SLOT_LABELS } from '../../content/items/items';
+import { getItemTemplate, getTierLabel, RARITY_META, SLOT_LABELS } from '../../content/items/items';
 import { getMaterialDef } from '../../content/registry/actRegistry';
 import {
   checkCanAdvanceItem,
@@ -102,7 +102,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                       </div>
                       <div className="gr-info">
                         <span style={{ color: isSel ? rMeta.color : rMeta.inkColor }}>
-                          <span className={`rarity-badge r-badge-${item.rarity}`}>{rMeta.name}</span>{' '}
+                          <span className={`rarity-badge r-badge-${item.rarity}`}>{getTierLabel(item.tier)}</span>{' '}
                           {equipped ? '[穿] ' : '[备] '}
                           {item.name}
                         </span>
@@ -140,7 +140,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                             {nextTpl ? ` ⟶ ${nextTpl.name} +0` : '（已是二阶装备）'}
                           </div>
                           <div className="fs-sub">
-                            进阶后强化清零，二阶基础数值高于一阶 +20；原有宝石自动继承并解锁第 2 孔位！
+                            武器与装备共八章八阶（每章一阶）；进阶后强化清零，二阶基础双属性均高于一阶 +20，原镶嵌宝石完整继承！
                           </div>
                         </div>
                       </div>
@@ -161,14 +161,14 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
 
                         {nextPreview && (
                           <div className="ac-box next">
-                            <div className="ac-title">进阶后：{nextPreview.name} +0（2 孔）</div>
+                            <div className="ac-title">进阶后：{nextPreview.name} +0（二阶）</div>
                             <div className="idc-stats">
                               {formatItemSummaryStats(nextPreview).map((s, i) => (
                                 <span key={i} className="base-st">
                                   {s.label} {s.valueText}
                                 </span>
                               ))}
-                              <span className="affix-st">继承当前 {activeItem.sockets.filter(Boolean).length} 颗宝石</span>
+                              <span className="affix-st">完整继承原孔位宝石（每件 1 孔共 6 孔）</span>
                             </div>
                           </div>
                         )}
@@ -208,7 +208,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                           </button>
                         </>
                       ) : (
-                        <div className="empty-hint">该装备已完成第一章进阶，当前版本二阶装备暂不开放三阶。</div>
+                        <div className="empty-hint">该装备已完成第一章进阶至二阶（全八章八阶，三至八阶随后续章节开放）。</div>
                       )}
                     </div>
                   );

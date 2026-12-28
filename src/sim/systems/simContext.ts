@@ -15,6 +15,7 @@ import {
   BiomeThemeDef,
   BuildSummary,
   ChapterDef,
+  GemColor,
   LibraryRunState,
   RpgSaveProfile,
   RunLootTracker,
@@ -84,6 +85,20 @@ export interface OrbitalStrikeEntity {
   maxDelay: number;
   damage: number;
   wardBreak: number;
+  leavesBurningGround?: boolean;
+  burnGroundDuration?: number;
+  burnGroundDps?: number;
+}
+
+export interface BurningGroundEntity {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  tickCd: number;
+  damagePerTick: number;
 }
 
 export interface PickupEntity {
@@ -95,6 +110,8 @@ export interface PickupEntity {
   vy: number;
   value: number;
   materialId?: string;
+  gemColor?: GemColor;
+  gemTier?: number;
   rarity?: ItemRarity;
   label?: string;
   life: number;
@@ -176,32 +193,32 @@ export interface PlayerState {
   comboResetTimer: number;
   lungeVx: number;
   lungeVy: number;
+  /** Staff raise-and-charge orb windup before releasing projectile */
+  staffChargeTimer: number;
+  staffChargeDuration: number;
+  staffChargePending: boolean;
   skillCastTimer: number;
   hp: number;
   shield: number;
-  /** Gun magazine (12) & reload timer (1.2s, movable, cannot shoot) */
-  ammo: number;
-  ammoMax: number;
-  reloadTimer: number;
-  reloadDuration: number;
-  /** Staff mana pool (100 max, 10/s regen, 20 cost per shot) */
-  mana: number;
-  maxMana: number;
-  manaWarnCd: number;
   invulnTimer: number;
   hurtFlash: number;
   attackCd: number;
   attackCounter: number;
+  /** Dash (NOT roll): move-direction sprint, 0.3s invuln, 3.0s CD, afterimage trail */
   dashCd: number;
   dashTime: number;
   dashDirX: number;
   dashDirY: number;
-  skillCd: number;
-  skillMaxCd: number;
-  ultCharge: number;
-  chronosDomainTimer: number;
-  chronosDomainX: number;
-  chronosDomainY: number;
+  dashTrailTimer: number;
+  /** Cooldowns for the 3 fixed progressive skills (8s / 12s / 20s) */
+  skillCds: [number, number, number];
+  /** Cooldown-based ultimate (45s, NO energy/charge bar!) */
+  ultCd: number;
+  ultMaxCd: number;
+  /** Skill 3 Starlight Frenzy active timer (5s double attack speed & double damage) */
+  frenzyTimer: number;
+  /** Rate limiter for 0.03s impact hitstop */
+  hitstopEmitCd: number;
   potionCd: number;
   orbAngle: number;
   orbPositions: OrbPosition[];
@@ -243,6 +260,7 @@ export interface SimContext {
   zones: ZoneEntity[];
   gravityWells: GravityWellEntity[];
   orbitalStrikes: OrbitalStrikeEntity[];
+  burningGrounds: BurningGroundEntity[];
   pickups: PickupEntity[];
   crates: CrateEntity[];
   chests: ChestEntity[];

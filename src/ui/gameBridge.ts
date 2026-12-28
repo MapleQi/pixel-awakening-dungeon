@@ -1,6 +1,6 @@
 import { AudioEngine } from '../audio/audioEngine';
 import { advanceItemAtBaron, buyStarterWeaponFromBaron } from '../content/shop/gearShop';
-import { getTacticalSkill, getUltimateSkill } from '../content/skills/skills';
+import { getUltimateSkill, isUltimateSkillUnlocked } from '../content/skills/skills';
 import { InputManager } from '../platform/inputManager';
 import { SaveManager } from '../platform/saveManager';
 import { McSkinPresetId } from '../render/voxel/mcSkinLoader';
@@ -28,7 +28,6 @@ import {
   FloorTransitionBanner,
   GemColor,
   RunLootTracker,
-  TacticalSkillId,
   UltimateSkillId,
 } from '../sim/rpg/types';
 import { GameSimulation } from '../sim/simulation';
@@ -236,7 +235,7 @@ export class GameBridge {
     if (this.sim.extractFromDungeon()) {
       this.notify();
     } else {
-      this.showToast('仅在第 2 / 4 / 6 层肃清本层全部敌人后可安全撤离！', false);
+      this.showToast('仅在第 4 / 8 层肃清本层全部敌人后可安全撤离！', false);
     }
   }
 
@@ -311,20 +310,17 @@ export class GameBridge {
   }
 
   // ==================== SKILLS, STATS, SHOP, QUESTS, SETTINGS ====================
-  setActiveSkill(skillId: TacticalSkillId): void {
-    this.sim.profile.activeSkillId = skillId;
-    this.sim.player.skillMaxCd = getTacticalSkill(skillId).cooldown;
-    this.audio.play('pickup');
-    this.save.save();
-    this.showToast(`已装备战术技：【${getTacticalSkill(skillId).name}】`, true);
-    this.notify();
-  }
-
   setActiveUltimate(ultId: UltimateSkillId): void {
+    const ult = getUltimateSkill(ultId);
+    if (!isUltimateSkillUnlocked(this.sim.profile, ultId)) {
+      this.showToast(`【${ult.name}】未解锁：${ult.unlockHint}`, false);
+      return;
+    }
     this.sim.profile.activeUltimateId = ultId;
+    this.sim.player.ultMaxCd = ult.cooldown;
     this.audio.play('pickup');
     this.save.save();
-    this.showToast(`已装备终极奥义：【${getUltimateSkill(ultId).name}】`, true);
+    this.showToast(`已装备大招：【${ult.name}】`, true);
     this.notify();
   }
 

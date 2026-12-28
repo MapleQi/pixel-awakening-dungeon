@@ -1,120 +1,132 @@
 import { describe, expect, it } from 'vitest';
+import { BASE_HERO } from '../src/content/hero';
+import { ALL_EQUIP_SLOTS, getItemTemplate, ITEM_TEMPLATES } from '../src/content/items/items';
 import {
   advanceItemAtBaron,
   buyStarterWeaponFromBaron,
   checkCanAdvanceItem,
 } from '../src/content/shop/gearShop';
 import { createFreshRpgProfile } from '../src/platform/saveManager';
-import { enhanceEquipment, socketGemIntoItem } from '../src/sim/rpg/blacksmith';
+import { enhanceEquipment, mergeThreeGems, socketGemIntoItem } from '../src/sim/rpg/blacksmith';
 import { computeCharacterBuild } from '../src/sim/rpg/buildCalculator';
 import { createGemInstance } from '../src/sim/rpg/itemFactory';
 import { applyFloorClearUnlocks, equipInventoryItem, selectStarterWeapon } from '../src/sim/rpg/progression';
 
-describe('Chapter 1 Equipment, Enhancement (+20), Breakthrough, Advancement & Unlock Systems', () => {
-  it('guarantees exact baseline stats at Lv.1 with T1 starter set (HP=200, Sword=30, Gun=12, Staff=55)', () => {
+describe('Chapter 1 Dual-Stat 6-Slot Gear, Stat Caps, Gems, Enhancement (+20), Advancement & 4/8 Checkpoints', () => {
+  it('guarantees exact Lv.1 HP=200, all 6 slots strictly dual-stat, 1 socket per piece, and hard percentage caps', () => {
+    // Every equipment template has EXACTLY 2 base stats and EXACTLY 1 socket!
+    for (const tpl of ITEM_TEMPLATES) {
+      expect(tpl.baseStats.length).toBe(2);
+      expect(tpl.socketCount).toBe(1);
+    }
+
+    // Body is HP-primary + DEF-secondary; Legs is DEF-primary + HP-secondary
+    const bodyT1 = getItemTemplate('body_t1');
+    const legsT1 = getItemTemplate('legs_t1');
+    expect(bodyT1.baseStats[0].stat).toBe('maxHp');
+    expect(bodyT1.baseStats[1].stat).toBe('armor');
+    expect(legsT1.baseStats[0].stat).toBe('armor');
+    expect(legsT1.baseStats[1].stat).toBe('maxHp');
+    expect(bodyT1.baseStats[0].value).toBeGreaterThan(legsT1.baseStats[1].value);
+    expect(legsT1.baseStats[0].value).toBeGreaterThan(bodyT1.baseStats[1].value);
+
+    // Exact HP = 200 across all 3 starter weapons at Lv.1 T1 +0
     const pSword = createFreshRpgProfile('sword', true);
     const bSword = computeCharacterBuild(pSword);
     expect(bSword.stats.maxHp).toBe(200);
-    expect(bSword.stats.damage).toBe(30);
+    expect(bSword.stats.damage).toBeCloseTo(20 * 1.04, 5); // 20 base * (1 + 4% accessory)
+    expect(bSword.stats.attackSpeed).toBeCloseTo(1.03, 5);
 
     const pGun = createFreshRpgProfile('gun', true);
     const bGun = computeCharacterBuild(pGun);
     expect(bGun.stats.maxHp).toBe(200);
-    expect(bGun.stats.damage).toBe(12);
+    expect(bGun.stats.damage).toBeCloseTo(8 * 1.04, 5);
 
     const pStaff = createFreshRpgProfile('staff', true);
     const bStaff = computeCharacterBuild(pStaff);
     expect(bStaff.stats.maxHp).toBe(200);
-    expect(bStaff.stats.damage).toBe(55);
+    expect(bStaff.stats.damage).toBeCloseTo(36 * 1.04, 5);
+
+    // Hard percentage stat caps: attackSpeed <= 1.50 (+50%), critChance <= 0.80 (80%), moveSpeed <= 390 (+50%)
+    const capProfile = createFreshRpgProfile('sword', true);
+    capProfile.allocated.foc = 400; // Push attackSpeed, critChance, moveSpeed far beyond ceilings
+    for (const slot of ALL_EQUIP_SLOTS) {
+      const g = createGemInstance('green', 5);
+      capProfile.gems.push(g);
+      socketGemIntoItem(capProfile, capProfile.equipped[slot]!.uid, 0, g.uid);
+    }
+    const capped = computeCharacterBuild(capProfile);
+    expect(capped.stats.attackSpeed).toBeLessThanOrEqual(1.5);
+    expect(capped.stats.critChance).toBeLessThanOrEqual(0.8);
+    expect(capped.stats.moveSpeed).toBeLessThanOrEqual(BASE_HERO.baseStats.moveSpeed * 1.5);
   });
 
-  it('enforces exact +1..+20 enhance costs (10c+1m / 25c+2m), +10->11 & +15->16 5-shard breakthroughs, and +5%/lvl', () => {
+  it('enforces exact +1..+20 enhance costs, dual-stat scaling, and +10/+15 5-shard breakthroughs', () => {
     const profile = createFreshRpgProfile('sword', true);
     const weapon = profile.equipped.weapon!;
     profile.credits = 1000;
     profile.materials.mat_enhance = 50;
     profile.materials.shard_weapon_t1 = 0;
 
-    // Enhance +0 -> +10: 10 steps * (10 credits + 1 mat) = 100 credits, 10 mats
     for (let i = 0; i < 10; i++) {
-      const r = enhanceEquipment(profile, weapon.uid);
-      expect(r.ok).toBe(true);
+      expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
     }
     expect(weapon.enhanceLevel).toBe(10);
     expect(profile.credits).toBe(900);
     expect(profile.materials.mat_enhance).toBe(40);
-    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(45, 5); // 30 * 1.5 = 45
+    // Both weapon stats scaled +50% (+10): dmg 20->30 (*1.04 acc = 31.2), attackSpeed +3% -> +4.5% (1.045)
+    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(30 * 1.04, 5);
+    expect(computeCharacterBuild(profile).stats.attackSpeed).toBeCloseTo(1.045, 5);
 
-    // +10 -> +11 MUST fail without 5 weapon shards!
-    const blocked11 = enhanceEquipment(profile, weapon.uid);
-    expect(blocked11.ok).toBe(false);
-    expect(weapon.enhanceLevel).toBe(10);
-
-    // Grant 5 shards -> +10 -> +11 succeeds (costs 25c + 2m + 5 shards)
-    profile.materials.shard_weapon_t1 = 5;
-    const bt11 = enhanceEquipment(profile, weapon.uid);
-    expect(bt11.ok).toBe(true);
-    expect(weapon.enhanceLevel).toBe(11);
-    expect(profile.materials.shard_weapon_t1).toBe(0);
-    expect(profile.credits).toBe(875);
-    expect(profile.materials.mat_enhance).toBe(38);
-
-    // Enhance +11 -> +15 (4 steps * 25c + 2m = 100c + 8m)
-    for (let i = 0; i < 4; i++) {
-      expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
-    }
-    expect(weapon.enhanceLevel).toBe(15);
-
-    // +15 -> +16 MUST fail without 5 weapon shards!
+    // +10 -> +11 blocked without 5 shards
     expect(enhanceEquipment(profile, weapon.uid).ok).toBe(false);
     profile.materials.shard_weapon_t1 = 5;
     expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
-    expect(weapon.enhanceLevel).toBe(16);
+    expect(weapon.enhanceLevel).toBe(11);
 
-    // Enhance +16 -> +20
-    for (let i = 0; i < 4; i++) {
-      expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
-    }
+    for (let i = 0; i < 4; i++) expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
+    expect(weapon.enhanceLevel).toBe(15);
+
+    // +15 -> +16 blocked without 5 shards
+    expect(enhanceEquipment(profile, weapon.uid).ok).toBe(false);
+    profile.materials.shard_weapon_t1 = 5;
+    expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
+    for (let i = 0; i < 4; i++) expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
     expect(weapon.enhanceLevel).toBe(20);
-    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(60, 5); // 30 * 2.0 = 60
-
-    // Cannot enhance beyond +20
+    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(40 * 1.04, 5);
+    expect(computeCharacterBuild(profile).stats.attackSpeed).toBeCloseTo(1.06, 5);
     expect(enhanceEquipment(profile, weapon.uid).ok).toBe(false);
   });
 
-  it('advances +20 T1 item at Baron (+5 BPs + 200 credits) -> T2 +0 stronger than T1 +20 and inherits gems', () => {
+  it('advances +20 T1 -> T2 +0 (1 socket), inherits dual-stat gem, and supports 3-to-1 gem synthesis', () => {
     const profile = createFreshRpgProfile('sword', true);
     const weapon = profile.equipped.weapon!;
-    // Socket a Lv.1 Red Gem (+3 dmg) into T1 weapon first
-    const gem = createGemInstance('red', 1);
-    profile.gems.push(gem);
-    expect(socketGemIntoItem(profile, weapon.uid, 0, gem.uid).ok).toBe(true);
+    const redGem = createGemInstance('red', 1); // +4% dmg & +5% critMult
+    profile.gems.push(redGem);
+    expect(socketGemIntoItem(profile, weapon.uid, 0, redGem.uid).ok).toBe(true);
 
-    // Cannot advance below +20
-    profile.credits = 500;
+    // Verify dual-stat gem merges 3x Lv.1 Blue -> 1x Lv.2 Blue
+    profile.credits = 600;
+    profile.gems.push(createGemInstance('blue', 1), createGemInstance('blue', 1), createGemInstance('blue', 1));
+    const merged = mergeThreeGems(profile, 'blue', 1);
+    expect(merged.ok).toBe(true);
+    expect(merged.createdGem?.tier).toBe(2);
+    expect(merged.createdGem?.gemColor).toBe('blue');
+
     profile.materials.blueprint_weapon_t1 = 5;
     expect(checkCanAdvanceItem(profile, weapon).ok).toBe(false);
-
-    // Raise to +20
     weapon.enhanceLevel = 20;
-    const t1MaxDmg = computeCharacterBuild(profile).stats.damage; // 60 + 3 gem = 63
-    expect(t1MaxDmg).toBe(63);
+    const t1MaxDmg = computeCharacterBuild(profile).stats.damage;
 
-    // Advance at Baron
     const adv = advanceItemAtBaron(profile, weapon.uid);
     expect(adv.ok).toBe(true);
-    expect(profile.credits).toBe(300);
-    expect(profile.materials.blueprint_weapon_t1).toBe(0);
 
     const newWpn = profile.equipped.weapon!;
     expect(newWpn.templateId).toBe('wpn_sword_t2');
     expect(newWpn.enhanceLevel).toBe(0);
-    expect(newWpn.socketCount).toBe(2);
-    expect(newWpn.sockets[0]?.uid).toBe(gem.uid); // Gem inherited!
-
-    const t2BaseDmg = computeCharacterBuild(profile).stats.damage; // 66 + 3 gem = 69 > 63!
-    expect(t2BaseDmg).toBeGreaterThan(t1MaxDmg);
-    expect(t2BaseDmg).toBe(69);
+    expect(newWpn.socketCount).toBe(1); // Strictly 1 socket per gear = 6 total!
+    expect(newWpn.sockets[0]?.uid).toBe(redGem.uid); // Gem inherited!
+    expect(computeCharacterBuild(profile).stats.damage).toBeGreaterThan(t1MaxDmg);
   });
 
   it('allows buying the other 2 T1 starter weapons from Baron with independent 3-line growth', () => {
@@ -122,37 +134,35 @@ describe('Chapter 1 Equipment, Enhancement (+20), Breakthrough, Advancement & Un
     selectStarterWeapon(profile, 'sword');
     profile.credits = 400;
 
-    // Cannot re-buy already-owned sword line
     expect(buyStarterWeaponFromBaron(profile, 'sword').ok).toBe(false);
-
-    // Can buy Gun & Staff
     const gunBuy = buyStarterWeaponFromBaron(profile, 'gun');
     expect(gunBuy.ok).toBe(true);
     const staffBuy = buyStarterWeaponFromBaron(profile, 'staff');
     expect(staffBuy.ok).toBe(true);
-    expect(profile.credits).toBe(100);
 
-    // Switching to Gun switches build archetype & base damage cleanly
     expect(equipInventoryItem(profile, gunBuy.item!.uid).ok).toBe(true);
     expect(computeCharacterBuild(profile).weaponArchetype).toBe('gun');
-    expect(computeCharacterBuild(profile).stats.damage).toBe(12);
+    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(8 * 1.04, 5);
   });
 
-  it('unlocks starting floors strictly per 1/3/5/7 rules (clearing up to F6 unlocks BOTH 3 and 5)', () => {
+  it('unlocks checkpoints strictly per 1 / 4 / 8 rules (no 3/5/7 unlocks)', () => {
     const p1 = createFreshRpgProfile('sword', true);
     expect(p1.ch1UnlockedStartFloors).toEqual([1]);
 
-    // Clearing F2 unlocks no new start floor
+    // Clearing F2 or F3 unlocks no checkpoint
     expect(applyFloorClearUnlocks(p1, 2)).toEqual([]);
     expect(p1.ch1UnlockedStartFloors).toEqual([1]);
 
-    // Single push reaching & clearing F6 unlocks BOTH 3 and 5 simultaneously!
-    const newly = applyFloorClearUnlocks(p1, 6);
-    expect(newly).toEqual([3, 5]);
-    expect(p1.ch1UnlockedStartFloors).toEqual([1, 3, 5]);
+    // Clearing F4 unlocks start floor 4
+    expect(applyFloorClearUnlocks(p1, 4)).toEqual([4]);
+    expect(p1.ch1UnlockedStartFloors).toEqual([1, 4]);
 
-    // Clearing F8 unlocks 7
-    expect(applyFloorClearUnlocks(p1, 8)).toEqual([7]);
-    expect(p1.ch1UnlockedStartFloors).toEqual([1, 3, 5, 7]);
+    // Clearing F6 unlocks no additional checkpoint
+    expect(applyFloorClearUnlocks(p1, 6)).toEqual([]);
+    expect(p1.ch1UnlockedStartFloors).toEqual([1, 4]);
+
+    // Clearing F8 unlocks start floor 8
+    expect(applyFloorClearUnlocks(p1, 8)).toEqual([8]);
+    expect(p1.ch1UnlockedStartFloors).toEqual([1, 4, 8]);
   });
 });

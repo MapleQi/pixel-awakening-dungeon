@@ -11,14 +11,15 @@ export interface InputCallbacks {
 
 /**
  * Dual-Mode Adaptive Input Manager:
- * - Desktop: WASD + Mouse Aim/LMB + Space/RMB Dash + Q Potion + E Interact + F AutoFire + C/B Character Bag
- * - Mobile Landscape: Seamless Virtual Left Stick + Right Attack (Smart Auto-Aim + Drag Aim) + Dash/Potion/Interact
+ * - Desktop: WASD + Mouse Aim/LMB + Space Dash + 1/Shift/RMB Skill1 + 2 Skill2 + 3 Skill3 + T/4 Ult + Q Potion + E Interact + F AutoFire (default OFF) + C/B Character
+ * - Mobile Landscape: Floating Left Stick + Right Attack + Dash/Skills/Ult/Potion/Interact
  */
 export class InputManager {
   private readonly keys = new Set<string>();
   private dashBufferSec = 0;
-  private reloadBufferSec = 0;
-  private skillBufferSec = 0;
+  private skill1BufferSec = 0;
+  private skill2BufferSec = 0;
+  private skill3BufferSec = 0;
   private ultBufferSec = 0;
   private interactBufferSec = 0;
   private potionBufferSec = 0;
@@ -38,7 +39,6 @@ export class InputManager {
   private vUseAimDir = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly cb: InputCallbacks) {
-    // Detect coarse pointer on initial boot so mobile immediately displays touch controls
     if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
       this.isTouchMode = true;
     }
@@ -52,7 +52,6 @@ export class InputManager {
     }
   }
 
-  // Virtual touch hooks called by Mobile Landscape UI
   setVirtualMove(x: number, y: number): void {
     this.setTouchMode(true);
     this.cb.onUserGesture();
@@ -75,40 +74,33 @@ export class InputManager {
     this.dashBufferSec = 0.16;
   }
 
-  triggerVirtualReload(): void {
-    this.setTouchMode(true);
+  triggerVirtualSkill(slotIdx: 0 | 1 | 2 = 0): void {
     this.cb.onUserGesture();
-    this.reloadBufferSec = 0.16;
-  }
-
-  triggerVirtualSkill(): void {
-    this.setTouchMode(true);
-    this.cb.onUserGesture();
-    this.skillBufferSec = 0.16;
+    if (slotIdx === 0) this.skill1BufferSec = 0.16;
+    else if (slotIdx === 1) this.skill2BufferSec = 0.16;
+    else this.skill3BufferSec = 0.16;
   }
 
   triggerVirtualUlt(): void {
-    this.setTouchMode(true);
     this.cb.onUserGesture();
     this.ultBufferSec = 0.18;
   }
 
   triggerVirtualPotion(): void {
-    this.setTouchMode(true);
     this.cb.onUserGesture();
     this.potionBufferSec = 0.16;
   }
 
   triggerVirtualInteract(): void {
-    this.setTouchMode(true);
     this.cb.onUserGesture();
     this.interactBufferSec = 0.18;
   }
 
   clearBuffers(): void {
     this.dashBufferSec = 0;
-    this.reloadBufferSec = 0;
-    this.skillBufferSec = 0;
+    this.skill1BufferSec = 0;
+    this.skill2BufferSec = 0;
+    this.skill3BufferSec = 0;
     this.ultBufferSec = 0;
     this.interactBufferSec = 0;
     this.potionBufferSec = 0;
@@ -120,7 +112,6 @@ export class InputManager {
 
   private bind(): void {
     window.addEventListener('keydown', (e) => {
-      // Ignore keyboard shortcuts while typing inside an input/textarea (e.g. Save Import box)
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -149,10 +140,15 @@ export class InputManager {
         this.dashBufferSec = 0.15;
       } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Digit1') {
         e.preventDefault();
-        this.skillBufferSec = 0.16;
-      } else if (e.code === 'KeyR') {
-        this.reloadBufferSec = 0.16;
-      } else if (e.code === 'KeyT' || e.code === 'Digit2') {
+        this.skill1BufferSec = 0.16;
+      } else if (e.code === 'Digit2') {
+        e.preventDefault();
+        this.skill2BufferSec = 0.16;
+      } else if (e.code === 'Digit3') {
+        e.preventDefault();
+        this.skill3BufferSec = 0.16;
+      } else if (e.code === 'KeyT' || e.code === 'Digit4') {
+        e.preventDefault();
         this.ultBufferSec = 0.18;
       } else if (e.code === 'KeyE') {
         this.interactBufferSec = 0.18;
@@ -189,7 +185,7 @@ export class InputManager {
         this.mouseDown = true;
       } else if (e.button === 2) {
         e.preventDefault();
-        this.skillBufferSec = 0.16;
+        this.skill1BufferSec = 0.16;
       }
     });
 
@@ -232,8 +228,9 @@ export class InputManager {
         fireHeld: false,
         autoFire: false,
         dashPressed: false,
-        reloadPressed: false,
-        skillPressed: false,
+        skill1Pressed: false,
+        skill2Pressed: false,
+        skill3Pressed: false,
         ultPressed: false,
         interactPressed: false,
         potionPressed: false,
@@ -248,16 +245,17 @@ export class InputManager {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
 
     const dashPressed = this.dashBufferSec > 0;
-    const reloadPressed = this.reloadBufferSec > 0;
-    const skillPressed = this.skillBufferSec > 0;
+    const skill1Pressed = this.skill1BufferSec > 0;
+    const skill2Pressed = this.skill2BufferSec > 0;
+    const skill3Pressed = this.skill3BufferSec > 0;
     const ultPressed = this.ultBufferSec > 0;
     const interactPressed = this.interactBufferSec > 0;
     const potionPressed = this.potionBufferSec > 0;
     this.dashBufferSec = Math.max(0, this.dashBufferSec - dt);
-    this.reloadBufferSec = 0;
-    this.skillBufferSec = 0;
+    this.skill1BufferSec = 0;
+    this.skill2BufferSec = 0;
+    this.skill3BufferSec = 0;
     this.ultBufferSec = 0;
-    // One-shot consume on interact so buffered E / touch tap can never fire twice
     this.interactBufferSec = 0;
     this.potionBufferSec = Math.max(0, this.potionBufferSec - dt);
 
@@ -273,8 +271,9 @@ export class InputManager {
       fireHeld: this.mouseDown || this.vFireHeld,
       autoFire: this.autoFire,
       dashPressed,
-      reloadPressed,
-      skillPressed,
+      skill1Pressed,
+      skill2Pressed,
+      skill3Pressed,
       ultPressed,
       interactPressed,
       potionPressed,

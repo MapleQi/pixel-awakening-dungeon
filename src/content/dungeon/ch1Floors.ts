@@ -2,8 +2,8 @@
  * Handcrafted 8-Floor Linear Old Library Layouts (Chapter 1 Benchmark):
  * - West -> East progression along corridors + bookshelf alcoves + end staircase
  * - Segmented enemy triggers as player advances down each wing
- * - Extraction beacons at the end of Floors 2, 4, and 6
- * - Starting floors: 1 (default), 3 (after F4), 5 (after F6), 7 (after F8)
+ * - Checkpoints & Extraction beacons strictly on Floors 4 and 8
+ * - Starting floors: 1 (default), 4 (after clearing F4), 8 (after clearing F8)
  * - Mini-Boss (目录管理员) strictly on Floor 4; Final Boss (未完结古籍魔导书) strictly on Floor 8
  */
 
@@ -36,7 +36,7 @@ export interface Ch1FloorDef {
   rows: number;
   spawnTile: { tx: number; ty: number };
   stairsTile: { tx: number; ty: number };
-  /** Present strictly on Floors 2, 4, and 6 */
+  /** Present strictly on Floors 4 and 8 */
   extractTile: { tx: number; ty: number } | null;
   hasExtractionPoint: boolean;
   isMiniBossFloor?: boolean;
@@ -55,13 +55,12 @@ export interface Ch1FloorDef {
 }
 
 export const CH1_TOTAL_FLOORS = 8;
-export const CH1_START_FLOORS = [1, 3, 5, 7] as const;
+export const CH1_START_FLOORS = [1, 4, 8] as const;
 
 export function getUnlockedStartFloorsForMaxCleared(maxClearedFloor: number): number[] {
   const out = [1];
-  if (maxClearedFloor >= 4) out.push(3);
-  if (maxClearedFloor >= 6) out.push(5);
-  if (maxClearedFloor >= 8) out.push(7);
+  if (maxClearedFloor >= 4) out.push(4);
+  if (maxClearedFloor >= 8) out.push(8);
   return out;
 }
 
@@ -110,7 +109,7 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
       {
         id: 2,
         triggerTileX: 20.5,
-        bannerText: '第二段书架隔间：纸页小鬼从两侧涌出，善用 Space 翻滚走位！',
+        bannerText: '第二段书架隔间：纸页小鬼从两侧涌出，善用 Space 冲刺无敌躲避！',
         spawns: [
           { defId: 'paper_imp', tx: 26, ty: 6 },
           { defId: 'paper_imp', tx: 27, ty: 8 },
@@ -135,17 +134,17 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     ],
   },
 
-  // ==================== FLOOR 2: 阅览区 (9 小鬼 + 6 墨水喷吐者 = 15 只，打完可撤离) ====================
+  // ==================== FLOOR 2: 阅览区 (9 小鬼 + 6 墨水喷吐者 = 15 只) ====================
   {
     floor: 2,
     name: '第 2 层 · 阅览区',
-    subtitle: '小鬼与书架后的墨水喷吐者协同压制 · 打完激活撤离点',
+    subtitle: '小鬼与书架后的墨水喷吐者协同压制',
     cols: 54,
     rows: 16,
     spawnTile: { tx: 4, ty: 8 },
-    stairsTile: { tx: 50, ty: 6 },
-    extractTile: { tx: 50, ty: 10 },
-    hasExtractionPoint: true,
+    stairsTile: { tx: 50, ty: 8 },
+    extractTile: null,
+    hasExtractionPoint: false,
     creditRewardMult: 1.0,
     floorRects: [
       { x0: 2, y0: 6, x1: 51, y1: 10 }, // Central aisle
@@ -191,7 +190,7 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
       {
         id: 3,
         triggerTileX: 35.5,
-        bannerText: '东翼阅览区：清完即可在尽头撤离或继续深入第 3 层！',
+        bannerText: '东翼阅览区：清完即可经尽头楼梯迈向第 3 层书架迷宫！',
         spawns: [
           { defId: 'paper_imp', tx: 39, ty: 7 },
           { defId: 'paper_imp', tx: 39, ty: 9 },
@@ -271,11 +270,11 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     ],
   },
 
-  // ==================== FLOOR 4: 目录大厅 (5 前锋 + 小 Boss 目录管理员，掉强化碎片 + 撤离点) ====================
+  // ==================== FLOOR 4: 目录大厅 (5 前锋 + 小 Boss 目录管理员，掉强化碎片 + 撤离点/存档点) ====================
   {
     floor: 4,
     name: '第 4 层 · 目录大厅',
-    subtitle: '小 Boss【目录管理员】镇守 · 掉落一阶强化碎片 · 打通解锁 3 层起点',
+    subtitle: '小 Boss【目录管理员】镇守 · 掉落碎片与宝石 · 打通解锁 4 层起点与撤离点',
     cols: 46,
     rows: 18,
     spawnTile: { tx: 4, ty: 9 },
@@ -385,17 +384,17 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     ],
   },
 
-  // ==================== FLOOR 6: 墨水回廊 (6 小鬼 + 11 喷吐者 = 17 只，弹幕最密 + 撤离点) ====================
+  // ==================== FLOOR 6: 墨水回廊 (6 小鬼 + 11 喷吐者 = 17 只，弹幕最密) ====================
   {
     floor: 6,
     name: '第 6 层 · 墨水回廊',
-    subtitle: '喷吐者翻倍与小鬼群交织 · 弹幕密度最高 · 打通解锁 5 层起点',
+    subtitle: '喷吐者翻倍与小鬼群交织 · 弹幕密度最高',
     cols: 56,
     rows: 18,
     spawnTile: { tx: 4, ty: 9 },
-    stairsTile: { tx: 52, ty: 7 },
-    extractTile: { tx: 52, ty: 11 },
-    hasExtractionPoint: true,
+    stairsTile: { tx: 52, ty: 9 },
+    extractTile: null,
+    hasExtractionPoint: false,
     creditRewardMult: 1.3,
     floorRects: [
       { x0: 2, y0: 5, x1: 50, y1: 13 }, // Long wide bullet-hell ink colonnade
@@ -416,7 +415,7 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
       {
         id: 1,
         triggerTileX: 7.5,
-        bannerText: '墨水回廊：大量墨水喷吐者列阵，善用书架掩体与翻滚穿弹！',
+        bannerText: '墨水回廊：大量墨水喷吐者列阵，善用书架掩体与冲刺穿弹！',
         spawns: [
           { defId: 'paper_imp', tx: 11, ty: 8 },
           { defId: 'paper_imp', tx: 11, ty: 10 },
@@ -440,7 +439,7 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
       {
         id: 3,
         triggerTileX: 33,
-        bannerText: '回廊深处：突破最后一道墨弹火网即可抵达第 6 层撤离阵！',
+        bannerText: '回廊深处：突破最后一道墨弹火网即可踏入第 7 层守卫长廊！',
         spawns: [
           { defId: 'paper_imp', tx: 39, ty: 8 },
           { defId: 'paper_imp', tx: 39, ty: 10 },
@@ -520,17 +519,17 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     ],
   },
 
-  // ==================== FLOOR 8: 古籍密室 (大 Boss 未完结古籍魔导书三阶段，掉进阶图纸) ====================
+  // ==================== FLOOR 8: 古籍密室 (大 Boss 未完结古籍魔导书三阶段，掉进阶图纸 + 撤离点/存档点) ====================
   {
     floor: 8,
     name: '第 8 层 · 古籍密室',
-    subtitle: '大 Boss【未完结古籍魔导书】三阶段终战 · 掉落一阶进阶图纸 · 通关解锁 7 层起点',
+    subtitle: '大 Boss【未完结古籍魔导书】三阶段终战 · 掉落进阶图纸 · 通关解锁 8 层起点与撤离点',
     cols: 44,
     rows: 20,
     spawnTile: { tx: 4, ty: 10 },
-    stairsTile: { tx: 39, ty: 10 },
-    extractTile: null,
-    hasExtractionPoint: false,
+    stairsTile: { tx: 39, ty: 8 },
+    extractTile: { tx: 39, ty: 12 },
+    hasExtractionPoint: true,
     isBossFloor: true,
     creditRewardMult: 1.45,
     floorRects: [

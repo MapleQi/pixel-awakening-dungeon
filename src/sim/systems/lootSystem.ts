@@ -1,9 +1,12 @@
+import { GEM_COLOR_LIST, GEM_SPECS } from '../../content/crafting/crafting';
 import { RARITY_META } from '../../content/items/items';
 import { getMaterialDef } from '../../content/registry/actRegistry';
 import { EnemyEntity } from '../ai/brains';
 import { SeededRNG } from '../core/rng';
 import { EffectContext, PickupKind } from '../core/types';
+import { createGemInstance } from '../rpg/itemFactory';
 import { applyFloorClearUnlocks, grantProfileXp, syncAchievementTitles } from '../rpg/progression';
+import { GemColor } from '../rpg/types';
 import { dist, PickupEntity, SimContext } from './simContext';
 
 function pushLootToast(ctx: SimContext, text: string, color: string): void {
@@ -50,6 +53,30 @@ export function spawnMaterialPickup(ctx: SimContext, x: number, y: number, mater
     label: def ? `${def.name}×${qty}` : materialId,
     life: 120,
   });
+}
+
+export function spawnGemPickup(ctx: SimContext, x: number, y: number, color: GemColor, tier = 1): void {
+  const ang = ctx.rng.range(0, Math.PI * 2);
+  const spd = ctx.rng.range(80, 155);
+  const spec = GEM_SPECS[color];
+  ctx.pickups.push({
+    id: ctx.nextId(),
+    kind: 'gem',
+    x,
+    y,
+    vx: Math.cos(ang) * spd,
+    vy: Math.sin(ang) * spd,
+    value: 1,
+    gemColor: color,
+    gemTier: tier,
+    rarity: tier >= 2 ? 'epic' : 'rare',
+    label: `Lv.${tier} ${spec.name}`,
+    life: 120,
+  });
+}
+
+export function rollGemDropColor(rng: SeededRNG): GemColor {
+  return GEM_COLOR_LIST[rng.int(0, GEM_COLOR_LIST.length - 1)] ?? 'red';
 }
 
 /**
@@ -108,7 +135,7 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
   });
   ctx.emit({ type: 'sfx', name: e.isBoss ? 'boss_die' : 'kill' });
 
-  // Boss-summoned minions drop ZERO loot so Boss fights cannot be stalled to farm coins/materials!
+  // Boss-summoned minions drop ZERO loot so Boss fights cannot be stalled to farm coins/materials/gems!
   if (e.isSummoned) {
     ctx.bus.emit('OnKill', {
       enemyId: e.id,
@@ -123,13 +150,13 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
 
   spawnPickup(ctx, 'xp', e.x, e.y, e.xp);
 
-  // Continuous-depth bonus: pushing past extraction points without leaving grants +10% credits per extra pair (max +30%)
   const run = ctx.libraryRun;
   const floorsPastStart = run ? Math.max(0, run.currentFloor - run.startFloor) : 0;
   const pushBonus = 1 + Math.min(0.3, Math.floor(floorsPastStart / 2) * 0.1);
 
   if (e.isMiniBoss) {
-    // Floor 4 Mini-Boss: 目录管理员 -> Drops 3 T1 Shards + Large Credits & Enhance Materials
+    // Floor 4 Mini-Boss: 目录管理员 -> Unlocks Skill 1 (星辉冲击) + Drops Shards + High-Chance Gem + Credits/Mats
+    const wasFirstKill = ctx.profile.stats.miniBossKills === 0;
     ctx.profile.stats.miniBossKills += 1;
     if (ctx.runLoot) ctx.runLoot.miniBossDefeated = true;
     ctx.emit({ type: 'shake', mag: 11 });
@@ -144,13 +171,23 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     for (const [mid, qty] of Object.entries(shards)) {
       spawnMaterialPickup(ctx, e.x, e.y, mid, qty);
     }
+    // Mini-Boss high-chance gem drop (75%, with 15% chance of Lv.2!)
+    if (ctx.rng.chance(0.75)) {
+      const tier = ctx.rng.chance(0.15) ? 2 : 1;
+      spawnGemPickup(ctx, e.x, e.y, rollGemDropColor(ctx.rng), tier);
+    }
+
     ctx.emit({
       type: 'notice',
-      text: `击败小 Boss【目录管理员】！掉落武器碎片×${shards.shard_weapon_t1}、防具碎片×${shards.shard_armor_t1}、饰品碎片×${shards.shard_accessory_t1}！`,
-      kind: 'loot',
+      text: wasFirstKill
+        ? `【技能解锁】击败目录管理员！觉醒主动技 1【星辉冲击】并掉落强化碎片！`
+        : `击败小 Boss【目录管理员】！掉落武器碎片×${shards.shard_weapon_t1}、防具碎片×${shards.shard_armor_t1}、饰品碎片×${shards.shard_accessory_t1}！`,
+      kind: wasFirstKill ? 'levelup' : 'loot',
     });
+    if (wasFirstKill) ctx.onProfileMutated?.();
   } else if (e.isBoss) {
-    // Floor 8 Final Boss: 未完结古籍魔导书 -> Drops 3 T1 Blueprints + Large Credits & Enhance Materials
+    // Floor 8 Final Boss: 未完结古籍魔导书 -> Unlocks Ultimate 1 (星穹审判) + Drops Blueprints + High-Chance Gem
+    const wasFirstKill = ctx.profile.stats.bossKills === 0;
     ctx.profile.stats.bossKills += 1;
     if (ctx.runLoot) ctx.runLoot.bossDefeated = true;
     ctx.emit({ type: 'shake', mag: 14 });
@@ -165,18 +202,31 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     for (const [mid, qty] of Object.entries(bps)) {
       spawnMaterialPickup(ctx, e.x, e.y, mid, qty);
     }
+    // Final Boss very high-chance gem drop (90%, with 30% chance of Lv.2!)
+    if (ctx.rng.chance(0.9)) {
+      const tier = ctx.rng.chance(0.3) ? 2 : 1;
+      spawnGemPickup(ctx, e.x, e.y, rollGemDropColor(ctx.rng), tier);
+    }
+
     ctx.emit({
       type: 'notice',
-      text: `斩灭大 Boss【未完结古籍魔导书】！掉落武器图纸×${bps.blueprint_weapon_t1}、防具图纸×${bps.blueprint_armor_t1}、饰品图纸×${bps.blueprint_accessory_t1}！`,
+      text: wasFirstKill
+        ? `【大招解锁】斩灭未完结古籍魔导书！觉醒大招【星穹审判】并掉落一阶进阶图纸！`
+        : `斩灭大 Boss【未完结古籍魔导书】！掉落武器图纸×${bps.blueprint_weapon_t1}、防具图纸×${bps.blueprint_armor_t1}、饰品图纸×${bps.blueprint_accessory_t1}！`,
       kind: 'boss',
     });
+    if (wasFirstKill) ctx.onProfileMutated?.();
   } else {
-    // Regular Old Library monster: ~10-24 credits + 60% chance for 1 mat_enhance (Guard guarantees 1)
+    // Regular Old Library monster: credits + enhance material + probabilistic gem drop (6% mob / 15% elite)
     const mobCred = Math.max(4, Math.round(e.credits * pushBonus));
     spawnCreditOrb(ctx, e.x, e.y, mobCred);
     const matChance = e.elite ? 1.0 : 0.6;
     if (ctx.rng.chance(matChance)) {
       spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 1);
+    }
+    const gemChance = e.elite ? 0.15 : 0.06;
+    if (ctx.rng.chance(gemChance)) {
+      spawnGemPickup(ctx, e.x, e.y, rollGemDropColor(ctx.rng), 1);
     }
     if (ctx.rng.chance(0.08)) {
       spawnPickup(ctx, 'heart', e.x, e.y, Math.round(ctx.build.stats.maxHp * 0.18));
@@ -258,6 +308,14 @@ function collectPickup(ctx: SimContext, pk: PickupEntity): void {
     ctx.emit({ type: 'sfx', name: isRareDrop ? 'loot_rare' : 'pickup' });
     const def = getMaterialDef(pk.materialId);
     pushLootToast(ctx, `获得 ${def?.name ?? pk.materialId} ×${pk.value}`, RARITY_META[def?.rarity ?? 'common'].color);
+  } else if (pk.kind === 'gem' && pk.gemColor) {
+    const tier = pk.gemTier ?? 1;
+    if (ctx.runLoot) {
+      ctx.runLoot.gemsCollected.push({ color: pk.gemColor, tier });
+    }
+    const spec = GEM_SPECS[pk.gemColor];
+    ctx.emit({ type: 'sfx', name: 'loot_rare' });
+    pushLootToast(ctx, `掉落宝石 Lv.${tier} ${spec.name}`, spec.hex);
   } else if (pk.kind === 'heart') {
     ctx.healPlayer(pk.value, false);
     ctx.emit({ type: 'sfx', name: 'heal' });
@@ -266,9 +324,8 @@ function collectPickup(ctx: SimContext, pk: PickupEntity): void {
 
 /**
  * Exact Run Settlement Rules:
- * - Extraction (after F2/F4/F6) or Victory (after F8): keep 100% of run credits & materials + unlock starting floors (F4->3, F6->5, F8->7)!
- * - Defeat (Death): lose EXACTLY HALF (50%) of this run's credits and materials!
- *   (Floors cleared before dying still count toward unlocked start floors if player cleared F4/F6!)
+ * - Extraction (after F4 / F8) or Victory (after F8): keep 100% of run credits, materials & gems + unlock F4/F8 checkpoints!
+ * - Defeat (Death): lose EXACTLY HALF (50%) of this run's credits, materials, and dropped gems!
  */
 export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat' | 'extracted'): void {
   if (!ctx.runLoot) return;
@@ -287,6 +344,9 @@ export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat
     ctx.profile.credits += loot.creditsCollected;
     for (const [m, qty] of Object.entries(loot.materialsCollected)) {
       ctx.profile.materials[m] = (ctx.profile.materials[m] ?? 0) + qty;
+    }
+    for (const g of loot.gemsCollected) {
+      ctx.profile.gems.unshift(createGemInstance(g.color, g.tier));
     }
     if (outcome === 'victory') {
       ctx.profile.stats.runsCompleted += 1;
@@ -309,12 +369,23 @@ export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat
       loot.lostMaterials[m] = lost;
       ctx.profile.materials[m] = (ctx.profile.materials[m] ?? 0) + (qty - lost);
     }
+
+    const lostGemCount = Math.floor(loot.gemsCollected.length * 0.5);
+    loot.lostGems = loot.gemsCollected.slice(loot.gemsCollected.length - lostGemCount);
+    const keptGems = loot.gemsCollected.slice(0, loot.gemsCollected.length - lostGemCount);
+    for (const g of keptGems) {
+      ctx.profile.gems.unshift(createGemInstance(g.color, g.tier));
+    }
+
     ctx.state = 'dungeon_defeat';
   }
 
   ctx.player.hurtFlash = 0;
   ctx.player.invulnTimer = 0;
   ctx.player.dashTime = 0;
+  ctx.player.frenzyTimer = 0;
+  ctx.player.staffChargePending = false;
+  ctx.player.staffChargeTimer = 0;
   syncAchievementTitles(ctx.profile);
   ctx.syncBuildFromProfile(true);
   ctx.onProfileMutated?.();

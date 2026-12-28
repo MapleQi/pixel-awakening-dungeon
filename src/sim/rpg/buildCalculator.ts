@@ -1,14 +1,15 @@
-import { GEM_SPECS } from '../../content/crafting/crafting';
+import { formatGemAllBonuses, GEM_SPECS } from '../../content/crafting/crafting';
 import { BASE_HERO } from '../../content/hero';
 import { ALL_EQUIP_SLOTS, getItemTemplate } from '../../content/items/items';
 import { getPetDef } from '../../content/pets';
 import { getTitleDef } from '../../content/titles';
+import { resolveWeaponAttackDef } from '../../content/weapons/attackDefs';
 import { WeaponArchetype } from '../core/types';
 import { computeArmorMitigation, StatKey, StatPipeline } from '../stats/statPipeline';
 import { BuildSummary, HeroPaletteId, HeroVisualLoadout, ItemInstance, RpgSaveProfile } from './types';
 
 /**
- * Exact Enhancement Multiplier: +5% per level (+20 = 2.0x base stats).
+ * Exact Enhancement Multiplier: +5% per level (+20 = 2.0x base stats, scales BOTH dual stats together!).
  */
 export function getEnhanceMultiplier(enhanceLevel: number): number {
   return 1 + enhanceLevel * 0.05;
@@ -60,10 +61,12 @@ function resolveHeroVisualLoadout(profile: RpgSaveProfile, weaponArchetype: Weap
 
 /**
  * Single Source of Truth for Character Stats & Combat Power.
- * Strictly honors Chapter 1 baseline at Lv.1 + full T1 (+0) starter gear:
- * - Max HP: 110 base + 90 starter armor/acc = EXACT 200
- * - Sword: 30 dmg / 1.2/s; Gun: 12 dmg / 3.0/s; Staff: 55 dmg / 0.65/s
- * - Enhance: +5% per level (+20 = 2.0x)
+ * - Lv.1 + full T1 (+0) starter 6-slot dual-stat gear:
+ *   - Max HP: 110 base + 20 head + 45 body + 25 legs = EXACT 200
+ *   - Sword: 20 base dmg / 1.8/s; Gun: 8 base dmg / 4.5/s; Staff: 36 base dmg / 1.0/s (~36 base DPS)
+ *   - All percentage stats strictly hard-capped (attackSpeed +50% -> 1.5, critChance 80%, moveSpeed +50% -> 390)
+ *   - Enhancement (+5%/level) scales BOTH dual stats together cleanly
+ *   - 3 dual-stat gems (red / blue / green), 1 socket per gear (6 total)
  */
 export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
   const pipe = new StatPipeline({ ...BASE_HERO.baseStats });
@@ -92,10 +95,10 @@ export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
   }
   if (ins > 0) {
     pipe.addModifier({ id: 'attr_ins_dmg', sourceId: 'attr', stat: 'damage', kind: 'pct', value: ins * 0.006 });
-    pipe.addModifier({ id: 'attr_ins_dash', sourceId: 'attr', stat: 'dashCd', kind: 'flat', value: -ins * 0.008 });
+    pipe.addModifier({ id: 'attr_ins_cm', sourceId: 'attr', stat: 'critMult', kind: 'flat', value: ins * 0.005 });
   }
 
-  // 3. 6-Slot Equipped Gear + +5%/level Enhancement + Socketed Gems (NO random affixes!)
+  // 3. 6-Slot Dual-Stat Equipped Gear + +5%/level Enhancement + Dual-Stat Socketed Gems (1 socket/slot)
   let weaponArchetype: WeaponArchetype = 'sword';
   let weaponSpriteKey = 'wpn_sword';
 
@@ -121,17 +124,19 @@ export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
       });
     });
 
-    item.sockets.forEach((gem, sIdx) => {
+    item.sockets.slice(0, 1).forEach((gem, sIdx) => {
       if (!gem) return;
       const spec = GEM_SPECS[gem.gemColor];
       if (!spec) return;
-      const val = spec.tierValues[Math.max(0, Math.min(4, gem.tier - 1))];
-      pipe.addModifier({
-        id: `eq_${slot}_gem_${sIdx}`,
-        sourceId: `eq_${slot}`,
-        stat: spec.stat,
-        kind: spec.kind,
-        value: val,
+      const tierIdx = Math.max(0, Math.min(4, gem.tier - 1));
+      spec.bonuses.forEach((bonus, bIdx) => {
+        pipe.addModifier({
+          id: `eq_${slot}_gem_${sIdx}_${bIdx}`,
+          sourceId: `eq_${slot}`,
+          stat: bonus.stat,
+          kind: bonus.kind,
+          value: bonus.tierValues[tierIdx],
+        });
       });
     });
   }
@@ -194,7 +199,7 @@ export function calculateCombatPower(
   archetype: WeaponArchetype,
   armorDr?: number
 ): number {
-  const rate = archetype === 'gun' ? 3.0 : archetype === 'staff' ? 0.65 : 1.2;
+  const rate = resolveWeaponAttackDef(archetype).attacksPerSec;
   const avgCritMult = 1 + stats.critChance * (stats.critMult - 1);
   const effectiveDps = stats.damage * rate * stats.attackSpeed * avgCritMult;
   const dr = armorDr ?? computeArmorMitigation(stats.armor, 1);
@@ -241,10 +246,10 @@ export function formatItemSummaryStats(item: ItemInstance): Array<{ label: strin
     attackSpeed: '攻击速度',
     critChance: '暴击率',
     critMult: '暴击伤害',
-    armor: '护甲值',
+    armor: '防御力',
     lifesteal: '生命偷取',
     moveSpeed: '移动速度',
-    dashCd: '翻滚冷却',
+    dashCd: '冲刺冷却',
     projectileSpeed: '弹速',
     scale: '体型',
   };
@@ -257,7 +262,7 @@ export function formatItemSummaryStats(item: ItemInstance): Array<{ label: strin
       bs.stat === 'critMult' ||
       bs.stat === 'lifesteal';
     const text = isPct
-      ? `${scaled >= 0 ? '+' : ''}${Math.round(scaled * 100)}%`
+      ? `${scaled >= 0 ? '+' : ''}${(scaled * 100).toFixed(scaled * 100 % 1 === 0 ? 0 : 1)}%`
       : `${scaled >= 0 ? '+' : ''}${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}`;
     rows.push({ label: statNameMap[bs.stat], valueText: text, isBase: true });
   }
@@ -266,9 +271,11 @@ export function formatItemSummaryStats(item: ItemInstance): Array<{ label: strin
     if (!g) continue;
     const spec = GEM_SPECS[g.gemColor];
     if (!spec) continue;
-    const val = spec.tierValues[Math.max(0, Math.min(4, g.tier - 1))];
-    const text = spec.kind === 'pct' ? `+${Math.round(val * 100)}%` : `+${Math.round(val)}`;
-    rows.push({ label: `Lv.${g.tier} ${spec.name}`, valueText: `${spec.statLabel} ${text}`, isBase: false });
+    rows.push({
+      label: `Lv.${g.tier} ${spec.name}`,
+      valueText: formatGemAllBonuses(g.gemColor, g.tier),
+      isBase: false,
+    });
   }
 
   return rows;

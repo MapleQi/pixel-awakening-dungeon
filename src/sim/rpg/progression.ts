@@ -5,7 +5,7 @@ import { getMainQuest, getNextMainQuest } from '../../content/quests/quests';
 import { TITLES } from '../../content/titles';
 import { WeaponArchetype } from '../core/types';
 import { evaluateCondition, isChapterCleared } from './conditionEngine';
-import { createGemInstance, createStarterEquipped } from './itemFactory';
+import { createStarterEquipped } from './itemFactory';
 import { AttributeKey, QuestDef, RpgSaveProfile } from './types';
 
 export { isChapterCleared } from './conditionEngine';
@@ -35,10 +35,8 @@ export function selectStarterWeapon(profile: RpgSaveProfile, weapon: WeaponArche
 /**
  * Updates unlocked Chapter 1 starting floors strictly per directive:
  * - Floor 1 default
- * - Clearing Floor 4 unlocks Floor 3 start
- * - Clearing Floor 6 unlocks Floor 5 start
- * - Clearing Floor 8 unlocks Floor 7 start
- * - Clearing up to Floor 6 in one run unlocks BOTH 3 and 5 simultaneously!
+ * - Clearing Floor 4 unlocks Floor 4 start (checkpoint/extraction)
+ * - Clearing Floor 8 unlocks Floor 8 start (checkpoint/extraction)
  */
 export function applyFloorClearUnlocks(profile: RpgSaveProfile, highestFloorClearedInRun: number): number[] {
   const prevUnlocked = new Set(profile.ch1UnlockedStartFloors ?? [1]);
@@ -92,10 +90,6 @@ export function buyShopOffer(profile: RpgSaveProfile, offerId: string): { ok: bo
   if (offer.kind === 'potion') {
     profile.potions += offer.qty ?? 1;
     return { ok: true, message: `购买成功！活力剂 +${offer.qty ?? 1}` };
-  }
-  if (offer.kind === 'gem' && offer.gemColor) {
-    profile.gems.unshift(createGemInstance(offer.gemColor, offer.gemTier ?? 1));
-    return { ok: true, message: `购买成功！获得 ${offer.name}（可随时在霍克处镶嵌/拆换）` };
   }
   return { ok: false, message: '无效商品' };
 }

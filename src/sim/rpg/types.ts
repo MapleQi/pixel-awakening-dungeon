@@ -3,18 +3,21 @@ import { StatKey } from '../stats/statPipeline';
 
 export type ActId = 'academy' | 'tower';
 export type AttributeKey = 'log' | 'foc' | 'vit' | 'ins';
-export type GemColor = 'red' | 'yellow' | 'green' | 'purple';
-export type TacticalSkillId = 'starfall_cleave' | 'singularity_well' | 'aegis_pulse';
-export type UltimateSkillId = 'astral_judgment' | 'chronos_domain';
+export type GemColor = 'red' | 'blue' | 'green';
+export type FixedSkillId = 'starlight_shock' | 'gravity_trap' | 'starlight_frenzy';
+export type UltimateSkillId = 'astral_judgment' | 'meteor_wrath';
 
 export interface ActiveSkillDef {
-  id: TacticalSkillId;
+  id: FixedSkillId;
+  slotIndex: 0 | 1 | 2;
+  keyLabel: string;
   name: string;
   tag: string;
   iconKey: string;
   accentColor: number;
   cooldown: number;
   wardBreak: number;
+  unlockHint: string;
   desc: string;
 }
 
@@ -24,8 +27,9 @@ export interface UltimateSkillDef {
   tag: string;
   iconKey: string;
   accentColor: number;
-  chargeMax: number;
+  cooldown: number;
   wardBreak: number;
+  unlockHint: string;
   desc: string;
 }
 
@@ -62,15 +66,13 @@ export interface WeaponAttackDef {
   /** Sword flame ignite DOT */
   burnDmgPerSec?: number;
   burnDurationSec?: number;
-  /** Gun magazine & reload */
-  magSize?: number;
-  reloadSec?: number;
-  /** Staff mana consumption */
-  manaCost?: number;
+  /** Staff windup charge before firing */
+  castWindupSec?: number;
   recoil: number;
   shakeMag?: number;
   color: number;
   sfx: string;
+  hitSfx: string;
 }
 
 export interface ItemTemplate {
@@ -292,7 +294,7 @@ export interface RpgSaveProfile {
   starterWeaponChosen: boolean;
   /** Highest floor cleared in Chapter 1 Old Library (0..8) */
   ch1MaxClearedFloor: number;
-  /** Unlocked starting floors in Chapter 1: [1], [1,3], [1,3,5], [1,3,5,7] */
+  /** Unlocked starting floors in Chapter 1: [1], [1,4], [1,4,8] */
   ch1UnlockedStartFloors: number[];
   level: number;
   xp: number;
@@ -314,7 +316,6 @@ export interface RpgSaveProfile {
   bountyKills: number;
   clearedChapters: Record<string, boolean>;
   flags?: Record<string, boolean | number>;
-  activeSkillId?: TacticalSkillId;
   activeUltimateId?: UltimateSkillId;
   stats: PlayerStatsRecord;
 }
@@ -393,6 +394,7 @@ export interface RunLootTracker {
   levelsGained: number;
   creditsCollected: number;
   materialsCollected: Record<string, number>;
+  gemsCollected: Array<{ color: GemColor; tier: number }>;
   kills: number;
   floorsCleared: number;
   newlyUnlockedStartFloors: number[];
@@ -401,6 +403,7 @@ export interface RunLootTracker {
   extractedCleanly: boolean;
   lostCredits: number;
   lostMaterials: Record<string, number>;
+  lostGems: Array<{ color: GemColor; tier: number }>;
   recentToasts: Array<{ id: number; text: string; color: string }>;
 }
 

@@ -1,66 +1,117 @@
-import { ActiveSkillDef, TacticalSkillId, UltimateSkillDef, UltimateSkillId } from '../../sim/rpg/types';
+import { ActiveSkillDef, FixedSkillId, RpgSaveProfile, UltimateSkillDef, UltimateSkillId } from '../../sim/rpg/types';
+import { isChapterCleared } from '../../sim/rpg/conditionEngine';
 
-export const TACTICAL_SKILLS: Record<TacticalSkillId, ActiveSkillDef> = {
-  starfall_cleave: {
-    id: 'starfall_cleave',
-    name: '星辉裂空斩',
-    tag: '破韧重斩 · 打断',
+/**
+ * Chapter Skill Damage Scaling: ×1.8 per chapter (Ch.1 = 1.0x, Ch.2 = 1.8x, Ch.3 = 3.24x ...).
+ * Cooldowns NEVER change with chapter scaling.
+ */
+export function getSkillChapterMultiplier(chapterIndex: number): number {
+  return Math.pow(1.8, Math.max(0, Math.floor(chapterIndex) - 1));
+}
+
+export const FIXED_SKILLS: Record<FixedSkillId, ActiveSkillDef> = {
+  starlight_shock: {
+    id: 'starlight_shock',
+    slotIndex: 0,
+    keyLabel: '1 / SHIFT',
+    name: '星辉冲击',
+    tag: '范围冲击 · 击退 2 米',
     iconKey: 'icon_ui_sword',
     accentColor: 0x66c7e8,
-    cooldown: 5.5,
-    wardBreak: 40,
-    desc: '挥出 185px 巨幅星辉月牙重斩，造成 260% 攻击力伤害并击退敌人；对 Boss 造成高额破韧值（40），击破韧性可直接打断 Boss 大招并使其易伤 3.5 秒！',
+    cooldown: 8,
+    wardBreak: 35,
+    unlockHint: '击败第一章第 4 层小 Boss【目录管理员】解锁',
+    desc: '以自身为中心爆发半径 3 米星辉冲击波，造成 80 点基础伤害（随章节 ×1.8 成长）并击退非 Boss 敌人 2 米；冷却 8 秒。',
   },
-  singularity_well: {
-    id: 'singularity_well',
-    name: '重力奇点阵',
-    tag: '黑洞聚怪 · 减速',
+  gravity_trap: {
+    id: 'gravity_trap',
+    slotIndex: 1,
+    keyLabel: '2',
+    name: '引力陷阱',
+    tag: '聚怪牵引 · 持续伤害',
     iconKey: 'icon_rune',
     accentColor: 0xa855f7,
-    cooldown: 7.5,
-    wardBreak: 32,
-    desc: '在瞄准处展开持续 3.2 秒的黑洞奇点，持续牵引聚怪、减速 40% 并每 0.4 秒爆发 58% 攻击力范围星渊伤害与破韧，清群与连招神技！',
-  },
-  aegis_pulse: {
-    id: 'aegis_pulse',
-    name: '星盾反震',
-    tag: '清弹护盾 · 反打',
-    iconKey: 'icon_body',
-    accentColor: 0xf1cf7a,
-    cooldown: 8.0,
+    cooldown: 12,
     wardBreak: 24,
-    desc: '立刻获得 28% 最大生命星辉护盾，彻底震碎周身 225px 内所有敌方弹幕，并震退近身敌人造成 155% 攻击力范围冲击！',
+    unlockHint: '通关第二章解锁',
+    desc: '在前方 4 米处布设持续 3 秒的引力陷阱，持续将周围怪物吸入中心并每秒造成 20 点伤害（随章节 ×1.8 成长）；冷却 12 秒。',
+  },
+  starlight_frenzy: {
+    id: 'starlight_frenzy',
+    slotIndex: 2,
+    keyLabel: '3',
+    name: '星辉狂暴',
+    tag: '5 秒攻速伤害翻倍',
+    iconKey: 'icon_ui_star',
+    accentColor: 0xf7c954,
+    cooldown: 20,
+    wardBreak: 0,
+    unlockHint: '通关第四章解锁',
+    desc: '释放星辉狂暴：5 秒内武器攻速与攻击伤害全部翻倍；冷却 20 秒。',
   },
 };
 
 export const ULTIMATE_SKILLS: Record<UltimateSkillId, UltimateSkillDef> = {
   astral_judgment: {
     id: 'astral_judgment',
-    name: '星穹审判 · 轨道星陨',
-    tag: '轨道轰炸 · 破韧奥义',
-    iconKey: 'icon_ui_star',
-    accentColor: 0xf6dc8d,
-    chargeMax: 100,
-    wardBreak: 85,
-    desc: '施放瞬间短暂无敌并召唤 7 道星穹光柱锁定敌群与 Boss 依次轰击，每道造成 225% 攻击力范围伤害并大幅削减 Boss 韧性！',
-  },
-  chronos_domain: {
-    id: 'chronos_domain',
-    name: '时律超载 · 领域展开',
-    tag: '弹幕减速 · 极速爆发',
+    name: '星穹审判',
+    tag: '全屏轰炸 · 45 秒冷却',
     iconKey: 'icon_ui_crown',
-    accentColor: 0x66c7e8,
-    chargeMax: 100,
-    wardBreak: 30,
-    desc: '以自身为中心展开 6 秒金色星盘时间领域：领域内敌方移速与弹幕减速 50%，自身获得 +30% 攻速、+18% 暴击率与双倍主动技冷却恢复！',
+    accentColor: 0xf6dc8d,
+    cooldown: 45,
+    wardBreak: 75,
+    unlockHint: '击败第一章第 8 层大 Boss【未完结古籍魔导书】解锁',
+    desc: '冷却制大招（不攒能量）：召唤星穹光柱降临全屏所有敌人，造成 300 点基础伤害（随章节 ×1.8 成长）；冷却 45 秒。',
+  },
+  meteor_wrath: {
+    id: 'meteor_wrath',
+    name: '星陨天罚',
+    tag: '陨石重击 · 燃烧地面 3 秒',
+    iconKey: 'icon_ui_wax_seal',
+    accentColor: 0xf97316,
+    cooldown: 45,
+    wardBreak: 85,
+    unlockHint: '通关第四章解锁',
+    desc: '冷却制大招（与星穹审判二选一装备）：召唤巨型星陨轰击目标区域，造成 500 点高额范围伤害（随章节 ×1.8 成长）并留下燃烧地面 3 秒；冷却 45 秒。',
   },
 };
 
-export const TACTICAL_SKILL_LIST: ActiveSkillDef[] = Object.values(TACTICAL_SKILLS);
-export const ULTIMATE_SKILL_LIST: UltimateSkillDef[] = Object.values(ULTIMATE_SKILLS);
+export const FIXED_SKILL_LIST: ActiveSkillDef[] = [
+  FIXED_SKILLS.starlight_shock,
+  FIXED_SKILLS.gravity_trap,
+  FIXED_SKILLS.starlight_frenzy,
+];
 
-export function getTacticalSkill(id?: TacticalSkillId | null): ActiveSkillDef {
-  return (id && TACTICAL_SKILLS[id]) || TACTICAL_SKILLS.starfall_cleave;
+export const ULTIMATE_SKILL_LIST: UltimateSkillDef[] = [
+  ULTIMATE_SKILLS.astral_judgment,
+  ULTIMATE_SKILLS.meteor_wrath,
+];
+
+export function isFixedSkillUnlocked(profile: RpgSaveProfile, id: FixedSkillId): boolean {
+  if (id === 'starlight_shock') {
+    return (profile.stats.miniBossKills ?? 0) > 0 || (profile.ch1MaxClearedFloor ?? 0) >= 4;
+  }
+  if (id === 'gravity_trap') {
+    return isChapterCleared(profile, 2);
+  }
+  if (id === 'starlight_frenzy') {
+    return isChapterCleared(profile, 4);
+  }
+  return false;
+}
+
+export function isUltimateSkillUnlocked(profile: RpgSaveProfile, id: UltimateSkillId): boolean {
+  if (id === 'astral_judgment') {
+    return (profile.stats.bossKills ?? 0) > 0 || (profile.ch1MaxClearedFloor ?? 0) >= 8 || isChapterCleared(profile, 1);
+  }
+  if (id === 'meteor_wrath') {
+    return isChapterCleared(profile, 4);
+  }
+  return false;
+}
+
+export function getFixedSkill(id: FixedSkillId): ActiveSkillDef {
+  return FIXED_SKILLS[id];
 }
 
 export function getUltimateSkill(id?: UltimateSkillId | null): UltimateSkillDef {

@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getTacticalSkill, getUltimateSkill } from '../../content/skills/skills';
+import {
+  FIXED_SKILLS,
+  getUltimateSkill,
+  isFixedSkillUnlocked,
+  isUltimateSkillUnlocked,
+} from '../../content/skills/skills';
 import { GameBridge } from '../gameBridge';
 import { PxIcon } from './PxIcon';
 
@@ -9,8 +14,8 @@ interface Props {
 
 /**
  * First-Class Mobile Landscape Virtual Dual-Stick Controls (Leather & Brass Compass Style):
- * - Left: Floating analog movement stick (spawns where thumb lands)
- * - Right: Smart Auto-Aim Attack seal (drag to manually aim), Dash, Potion, Auto-Fire & Contextual Interact
+ * - Left: Floating analog movement stick
+ * - Right: Smart Auto-Aim Attack seal, Dash (3s CD, 0.3s invuln), Fixed Skills, Cooldown Ultimate, Potion, Auto-Fire (default OFF)
  */
 export const VirtualControls: React.FC<Props> = ({ bridge }) => {
   const [, setCtrlTick] = useState(0);
@@ -20,6 +25,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
   }, []);
 
   const { sim, input } = bridge;
+  const p = sim.profile;
   const inDungeon = sim.sceneMode === 'dungeon';
 
   const movePid = useRef<number | null>(null);
@@ -99,10 +105,12 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
   const interactLabel = inDungeon ? sim.getNearbyDungeonInteractLabel() : sim.nearbyTownNpc?.name ?? null;
   const dashCd = Math.max(0, sim.player.dashCd);
   const potionCd = Math.max(0, sim.player.potionCd);
-  const skillCd = Math.max(0, sim.player.skillCd);
-  const ultPct = Math.round(Math.min(100, Math.max(0, sim.player.ultCharge)));
-  const activeSkill = getTacticalSkill(sim.profile.activeSkillId);
-  const activeUlt = getUltimateSkill(sim.profile.activeUltimateId);
+  const skill1 = FIXED_SKILLS.starlight_shock;
+  const skill1Unlocked = isFixedSkillUnlocked(p, skill1.id);
+  const skill1Cd = Math.max(0, sim.player.skillCds[0]);
+  const activeUlt = getUltimateSkill(p.activeUltimateId);
+  const ultUnlocked = isUltimateSkillUnlocked(p, activeUlt.id);
+  const ultCd = Math.max(0, sim.player.ultCd);
 
   return (
     <div className="vctrl-layer">
@@ -143,21 +151,6 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
 
         {inDungeon && (
           <>
-            {sim.build.weaponArchetype === 'gun' && (
-              <button
-                className={`vctrl-btn vctrl-auto ${sim.player.reloadTimer > 0 ? 'cd' : ''}`}
-                style={{ right: 170, bottom: 132 }}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  input.triggerVirtualReload();
-                }}
-              >
-                {sim.player.reloadTimer > 0
-                  ? `${sim.player.reloadTimer.toFixed(1)}s`
-                  : `换弹 ${sim.player.ammo}/12`}
-              </button>
-            )}
-
             <button
               className={`vctrl-btn vctrl-auto ${input.autoFire ? 'on' : ''}`}
               onPointerDown={(e) => {
@@ -170,36 +163,36 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
             </button>
 
             <button
-              className={`vctrl-btn vctrl-potion ${potionCd > 0 || sim.profile.potions <= 0 ? 'cd' : ''}`}
+              className={`vctrl-btn vctrl-potion ${potionCd > 0 || p.potions <= 0 ? 'cd' : ''}`}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 input.triggerVirtualPotion();
               }}
             >
               <PxIcon bridge={bridge} name="icon_potion" size="md" />
-              <small>{potionCd > 0 ? `${potionCd.toFixed(1)}s` : `×${sim.profile.potions}`}</small>
+              <small>{potionCd > 0 ? `${potionCd.toFixed(1)}s` : `×${p.potions}`}</small>
             </button>
 
             <button
-              className={`vctrl-btn vctrl-skill ${skillCd > 0 ? 'cd' : ''}`}
+              className={`vctrl-btn vctrl-skill ${!skill1Unlocked ? 'locked cd' : skill1Cd > 0 ? 'cd' : ''}`}
               onPointerDown={(e) => {
                 e.stopPropagation();
-                input.triggerVirtualSkill();
+                input.triggerVirtualSkill(0);
               }}
             >
-              <PxIcon bridge={bridge} name={activeSkill.iconKey} size="md" />
-              <small>{skillCd > 0 ? `${skillCd.toFixed(1)}s` : '战技'}</small>
+              <PxIcon bridge={bridge} name={skill1Unlocked ? skill1.iconKey : 'icon_ui_lock'} size="md" />
+              <small>{!skill1Unlocked ? '小Boss' : skill1Cd > 0 ? `${skill1Cd.toFixed(1)}s` : '冲击'}</small>
             </button>
 
             <button
-              className={`vctrl-btn vctrl-ult ${ultPct >= 100 ? 'ready' : 'cd'}`}
+              className={`vctrl-btn vctrl-ult ${!ultUnlocked ? 'locked cd' : ultCd <= 0 ? 'ready' : 'cd'}`}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 input.triggerVirtualUlt();
               }}
             >
-              <PxIcon bridge={bridge} name={activeUlt.iconKey} size="md" />
-              <small>{ultPct >= 100 ? '奥义!' : `${ultPct}%`}</small>
+              <PxIcon bridge={bridge} name={ultUnlocked ? activeUlt.iconKey : 'icon_ui_lock'} size="md" />
+              <small>{!ultUnlocked ? '大Boss' : ultCd <= 0 ? '大招!' : `${Math.ceil(ultCd)}s`}</small>
             </button>
 
             <button
@@ -210,7 +203,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
               }}
             >
               <PxIcon bridge={bridge} name="icon_ui_dash" size="md" />
-              <small>{dashCd > 0 ? `${dashCd.toFixed(1)}s` : '翻滚'}</small>
+              <small>{dashCd > 0 ? `${dashCd.toFixed(1)}s` : '冲刺'}</small>
             </button>
 
             <button

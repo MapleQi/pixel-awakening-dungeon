@@ -149,6 +149,8 @@ export class VoxelHeroRig {
   private readonly crownGem: THREE.Object3D;
   private readonly hatTassel: THREE.Object3D;
   private readonly weapons: Record<VoxelWeaponId, SculptedWeaponAssembly>;
+  private readonly gunMuzzleFlash: THREE.Group;
+  private readonly staffChargeOrb: THREE.Group;
   readonly enchantMat: THREE.ShaderMaterial;
 
   private skinData!: MinecraftSkinBundle;
@@ -166,10 +168,14 @@ export class VoxelHeroRig {
   aimYaw = 0;
   attackTimer = 0;
   attackDuration = 0.25;
+  swingDir: 1 | -1 = 1;
   comboStep: 0 | 1 | 2 = 0;
   recoil = 0;
+  muzzleFlash = 0;
+  staffChargeProg = 0; // 0 = idle, 0.01..1.0 = raising & condensing orb!
   dashTimer = 0;
   skillTimer = 0;
+  frenzyActive = false;
   hitFlash = 0;
   hasShield = false;
 
@@ -313,12 +319,65 @@ export class VoxelHeroRig {
     this.capeMeshes.push(seg1, seg2, seg3);
     this.torsoPivot.add(this.capeSeg1Pivot);
 
-    // 6. Sculpted Merged 3D Weapons & Floating Grimoire
+    // 6. Sculpted Merged 3D Weapons & Floating Grimoire + Gun Muzzle Flash & Staff Charge Orb
     this.weapons = buildAllSculptedWeapons(this.enchantMat);
     for (const [id, w] of Object.entries(this.weapons)) {
       w.root.visible = id === this.currentWeapon;
       this.weaponGripPivot.add(w.root);
     }
+
+    // Gun 3D Muzzle Flash Star attached to barrel tip
+    this.gunMuzzleFlash = new THREE.Group();
+    this.gunMuzzleFlash.position.copy(this.weapons.gun.tipLocal).add(new THREE.Vector3(0, 0, 0.06));
+    const mfCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8d6,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const mfOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const mfCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), mfCoreMat);
+    const mfSpikeH = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.055, 0.08), mfOuterMat);
+    const mfSpikeV = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.08), mfOuterMat);
+    const mfCone = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.28), mfOuterMat);
+    mfCone.position.z = 0.1;
+    this.gunMuzzleFlash.add(mfCore, mfSpikeH, mfSpikeV, mfCone);
+    this.gunMuzzleFlash.visible = false;
+    this.weapons.gun.root.add(this.gunMuzzleFlash);
+
+    // Staff 3D Condensing Arcane Orb attached to staff tip
+    this.staffChargeOrb = new THREE.Group();
+    this.staffChargeOrb.position.copy(this.weapons.staff.tipLocal).add(new THREE.Vector3(0, 0, 0.06));
+    const scCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.16, 1),
+      new THREE.MeshBasicMaterial({
+        color: 0xfdf4ff,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const scHalo = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0xa855f7,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.staffChargeOrb.add(scCore, scHalo);
+    this.staffChargeOrb.visible = false;
+    this.weapons.staff.root.add(this.staffChargeOrb);
 
     const coverMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.78 });
     const pageMat = new THREE.MeshStandardMaterial({
@@ -665,67 +724,50 @@ export class VoxelHeroRig {
 
     if (cfg.weaponId === 'sword') {
       if (isAttacking) {
-        if (this.comboStep === 1) {
-          if (atkProg < 0.24) {
-            const k = atkProg / 0.24;
-            torsoTwist = 0.72 * k;
-            torsoPitch -= 0.12 * k;
-            rArmPitch = -1.45 * k;
-            rElbowBend = -0.85 * k;
-            rArmRoll = 0.55 * k;
-            wpnPitch = 0.95 * k;
-            wpnRoll = 0.65 * k;
-          } else {
-            const k = 1 - Math.pow(1 - (atkProg - 0.24) / 0.76, 3.2);
-            torsoTwist = 0.72 - 1.65 * k;
-            torsoPitch += 0.2 * k;
-            rArmPitch = -1.45 + 1.15 * k;
-            rElbowBend = -0.85 + 0.55 * k;
-            rArmRoll = 0.55 - 0.92 * k;
-            wpnPitch = 0.95 + 0.35 * k;
-            wpnRoll = 0.85;
-            lArmPitch = 0.55 * k;
-            lElbowBend = -0.65;
-          }
-        } else if (this.comboStep === 2) {
+        // Wide alternating left/right sweeping blade arcs!
+        if (this.swingDir === 1) {
           if (atkProg < 0.22) {
             const k = atkProg / 0.22;
-            hipBob -= 0.12 * k;
-            rKneeBend += 0.32 * k;
-            lKneeBend += 0.32 * k;
-            torsoTwist = -0.82 * k;
-            rArmPitch = -0.45;
-            rElbowBend = -0.75;
-            wpnPitch = 0.95;
-            wpnRoll = -0.85;
+            torsoTwist = 0.88 * k;
+            torsoPitch -= 0.1 * k;
+            rArmPitch = -1.55 * k;
+            rElbowBend = -0.82 * k;
+            rArmRoll = 0.68 * k;
+            wpnPitch = 1.05 * k;
+            wpnRoll = 0.82 * k;
           } else {
-            const k = 1 - Math.pow(1 - (atkProg - 0.22) / 0.78, 3);
-            hipBob += 0.06 * Math.sin(k * Math.PI);
-            torsoTwist = -0.82 + 1.72 * k;
-            torsoPitch -= 0.14 * k;
-            rArmPitch = -0.45 - 1.35 * k;
-            rElbowBend = -0.75 + 0.45 * k;
-            rArmRoll = 0.35 * k;
-            wpnPitch = 1.15;
-            wpnRoll = -0.92;
+            const k = 1 - Math.pow(1 - (atkProg - 0.22) / 0.78, 3.3);
+            torsoTwist = 0.88 - 1.92 * k;
+            torsoPitch += 0.22 * k;
+            rArmPitch = -1.55 + 1.32 * k;
+            rElbowBend = -0.82 + 0.58 * k;
+            rArmRoll = 0.68 - 1.18 * k;
+            wpnPitch = 1.05 + 0.42 * k;
+            wpnRoll = 0.96;
+            lArmPitch = 0.62 * k;
+            lElbowBend = -0.65;
           }
         } else {
-          if (atkProg < 0.28) {
-            const k = atkProg / 0.28;
-            torsoPitch = -0.16 * k;
-            torsoTwist = 0.65 * k;
-            rArmPitch = -1.1;
-            rElbowBend = -1.15 * k;
-            wpnPitch = Math.PI * 0.5;
+          if (atkProg < 0.22) {
+            const k = atkProg / 0.22;
+            torsoTwist = -0.92 * k;
+            torsoPitch -= 0.08 * k;
+            rArmPitch = -0.35 - 0.4 * k;
+            rElbowBend = -0.78;
+            rArmRoll = -0.58 * k;
+            wpnPitch = 1.05;
+            wpnRoll = -0.95;
           } else {
-            const k = 1 - Math.pow(1 - (atkProg - 0.28) / 0.72, 3.2);
-            torsoPitch = 0.26 * k;
-            torsoTwist = 0.65 - 1.15 * k;
-            rArmPitch = -1.48;
-            rElbowBend = -1.15 + 1.05 * k;
-            wpnPitch = Math.PI * 0.5;
-            lArmPitch = 0.8 * k;
-            lElbowBend = -0.5;
+            const k = 1 - Math.pow(1 - (atkProg - 0.22) / 0.78, 3.2);
+            torsoTwist = -0.92 + 1.96 * k;
+            torsoPitch += 0.16 * k;
+            rArmPitch = -0.75 - 0.95 * k;
+            rElbowBend = -0.78 + 0.52 * k;
+            rArmRoll = -0.58 + 1.15 * k;
+            wpnPitch = 1.25;
+            wpnRoll = -0.98;
+            lArmPitch = 0.58 * k;
+            lElbowBend = -0.62;
           }
         }
       } else {
@@ -736,31 +778,63 @@ export class VoxelHeroRig {
         wpnYaw = 0.14;
       }
     } else if (cfg.weaponId === 'gun') {
-      const kick = Math.min(2.2, this.recoil * 0.2) * 0.12;
-      torsoTwist = -0.26;
-      rArmPitch = -1.15 - kick;
-      rElbowBend = -0.4 - kick * 0.25;
+      const kick = Math.min(2.6, this.recoil * 0.26) * 0.16;
+      torsoTwist = -0.28 + kick * 0.35;
+      torsoPitch -= kick * 0.22;
+      rArmPitch = -1.16 - kick * 1.45;
+      rElbowBend = -0.38 - kick * 0.55;
       rArmRoll = 0.06;
-      lArmPitch = -0.32;
+      lArmPitch = -0.34 - kick * 0.3;
       lElbowBend = -0.78;
-      wpnPitch = Math.PI * 0.5 - 0.02 - kick * 0.22;
+      wpnPitch = Math.PI * 0.5 - 0.02 - kick * 0.45;
       wpnYaw = 0.24;
     } else {
-      if (isAttacking) {
+      // Staff: Raise overhead to condense arcane light orb, then snap forward on release!
+      if (this.staffChargeProg > 0 && !isDashing && !isCasting) {
+        const ch = Math.min(1, this.staffChargeProg);
+        const raise = Math.sin(ch * Math.PI * 0.5);
+        hipBob += 0.05 * raise;
+        torsoPitch = -0.18 * raise;
+        torsoTwist = 0.24 * raise;
+        rArmPitch = -2.28 * raise - 0.22;
+        rElbowBend = -0.35 * raise;
+        rArmRoll = 0.24 * raise;
+        lArmPitch = -1.75 * raise;
+        lElbowBend = -0.62 * raise;
+        wpnPitch = 0.22 * raise;
+      } else if (isAttacking) {
         const thrust = Math.sin(atkProg * Math.PI);
-        torsoPitch += thrust * 0.14;
-        torsoTwist = -0.22 * thrust;
-        rArmPitch = -1.28 - thrust * 0.32;
-        rElbowBend = -0.35 + thrust * 0.15;
-        lArmPitch = -0.92 * thrust;
-        lElbowBend = -0.75 * thrust;
-        wpnPitch = Math.PI * 0.5 - 0.08;
-        wpnYaw = 0.18 * thrust;
+        torsoPitch += thrust * 0.2;
+        torsoTwist = -0.28 * thrust;
+        rArmPitch = -1.38 - thrust * 0.22;
+        rElbowBend = -0.28 + thrust * 0.12;
+        lArmPitch = -0.95 * thrust;
+        lElbowBend = -0.72 * thrust;
+        wpnPitch = Math.PI * 0.5 - 0.06;
+        wpnYaw = 0.16 * thrust;
       } else {
         rArmPitch = -0.32 + (this.moveBlend > 0.05 ? Math.sin(this.runPhase) * 0.2 * this.moveBlend : Math.sin(time * 2.2) * 0.05);
         rElbowBend = -0.52;
         wpnPitch = 0.42;
       }
+    }
+
+    // Gun Muzzle Flash & Staff Condensing Orb 3D VFX
+    const showGunFlash = cfg.weaponId === 'gun' && this.muzzleFlash > 0.005;
+    this.gunMuzzleFlash.visible = showGunFlash;
+    if (showGunFlash) {
+      const fScale = 0.75 + (this.muzzleFlash / 0.065) * 0.55;
+      this.gunMuzzleFlash.scale.setScalar(fScale);
+      this.gunMuzzleFlash.rotation.z = time * 42;
+    }
+
+    const showStaffOrb = cfg.weaponId === 'staff' && this.staffChargeProg > 0.01;
+    this.staffChargeOrb.visible = showStaffOrb;
+    if (showStaffOrb) {
+      const orbScale = 0.28 + this.staffChargeProg * 1.15;
+      this.staffChargeOrb.scale.setScalar(orbScale);
+      this.staffChargeOrb.rotation.y = time * 11;
+      this.staffChargeOrb.rotation.x = time * 7;
     }
 
     // 3. 3-Segment Rippling Cloth Cape Physics
@@ -824,11 +898,16 @@ export class VoxelHeroRig {
       this.grimoireGroup.rotation.set(0.35, -0.35 + Math.sin(time * 4.0) * 0.15, 0);
     }
 
-    if (cfg.enchantTier >= 2) {
-      const col = cfg.armorId === 'none' ? cfg.accentColor : VOXEL_OUTFITS[cfg.armorId].accentHex;
+    this.auraGroup.visible = cfg.enchantTier >= 2 || this.frenzyActive;
+    if (this.auraGroup.visible) {
+      const col = this.frenzyActive
+        ? 0xf7c954
+        : cfg.armorId === 'none'
+          ? cfg.accentColor
+          : VOXEL_OUTFITS[cfg.armorId].accentHex;
       (this.auraRingOuter.material as THREE.MeshBasicMaterial).color.setHex(col);
-      this.auraRingOuter.rotation.z = time * 0.85;
-      this.auraRingInner.rotation.z = -time * 1.35;
+      this.auraRingOuter.rotation.z = time * (this.frenzyActive ? 2.4 : 0.85);
+      this.auraRingInner.rotation.z = -time * (this.frenzyActive ? 3.2 : 1.35);
     }
 
     this.shieldBubble.visible = this.hasShield;

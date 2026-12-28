@@ -35,7 +35,7 @@ export type DamageTag =
   | 'proc';
 
 export type ProjectileShape = 'bullet' | 'star_orb' | 'enemy_orb' | 'page_blade';
-export type PickupKind = 'xp' | 'credits' | 'material' | 'heart';
+export type PickupKind = 'xp' | 'credits' | 'material' | 'heart' | 'gem';
 
 export interface EffectContext {
   chainDepth: number;
@@ -87,8 +87,9 @@ export interface InputState {
   fireHeld: boolean;
   autoFire: boolean;
   dashPressed: boolean;
-  reloadPressed?: boolean;
-  skillPressed?: boolean;
+  skill1Pressed?: boolean;
+  skill2Pressed?: boolean;
+  skill3Pressed?: boolean;
   ultPressed?: boolean;
   interactPressed: boolean;
   potionPressed: boolean;
@@ -101,10 +102,10 @@ export type SimPresentationEvent =
   | { type: 'hitstop'; sec: number }
   | { type: 'zoom_pulse'; amount: number }
   | { type: 'burst'; x: number; y: number; color: number; count: number; speed: number }
-  | { type: 'slash'; x: number; y: number; angle: number; radius: number; arc: number; color: number; life: number }
+  | { type: 'slash'; x: number; y: number; angle: number; radius: number; arc: number; color: number; life: number; dir?: 1 | -1 }
   | { type: 'text'; x: number; y: number; text: string; color: string; size: number }
   | { type: 'notice'; text: string; kind: 'wave' | 'boss' | 'loot' | 'room' | 'levelup' }
   | { type: 'beam'; x1: number; y1: number; x2: number; y2: number; width: number; color: number; life: number }
   | { type: 'lightning'; points: Array<{ x: number; y: number }>; color: number; thick?: boolean; life: number }
   | { type: 'ring'; x: number; y: number; radius: number; color: number; life: number }
-  | { type: 'afterimage'; x: number; y: number; scale: number; flipX: boolean; tint?: number };
+  | { type: 'afterimage'; x: number; y: number; scale: number; flipX: boolean; tint?: number; yaw?: number };

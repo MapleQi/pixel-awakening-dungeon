@@ -2,84 +2,97 @@ import { resolveWeaponAttackDef } from '../../content/weapons/attackDefs';
 import { createEffectContext } from '../core/types';
 import { dist, SimContext } from './simContext';
 
-export function startGunReload(ctx: SimContext): boolean {
+/**
+ * Steps the Staff's raise-and-charge energy orb windup and launches the explosive orb on release.
+ */
+export function stepStaffCharge(ctx: SimContext, dt: number): void {
   const p = ctx.player;
-  if (ctx.build.weaponArchetype !== 'gun') return false;
-  const def = resolveWeaponAttackDef('gun');
-  const magSize = def.magSize ?? 12;
-  if (p.reloadTimer > 0 || p.ammo >= magSize) return false;
-  p.reloadTimer = def.reloadSec ?? 1.2;
-  p.reloadDuration = def.reloadSec ?? 1.2;
-  ctx.emit({ type: 'sfx', name: 'pickup' });
-  ctx.emit({ type: 'text', x: p.x, y: p.y - 30, text: '换弹中…', color: '#78c6ff', size: 13 });
-  return true;
+  if (!p.staffChargePending) return;
+  p.staffChargeTimer -= dt;
+  if (p.staffChargeTimer > 0) return;
+
+  p.staffChargePending = false;
+  p.staffChargeTimer = 0;
+
+  const def = resolveWeaponAttackDef('staff');
+  const frenzyMult = p.frenzyTimer > 0 ? 2.0 : 1.0;
+  const baseDmg = ctx.build.stats.damage * frenzyMult;
+  const effectCtx = createEffectContext('weapon_staff', ['primary'], 1.0);
+
+  p.recoil = def.recoil;
+  p.muzzleFlash = 0.08;
+  ctx.emit({ type: 'sfx', name: 'explosion' });
+  ctx.emit({
+    type: 'burst',
+    x: p.x + Math.cos(p.aimAngle) * 26,
+    y: p.y + Math.sin(p.aimAngle) * 26,
+    color: 0xc084fc,
+    count: 9,
+    speed: 135,
+  });
+
+  ctx.spawnPlayerProj(
+    p.x + Math.cos(p.aimAngle) * 24,
+    p.y + Math.sin(p.aimAngle) * 24,
+    p.aimAngle,
+    def.speed,
+    baseDmg,
+    def.projShape,
+    def.color,
+    0,
+    def.radius,
+    def.explosiveRadius,
+    effectCtx,
+    def.life,
+    0
+  );
+  ctx.bus.emit('OnAttack', { aimAngle: p.aimAngle, attackIndex: p.attackCounter, ctx: effectCtx });
 }
 
 /**
- * Exact Chapter 1 3-Weapon Attack Executor:
- * 1. 剑 (sword): 30 base dmg, 1.2/s, fan arc melee + Flame Ignite (5/s for 3s)
- * 2. 枪 (gun): 12 base dmg, 3.0/s, non-piercing bullet, 12-round mag, 1.2s reload (moveable, cannot shoot)
- * 3. 法杖 (staff): 55 base dmg, 0.65/s, AoE explosion; 20 mana cost (100 max, 10/s regen)
+ * Exact 3-Weapon Attack Executor (all ~36 base DPS, distinct tactile feel):
+ * 1. 剑 (sword): 20 base dmg, 1.8/s, wide alternating L/R fan arc, sword trail, slight forward step + Flame Ignite (5/s for 3s)
+ * 2. 枪 (gun): 8 base dmg, 4.5/s, non-piercing rapid fire, muzzle flash + recoil, NO reload
+ * 3. 法杖 (staff): 36 base dmg, 1.0/s, raise staff & charge orb windup -> AoE explosion, NO mana cost
  */
 export function performWeaponAttack(ctx: SimContext): void {
   const p = ctx.player;
   const archetype = ctx.build.weaponArchetype;
   const def = resolveWeaponAttackDef(archetype);
-  const chronosAsMult = p.chronosDomainTimer > 0 ? 1.3 : 1.0;
-  const atkSpd = Math.max(0.25, ctx.build.stats.attackSpeed * chronosAsMult);
-  const baseDmg = ctx.build.stats.damage;
-
-  // Gun magazine & reload gate (movable while reloading, cannot fire!)
-  if (def.delivery === 'gun_shot') {
-    if (p.reloadTimer > 0) return;
-    if (p.ammo <= 0) {
-      startGunReload(ctx);
-      return;
-    }
-  }
-
-  // Staff mana cost gate (20 mana per cast)
-  if (def.delivery === 'staff_blast') {
-    const cost = def.manaCost ?? 20;
-    if (p.mana < cost) {
-      if (p.manaWarnCd <= 0) {
-        p.manaWarnCd = 0.7;
-        ctx.emit({ type: 'text', x: p.x, y: p.y - 30, text: '蓝量不足', color: '#93c5fd', size: 13 });
-      }
-      return;
-    }
-    p.mana = Math.max(0, p.mana - cost);
-  }
+  const frenzyMult = p.frenzyTimer > 0 ? 2.0 : 1.0;
+  const atkSpd = Math.max(0.25, ctx.build.stats.attackSpeed * frenzyMult);
+  const baseDmg = ctx.build.stats.damage * frenzyMult;
 
   p.attackCounter += 1;
-  p.recoil = def.recoil;
-  p.muzzleFlash = 0.06;
   p.attackCd = def.baseCd / atkSpd;
 
   const isMelee = def.delivery === 'melee_fan';
-  let comboIdx: 0 | 1 | 2 = 0;
   if (isMelee) {
-    comboIdx = p.comboStep;
-    p.comboStep = ((p.comboStep + 1) % 3) as 0 | 1 | 2;
+    // Strictly alternate wide L/R slash arcs on every swing!
+    p.attackSwingDir = p.attackCounter % 2 === 1 ? 1 : -1;
+    p.comboStep = p.attackSwingDir === 1 ? 1 : 2;
     p.comboResetTimer = 1.1;
   }
-  const swingDur = Math.min(0.32, Math.max(0.2, p.attackCd * 0.65));
+
+  const swingDur =
+    def.delivery === 'staff_blast'
+      ? Math.min(0.42, Math.max(0.26, p.attackCd * 0.55))
+      : Math.min(0.3, Math.max(0.18, p.attackCd * 0.72));
   p.attackDuration = swingDur;
   p.attackSwingTimer = swingDur;
-  p.attackSwingDir = comboIdx === 1 ? -1 : 1;
-  p.lungeVx = 0;
-  p.lungeVy = 0;
-
-  const effectCtx = createEffectContext(`weapon_${def.archetype}`, ['primary'], 1.0);
-  ctx.emit({ type: 'sfx', name: def.sfx });
-  if (def.shakeMag) {
-    ctx.emit({ type: 'shake', mag: def.shakeMag });
-  }
 
   if (def.delivery === 'melee_fan') {
-    // 剑: Exact baseDmg per slash in fan arc + Flame Ignite 5/s for 3s!
-    const slashRadius = def.meleeRadius ?? 124;
-    const slashArc = def.meleeArc ?? 1.95;
+    p.recoil = def.recoil;
+    p.muzzleFlash = 0.05;
+    // Tactile subtle forward step along aim direction (~6-8px net micro-step)
+    p.lungeVx = Math.cos(p.aimAngle) * 135;
+    p.lungeVy = Math.sin(p.aimAngle) * 135;
+
+    ctx.emit({ type: 'sfx', name: def.sfx });
+    if (def.shakeMag) ctx.emit({ type: 'shake', mag: def.shakeMag });
+
+    const slashRadius = def.meleeRadius ?? 128;
+    const slashArc = def.meleeArc ?? 2.25;
     ctx.emit({
       type: 'slash',
       x: p.x,
@@ -88,39 +101,48 @@ export function performWeaponAttack(ctx: SimContext): void {
       radius: slashRadius,
       arc: slashArc,
       color: 0xf97316,
-      life: 0.18,
+      life: 0.21,
+      dir: p.attackSwingDir,
     });
 
-    const nearby = ctx.enemyGrid.queryRadius(p.x, p.y, slashRadius + 28);
+    const effectCtx = createEffectContext('weapon_sword', ['primary', 'slash'], 1.0);
+    const nearby = ctx.enemyGrid.queryRadius(p.x, p.y, slashRadius + 30);
     for (const e of nearby) {
       if (e.hp <= 0) continue;
       const d = dist(p.x, p.y, e.x, e.y);
       if (d > slashRadius + e.radius) continue;
       const ang = Math.atan2(e.y - p.y, e.x - p.x);
       const diff = Math.abs(Math.atan2(Math.sin(ang - p.aimAngle), Math.cos(ang - p.aimAngle)));
-      if (diff <= slashArc * 0.55 || d < 42) {
-        ctx.damageEnemy(
-          e,
-          baseDmg,
-          createEffectContext('weapon_sword', ['primary', 'slash'], 1.0),
-          true,
-          p.x,
-          p.y,
-          6
-        );
-        // Apply Flame Ignite: 5 dmg/sec for 3 seconds!
+      if (diff <= slashArc * 0.56 || d < 44) {
+        ctx.damageEnemy(e, baseDmg, effectCtx, true, p.x, p.y, 5);
+        // Flame Ignite: 5/sec for 3 seconds
         if (e.hp > 0 && def.burnDmgPerSec && def.burnDurationSec) {
           e.statuses.apply('burn', def.burnDurationSec, def.burnDmgPerSec, 1);
-          ctx.emit({ type: 'burst', x: e.x, y: e.y, color: 0xf97316, count: 5, speed: 95 });
+          ctx.emit({ type: 'burst', x: e.x, y: e.y, color: 0xf97316, count: 6, speed: 110 });
         }
       }
     }
-  } else if (def.delivery === 'gun_shot') {
-    // 枪: Single non-piercing bullet, consumes 1 round; auto-reloads at 0
-    p.ammo = Math.max(0, p.ammo - 1);
+    ctx.bus.emit('OnAttack', { aimAngle: p.aimAngle, attackIndex: p.attackCounter, ctx: effectCtx });
+    return;
+  }
+
+  if (def.delivery === 'gun_shot') {
+    p.recoil = def.recoil;
+    p.muzzleFlash = 0.065;
+    p.lungeVx = 0;
+    p.lungeVy = 0;
+
+    ctx.emit({ type: 'sfx', name: def.sfx });
+    if (def.shakeMag) ctx.emit({ type: 'shake', mag: def.shakeMag });
+
+    const mx = p.x + Math.cos(p.aimAngle) * 24;
+    const my = p.y + Math.sin(p.aimAngle) * 24;
+    ctx.emit({ type: 'burst', x: mx, y: my, color: 0xfde047, count: 4, speed: 140 });
+
+    const effectCtx = createEffectContext('weapon_gun', ['primary'], 1.0);
     ctx.spawnPlayerProj(
-      p.x + Math.cos(p.aimAngle) * 20,
-      p.y + Math.sin(p.aimAngle) * 20,
+      mx,
+      my,
       p.aimAngle,
       def.speed,
       baseDmg,
@@ -133,27 +155,26 @@ export function performWeaponAttack(ctx: SimContext): void {
       def.life,
       0
     );
-    if (p.ammo <= 0) {
-      startGunReload(ctx);
-    }
-  } else if (def.delivery === 'staff_blast') {
-    // 法杖: Arcane orb that explodes in AoE on enemy/wall hit (single clean damage instance!)
-    ctx.spawnPlayerProj(
-      p.x + Math.cos(p.aimAngle) * 22,
-      p.y + Math.sin(p.aimAngle) * 22,
-      p.aimAngle,
-      def.speed,
-      baseDmg,
-      def.projShape,
-      def.color,
-      0,
-      def.radius,
-      def.explosiveRadius,
-      effectCtx,
-      def.life,
-      0
-    );
+    ctx.bus.emit('OnAttack', { aimAngle: p.aimAngle, attackIndex: p.attackCounter, ctx: effectCtx });
+    return;
   }
 
-  ctx.bus.emit('OnAttack', { aimAngle: p.aimAngle, attackIndex: p.attackCounter, ctx: effectCtx });
+  if (def.delivery === 'staff_blast') {
+    // Staff: raise overhead and condense glowing arcane orb before releasing!
+    p.lungeVx = 0;
+    p.lungeVy = 0;
+    const windup = Math.max(0.08, (def.castWindupSec ?? 0.16) / Math.min(2.0, atkSpd));
+    p.staffChargeDuration = windup;
+    p.staffChargeTimer = windup;
+    p.staffChargePending = true;
+    ctx.emit({ type: 'sfx', name: def.sfx });
+    ctx.emit({
+      type: 'burst',
+      x: p.x + Math.cos(p.aimAngle) * 16,
+      y: p.y + Math.sin(p.aimAngle) * 16,
+      color: 0xa78bfa,
+      count: 6,
+      speed: 75,
+    });
+  }
 }

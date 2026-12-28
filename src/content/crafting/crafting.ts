@@ -1,59 +1,106 @@
 import { GemColor, ShopOffer } from '../../sim/rpg/types';
 import { StatKey } from '../../sim/stats/statPipeline';
 
+export interface GemStatBonus {
+  stat: StatKey;
+  kind: 'flat' | 'pct';
+  statLabel: string;
+  tierValues: [number, number, number, number, number]; // Lv.1..Lv.5
+}
+
 export interface GemSpec {
   color: GemColor;
   name: string;
+  roleTag: string;
   iconKey: string;
   hex: string;
-  stat: StatKey;
-  kind: 'flat' | 'pct';
-  tierValues: [number, number, number, number, number]; // Lv.1..Lv.5
-  statLabel: string;
+  bonuses: [GemStatBonus, GemStatBonus];
 }
 
+/**
+ * 3 Dual-Stat Gem Colors (Lv.1..Lv.5, 3-to-1 merge at Hawk, drop ONLY from monsters/Bosses):
+ * - 红 (red): 攻击 + 暴击伤害
+ * - 蓝 (blue): 生命 + 防御
+ * - 绿 (green): 暴击率 + 移速
+ */
 export const GEM_SPECS: Record<GemColor, GemSpec> = {
   red: {
     color: 'red',
-    name: '赤炎攻击宝石',
+    name: '赤炎红宝石',
+    roleTag: '输出',
     iconKey: 'icon_gem_red',
     hex: '#f87171',
-    stat: 'damage',
-    kind: 'flat',
-    tierValues: [3, 6, 10, 15, 22],
-    statLabel: '攻击力',
+    bonuses: [
+      {
+        stat: 'damage',
+        kind: 'pct',
+        statLabel: '攻击力',
+        tierValues: [0.04, 0.08, 0.13, 0.19, 0.26],
+      },
+      {
+        stat: 'critMult',
+        kind: 'flat',
+        statLabel: '暴击伤害',
+        tierValues: [0.05, 0.1, 0.16, 0.23, 0.32],
+      },
+    ],
   },
-  yellow: {
-    color: 'yellow',
-    name: '流光迅捷宝石',
-    iconKey: 'icon_gem_yellow',
-    hex: '#facc15',
-    stat: 'attackSpeed',
-    kind: 'pct',
-    tierValues: [0.03, 0.06, 0.09, 0.13, 0.18],
-    statLabel: '攻击速度',
+  blue: {
+    color: 'blue',
+    name: '星海蓝宝石',
+    roleTag: '生存',
+    iconKey: 'icon_gem_blue',
+    hex: '#60a5fa',
+    bonuses: [
+      {
+        stat: 'maxHp',
+        kind: 'flat',
+        statLabel: '最大生命',
+        tierValues: [18, 38, 64, 96, 140],
+      },
+      {
+        stat: 'armor',
+        kind: 'flat',
+        statLabel: '防御力',
+        tierValues: [4, 9, 15, 23, 34],
+      },
+    ],
   },
   green: {
     color: 'green',
-    name: '翠玉生命宝石',
+    name: '翠风绿宝石',
+    roleTag: '迅捷',
     iconKey: 'icon_gem_green',
     hex: '#4ade80',
-    stat: 'maxHp',
-    kind: 'flat',
-    tierValues: [15, 32, 54, 82, 120],
-    statLabel: '最大生命',
-  },
-  purple: {
-    color: 'purple',
-    name: '星渊护甲宝石',
-    iconKey: 'icon_gem_purple',
-    hex: '#c084fc',
-    stat: 'armor',
-    kind: 'flat',
-    tierValues: [4, 9, 15, 23, 34],
-    statLabel: '护甲值',
+    bonuses: [
+      {
+        stat: 'critChance',
+        kind: 'flat',
+        statLabel: '暴击率',
+        tierValues: [0.03, 0.06, 0.09, 0.13, 0.18],
+      },
+      {
+        stat: 'moveSpeed',
+        kind: 'pct',
+        statLabel: '移动速度',
+        tierValues: [0.03, 0.06, 0.09, 0.13, 0.17],
+      },
+    ],
   },
 };
+
+export const GEM_COLOR_LIST: GemColor[] = ['red', 'blue', 'green'];
+
+export function formatGemBonusText(bonus: GemStatBonus, tier: number): string {
+  const val = bonus.tierValues[Math.max(0, Math.min(4, tier - 1))];
+  const isPct = bonus.kind === 'pct' || bonus.stat === 'critChance' || bonus.stat === 'critMult';
+  return `${bonus.statLabel} ${isPct ? `+${Math.round(val * 100)}%` : `+${Math.round(val)}`}`;
+}
+
+export function formatGemAllBonuses(color: GemColor, tier: number): string {
+  const spec = GEM_SPECS[color];
+  return spec.bonuses.map((b) => formatGemBonusText(b, tier)).join(' · ');
+}
 
 export const MAX_ENHANCE_LEVEL = 20;
 export const BREAKTHROUGH_SHARD_COST = 5;
@@ -90,7 +137,8 @@ export const ENHANCE_TABLE: EnhanceStepRule[] = Array.from({ length: MAX_ENHANCE
 
 /**
  * Lina's Academy Supply Station:
- * Strictly potions & Lv.1 basic socketable gems (NO enhancement materials / NO gear shortcuts!).
+ * Strictly potions ONLY — NO gems, NO enhancement materials, NO gear shortcuts!
+ * (Gems strictly drop from monsters & Bosses in the Old Library.)
  */
 export const SHOP_OFFERS: ShopOffer[] = [
   {
@@ -106,49 +154,9 @@ export const SHOP_OFFERS: ShopOffer[] = [
     id: 'shop_potion_pack',
     kind: 'potion',
     name: '活力剂便携箱 ×3',
-    desc: '一次补足 3 瓶活力剂，连续冲击 4/6/8 层更从容。',
+    desc: '一次补足 3 瓶活力剂，连续冲击第 4 层与第 8 层首领更从容。',
     iconKey: 'icon_potion',
     creditsCost: 110,
     qty: 3,
-  },
-  {
-    id: 'shop_gem_red',
-    kind: 'gem',
-    name: 'Lv.1 赤炎攻击宝石',
-    desc: '镶嵌提供 +3 攻击力；随时可无损拆换，装备进阶自动继承！',
-    iconKey: 'icon_gem_red',
-    creditsCost: 180,
-    gemColor: 'red',
-    gemTier: 1,
-  },
-  {
-    id: 'shop_gem_green',
-    kind: 'gem',
-    name: 'Lv.1 翠玉生命宝石',
-    desc: '镶嵌提供 +15 最大生命；随时可无损拆换，装备进阶自动继承！',
-    iconKey: 'icon_gem_green',
-    creditsCost: 180,
-    gemColor: 'green',
-    gemTier: 1,
-  },
-  {
-    id: 'shop_gem_yellow',
-    kind: 'gem',
-    name: 'Lv.1 流光迅捷宝石',
-    desc: '镶嵌提供 +3% 攻击速度；3 颗同色同级可在霍克处合成高阶宝石。',
-    iconKey: 'icon_gem_yellow',
-    creditsCost: 180,
-    gemColor: 'yellow',
-    gemTier: 1,
-  },
-  {
-    id: 'shop_gem_purple',
-    kind: 'gem',
-    name: 'Lv.1 星渊护甲宝石',
-    desc: '镶嵌提供 +4 护甲值，有效减轻书架守卫砸地与弹幕伤害。',
-    iconKey: 'icon_gem_purple',
-    creditsCost: 180,
-    gemColor: 'purple',
-    gemTier: 1,
   },
 ];

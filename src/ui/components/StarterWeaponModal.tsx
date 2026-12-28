@@ -19,29 +19,29 @@ const STARTER_CHOICES: Array<{
   {
     id: 'sword',
     title: '见习烈焰剑',
-    subtitle: '近战扇形 · 火焰点燃',
+    subtitle: '近战大弧斩 · 火焰点燃',
     iconKey: 'icon_wpn_pen',
-    stats: ['每刀伤害：30', '攻击速度：1.2 次/秒', '攻击范围：扇形近战'],
+    stats: ['每刀伤害：20', '攻击速度：1.8 次/秒（附攻速+3%）', '特性：扇形左右交替挥砍'],
     trait: '火焰附加：命中点燃敌人，每秒 5 点伤害，持续 3 秒',
-    desc: '近身劈砍成群纸页小鬼手感扎实，火焰持续灼烧大幅提高清场效率。',
+    desc: '左右交替宽弧挥砍伴随剑光拖尾与小前步，清群手感扎实凌厉。',
   },
   {
     id: 'gun',
     title: '见习魔导手铳',
-    subtitle: '高频连射 · 弹匣换弹',
+    subtitle: '高频连射 · 无限续枪',
     iconKey: 'icon_wpn_cube',
-    stats: ['每发伤害：12', '攻击速度：3.0 发/秒', '特性：单体不穿透'],
-    trait: '弹匣 12 发 · 换弹 1.2 秒（换弹可移动走位、不可射击，按 R 手动换弹）',
-    desc: '中远距离灵活拉扯点杀墨水喷吐者与 Boss，走位空间充裕。',
+    stats: ['每发伤害：8', '攻击速度：4.5 发/秒（附攻速+3%）', '特性：单体不穿透 · 无换弹'],
+    trait: '高速稳定火力压制：无换弹中断，后坐力与枪口火光反馈干脆',
+    desc: '中远距离灵活拉扯点杀墨水喷吐者与 Boss，走位输出行云流水。',
   },
   {
     id: 'staff',
     title: '见习爆裂法杖',
-    subtitle: '范围爆炸 · 蓝量管理',
+    subtitle: '蓄球轰炸 · 无蓝量限制',
     iconKey: 'icon_wpn_staff',
-    stats: ['每发伤害：55', '攻击速度：0.65 次/秒', '特性：命中范围爆炸'],
-    trait: '每发耗蓝 20 · 蓝量上限 100 · 每秒自动回复 10 点蓝量',
-    desc: '一发轰杀密集怪群的高爆利器，注意控蓝节奏与书架走位。',
+    stats: ['每发伤害：36', '攻击速度：1.0 次/秒（附攻速+3%）', '特性：命中范围爆炸 · 无耗蓝'],
+    trait: '上举法杖凝聚星光球后轰出高爆范围伤害，无耗蓝限制',
+    desc: '一发轰杀密集纸页小鬼群的高爆重炮，三把武器基础秒伤均约 36。',
   },
 ];
 
@@ -56,14 +56,14 @@ export const StarterWeaponModal: React.FC<Props> = ({ bridge }) => {
           <div className="mh-title">
             <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="md" />
             <span>入学授兵仪式 · 开局武器三选一</span>
-            <span className="mh-sub">三条武器线各自独立强化进阶</span>
+            <span className="mh-sub">八章八阶 · 三条武器线独立成长</span>
           </div>
         </div>
 
         <div className="modal-single-scroll">
           <div className="rule-note" style={{ marginBottom: 12 }}>
-            选定初始武器后，学院将同时配发全套一阶防具与饰品（头盔 / 胸甲 / 护腿 / 靴子 / 饰品，初始生命 200）。
-            另外两把初级武器随时可在大厅【换装商 · 巴伦】处用学分币购买，三系武器独立成长！
+            选定初始武器后，学院将配发全套一阶双属性防具与饰品（六部位全双属性，初始生命 200，每件 1 宝石孔共 6 孔）。
+            另外两把初级武器随时可在大厅【换装商 · 巴伦】处用学分币购买！
           </div>
 
           <div className="starter-weapon-grid">

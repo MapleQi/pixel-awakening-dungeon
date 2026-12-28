@@ -25,24 +25,24 @@ export const STARTER_WEAPON_OFFERS: StarterWeaponOffer[] = [
     templateId: 'wpn_sword_t1',
     name: '见习烈焰剑',
     creditsCost: 150,
-    summary: '每刀 30 · 攻速 1.2/秒 · 扇形范围斩击',
-    mechanicTag: '火焰附加：点燃 5/秒 持续 3 秒',
+    summary: '每刀 20 · 攻速 1.8/秒 · 扇形左右大弧斩',
+    mechanicTag: '火焰附加：点燃 5/秒 持续 3 秒 · 附带攻速小幅',
   },
   {
     archetype: 'gun',
     templateId: 'wpn_gun_t1',
     name: '见习魔导手铳',
     creditsCost: 150,
-    summary: '每发 12 · 攻速 3.0/秒 · 单体不穿透',
-    mechanicTag: '弹匣 12 发 · 换弹 1.2 秒（可移动）',
+    summary: '每发 8 · 攻速 4.5/秒 · 单体不穿透',
+    mechanicTag: '高速持续连射（无换弹）· 附带攻速小幅',
   },
   {
     archetype: 'staff',
     templateId: 'wpn_staff_t1',
     name: '见习爆裂法杖',
     creditsCost: 150,
-    summary: '每发 55 · 攻速 0.65/秒 · 范围爆炸',
-    mechanicTag: '耗蓝 20 · 上限 100 · 每秒回蓝 10',
+    summary: '每发 36 · 攻速 1.0/秒 · 范围爆炸',
+    mechanicTag: '上举蓄球爆发（无耗蓝）· 附带攻速小幅',
   },
 ];
 
@@ -100,7 +100,7 @@ export function checkCanAdvanceItem(
 ): { ok: boolean; reason?: string } {
   const req = getAdvanceRequirement(item);
   if (!req.canAdvanceTemplate || !req.nextTemplateId) {
-    return { ok: false, reason: '已达当前版本最高阶（二阶）' };
+    return { ok: false, reason: '全八阶中本期开放至二阶（后续章节解锁三至八阶）' };
   }
   if (item.enhanceLevel < req.requiresEnhanceLevel) {
     return { ok: false, reason: `需先强化至满级 +${req.requiresEnhanceLevel}（当前 +${item.enhanceLevel}）` };

@@ -7,13 +7,13 @@ import { StatusContainer } from '../stats/statusSystem';
 import { GeneratedFloor, sampleWalkableNear } from '../world/dungeonGen';
 import { spawnMaterialPickup } from './lootSystem';
 import { dist, SimContext } from './simContext';
-import { getChronosEnemySpeedFactor } from './skillSystem';
+import { getTrapEnemySpeedFactor } from './skillSystem';
 
 /**
  * Chapter 1 Old Library 8-Floor Linear Dungeon Director:
  * - Linear West -> East traversal across corridors & bookshelf alcoves
- * - Encounters trigger in segments as player moves forward (or approaches enemies)
- * - Clearing all segments on a floor unlocks the East Staircase (+ Extraction Altar on Floors 2, 4, 6)
+ * - Encounters trigger in segments as player moves forward
+ * - Clearing all segments on a floor unlocks the East Staircase (+ Checkpoint/Extraction Altar strictly on Floors 4 & 8)
  * - Mini-Boss (Catalog Manager) on Floor 4; 3-Phase Final Boss (Unfinished Grimoire) on Floor 8
  */
 export function createLibraryRunState(floor: GeneratedFloor, startFloor: number): LibraryRunState {
@@ -99,7 +99,7 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
     }
   }
 
-  // 2. Check if all segments triggered and all monsters defeated -> unlock Stairs (& Extraction on F2/4/6)!
+  // 2. Check if all segments triggered and all monsters defeated -> unlock Stairs (& Extraction on F4 / F8)!
   const allTriggered = run.segmentsTriggered >= run.segmentsTotal;
   const remaining = ctx.enemies.length + ctx.spawnPortals.length;
 
@@ -107,7 +107,7 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
     completeCurrentLibraryFloor(ctx);
   }
 
-  // 3. Floor cleared: interact with East Stairs (descend or victory) or Extraction Altar (F2/4/6)
+  // 3. Floor cleared: interact with East Stairs (descend or victory) or Extraction Altar (F4 / F8)
   if (run.floorCleared) {
     // Gently pull leftover nearby pickups toward player when standing near exit
     for (const pk of ctx.pickups) {
@@ -150,9 +150,9 @@ export function completeCurrentLibraryFloor(ctx: SimContext): void {
   ctx.enemyProjs.releaseAll();
   ctx.zones.length = 0;
 
-  // Floor 2 & Floor 6 small clear completion bonus (+2 mat_enhance) so a 2-floor run hits exact ~20 enhance mats!
-  if (run.currentFloor === 2 || run.currentFloor === 6) {
-    spawnMaterialPickup(ctx, floor.stairsX - 48, floor.stairsY, 'mat_enhance', 2);
+  // Floor 4 & Floor 8 checkpoint clear bonus (+4 mat_enhance)
+  if (run.currentFloor === 4 || run.currentFloor === 8) {
+    spawnMaterialPickup(ctx, floor.stairsX - 48, floor.stairsY, 'mat_enhance', 4);
   }
 
   ctx.emit({ type: 'sfx', name: 'room_clear' });
@@ -174,13 +174,13 @@ export function completeCurrentLibraryFloor(ctx: SimContext): void {
   if (run.currentFloor >= CH1_TOTAL_FLOORS) {
     ctx.emit({
       type: 'notice',
-      text: '第 8 层【古籍密室】已彻底肃清！走近尽头【凯旋阶梯】按 E 完成第一章凯旋结算！',
+      text: '第 8 层【古籍密室】已彻底肃清！可前往尽头【凯旋阶梯】或【星辉撤离阵】按 E 完成结算（已解锁 8 层起点）！',
       kind: 'boss',
     });
   } else if (run.hasExtractionPoint) {
     ctx.emit({
       type: 'notice',
-      text: `第 ${run.currentFloor} 层已打通！尽头已开启【下行楼梯 → 第 ${run.currentFloor + 1} 层】与【星辉撤离阵（100%带回收获）】！`,
+      text: `第 ${run.currentFloor} 层存档点已打通！尽头已开启【下行楼梯 → 第 ${run.currentFloor + 1} 层】与【星辉撤离阵（100%带回收获并解锁 ${run.currentFloor} 层起点）】！`,
       kind: 'room',
     });
   } else {
@@ -367,7 +367,7 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
 
     const prevX = e.x;
     const prevY = e.y;
-    const slowFactor = getChronosEnemySpeedFactor(ctx, e.x, e.y);
+    const slowFactor = getTrapEnemySpeedFactor(ctx, e.x, e.y);
     stepEnemyBrain(e, dt * slowFactor, aiHost);
     const dx = e.x - prevX + e.kbX * dt;
     const dy = e.y - prevY + e.kbY * dt;

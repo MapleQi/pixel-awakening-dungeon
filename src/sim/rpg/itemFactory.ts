@@ -30,10 +30,10 @@ export function statDisplayName(stat: string): string {
     attackSpeed: '攻击速度',
     critChance: '暴击率',
     critMult: '暴击伤害',
-    armor: '护甲值',
+    armor: '防御力',
     lifesteal: '生命偷取',
     moveSpeed: '移动速度',
-    dashCd: '翻滚冷却',
+    dashCd: '冲刺冷却',
     projectileSpeed: '弹速',
     scale: '体型',
   };

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { getMainQuest } from '../../content/quests/quests';
-import { getTacticalSkill, getUltimateSkill } from '../../content/skills/skills';
+import {
+  FIXED_SKILL_LIST,
+  getUltimateSkill,
+  isFixedSkillUnlocked,
+  isUltimateSkillUnlocked,
+} from '../../content/skills/skills';
 import { isMainQuestReadyToClaim, xpRequiredForNextLevel } from '../../sim/rpg/progression';
 import { GameBridge } from '../gameBridge';
 import { PxIcon } from './PxIcon';
@@ -36,16 +41,11 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const questReady = isMainQuestReadyToClaim(p);
   const canExtract = sim.canSafeExtract();
   const boss = sim.activeBoss && sim.activeBoss.hp > 0 ? sim.activeBoss : null;
-  const activeSkill = getTacticalSkill(p.activeSkillId);
   const activeUlt = getUltimateSkill(p.activeUltimateId);
-  const ultPct = Math.round(Math.min(100, Math.max(0, sim.player.ultCharge)));
+  const ultUnlocked = isUltimateSkillUnlocked(p, activeUlt.id);
+  const ultCd = Math.max(0, sim.player.ultCd);
 
   const wpnType = b.weaponArchetype;
-  const manaPct = Math.max(0, Math.min(100, (sim.player.mana / Math.max(1, sim.player.maxMana)) * 100));
-  const reloadPct =
-    sim.player.reloadTimer > 0
-      ? Math.round((1 - sim.player.reloadTimer / Math.max(0.1, sim.player.reloadDuration)) * 100)
-      : 0;
 
   return (
     <div className="hud-root">
@@ -76,37 +76,17 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               </span>
             </div>
 
-            {/* Weapon-Specific Resource Strip (Sword Flame / Gun Magazine / Staff Mana) */}
+            {/* Weapon Characteristic Strip */}
             {inDungeon && (
               <div className="wpn-resource-row">
                 {wpnType === 'sword' && (
-                  <span className="wpn-res-badge flame">烈焰附魔：点燃 5/秒 · 3秒</span>
+                  <span className="wpn-res-badge flame">烈焰剑：扇形大弧斩 · 点燃 5/秒×3秒</span>
                 )}
                 {wpnType === 'gun' && (
-                  <div className="wpn-res-bar gun">
-                    <div
-                      className="wpn-res-fill gun"
-                      style={{
-                        width:
-                          sim.player.reloadTimer > 0
-                            ? `${reloadPct}%`
-                            : `${(sim.player.ammo / Math.max(1, sim.player.ammoMax)) * 100}%`,
-                      }}
-                    />
-                    <span className="wpn-res-txt num-font">
-                      {sim.player.reloadTimer > 0
-                        ? `换弹中 ${sim.player.reloadTimer.toFixed(1)}s`
-                        : `弹匣 ${sim.player.ammo} / ${sim.player.ammoMax} [R]`}
-                    </span>
-                  </div>
+                  <span className="wpn-res-badge gun-tag">魔导手铳：高频连射 · 不穿透（无换弹）</span>
                 )}
                 {wpnType === 'staff' && (
-                  <div className={`wpn-res-bar mana ${sim.player.mana < 20 ? 'low' : ''}`}>
-                    <div className="wpn-res-fill mana" style={{ width: `${manaPct}%` }} />
-                    <span className="wpn-res-txt num-font">
-                      蓝量 {Math.floor(sim.player.mana)} / {sim.player.maxMana} (+10/s)
-                    </span>
-                  </div>
+                  <span className="wpn-res-badge staff-tag">爆裂法杖：蓄球范围爆炸（无耗蓝）</span>
                 )}
               </div>
             )}
@@ -123,6 +103,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               {inDungeon && sim.runLoot && (
                 <span className="pouch-pill">
                   袋内 +{sim.runLoot.creditsCollected}币 · +{sim.runLoot.materialsCollected.mat_enhance ?? 0}材
+                  {sim.runLoot.gemsCollected.length > 0 ? ` · +${sim.runLoot.gemsCollected.length}宝` : ''}
                 </span>
               )}
             </div>
@@ -170,7 +151,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               <span className="shp-mult num-font">
                 {run.floorCleared
                   ? run.currentFloor >= run.maxFloors
-                    ? '密室已肃清 → 尽头凯旋'
+                    ? '密室已肃清 → 尽头凯旋/撤离'
                     : '本层已清 → 右侧尽头楼梯'
                   : `推进段 ${run.segmentsTriggered}/${run.segmentsTotal} · 击杀 ${run.floorKills}/${run.floorTargetKills}`}
               </span>
@@ -183,19 +164,17 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                   const isDone = run.floorsClearedThisRun.includes(fNum) || fNum < run.currentFloor;
                   const isCur = fNum === run.currentFloor && !run.floorCleared;
                   const isBoss = fNum === 4 || fNum === 8;
-                  const isExtract = fNum === 2 || fNum === 4 || fNum === 6;
+                  const isExtract = fNum === 4 || fNum === 8;
                   return (
                     <span
                       key={fNum}
                       className={`shp-pip ${isDone ? 'done' : isCur ? 'cur' : ''} ${isBoss ? 'boss' : ''} ${isExtract ? 'extract' : ''}`}
                       title={
                         fNum === 4
-                          ? '第 4 层 · 小 Boss 目录管理员 + 撤离点'
+                          ? '第 4 层 · 小 Boss 目录管理员（存档点 / 撤离点）'
                           : fNum === 8
-                            ? '第 8 层 · 大 Boss 未完结古籍魔导书'
-                            : isExtract
-                              ? `第 ${fNum} 层（含撤离点）`
-                              : `第 ${fNum} 层`
+                            ? '第 8 层 · 大 Boss 未完结古籍魔导书（存档点 / 撤离点）'
+                            : `第 ${fNum} 层`
                       }
                     >
                       {fNum === 4 ? 'M' : fNum === 8 ? 'B' : fNum}
@@ -204,9 +183,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 })}
               </div>
             </div>
-            {run.tutorialHint && !run.floorCleared && (
-              <div className="floor-tut-bar">{run.tutorialHint}</div>
-            )}
+            {run.tutorialHint && !run.floorCleared && <div className="floor-tut-bar">{run.tutorialHint}</div>}
           </div>
         )}
 
@@ -339,12 +316,12 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 className={`qnav-btn ${canExtract ? 'extract-ok' : 'extract-locked'}`}
                 disabled={!canExtract}
                 onClick={() => bridge.safeExtract()}
-                title="每两层（2/4/6层）肃清后可安全撤离并 100% 带走收获"
+                title="打通第 4 层或第 8 层后可安全撤离并 100% 带走收获"
               >
                 <PxIcon bridge={bridge} name="icon_ui_door" size="sm" />
-                <span>{canExtract ? '安全撤离' : '2/4/6撤离'}</span>
+                <span>{canExtract ? '安全撤离' : '4/8层撤离'}</span>
               </button>
-              <button className="qnav-icon" onClick={() => bridge.openModal('character')} title="查看行囊 (C)">
+              <button className="qnav-icon" onClick={() => bridge.openModal('character')} title="查看行囊与技能 (C)">
                 <PxIcon bridge={bridge} name="icon_ui_bag" size="sm" />
               </button>
               <button className="qnav-icon" onClick={() => bridge.openModal('save_settings')} title="镜头与系统设置 (Esc)">
@@ -386,60 +363,63 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               input.autoFire = !input.autoFire;
               bridge.notify();
             }}
+            title="自动攻击默认关闭，按 F 或点击切换"
           >
-            <kbd>LMB / F</kbd>
+            <kbd>LMB/F</kbd>
             <span className="inline-pair">
               <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
-              {input.autoFire ? '自动普攻' : '手动普攻'}
+              {input.autoFire ? '自动:开' : '手动普攻'}
             </span>
           </button>
-          {wpnType === 'gun' && (
-            <button
-              className={`pc-slot ${sim.player.reloadTimer > 0 ? 'cooling' : 'ready'}`}
-              onClick={() => input.triggerVirtualReload()}
-            >
-              <kbd>R</kbd>
-              <span className="inline-pair num-font">
-                {sim.player.reloadTimer > 0
-                  ? `换弹 ${sim.player.reloadTimer.toFixed(1)}s`
-                  : `换弹 (${sim.player.ammo}/${sim.player.ammoMax})`}
-              </span>
-            </button>
-          )}
+
+          {/* 3 Fixed Progressive Skills */}
+          {FIXED_SKILL_LIST.map((sk) => {
+            const unlocked = isFixedSkillUnlocked(p, sk.id);
+            const cd = Math.max(0, sim.player.skillCds[sk.slotIndex]);
+            const isFrenzyOn = sk.id === 'starlight_frenzy' && sim.player.frenzyTimer > 0;
+            return (
+              <button
+                key={sk.id}
+                className={`pc-slot skill-slot ${!unlocked ? 'locked' : isFrenzyOn ? 'active' : cd > 0 ? 'cooling' : 'ready'}`}
+                onClick={() => input.triggerVirtualSkill(sk.slotIndex)}
+                title={unlocked ? sk.desc : `未解锁：${sk.unlockHint}`}
+              >
+                <kbd>{sk.slotIndex === 0 ? '1/SHIFT' : sk.keyLabel}</kbd>
+                <span className="inline-pair">
+                  <PxIcon bridge={bridge} name={unlocked ? sk.iconKey : 'icon_ui_lock'} size="xs" />
+                  {!unlocked
+                    ? `${sk.name}(锁)`
+                    : isFrenzyOn
+                      ? `狂暴 ${sim.player.frenzyTimer.toFixed(1)}s`
+                      : cd > 0
+                        ? `${cd.toFixed(1)}s`
+                        : sk.name}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* Cooldown-based Ultimate (45s CD, NO energy!) */}
           <button
-            className={`pc-slot skill-slot ${sim.player.skillCd > 0 ? 'cooling' : 'ready'}`}
-            onClick={() => input.triggerVirtualSkill()}
-            title={`${activeSkill.desc}（推荐按 Shift 或 1 释放，避免触发 Edge 右键鼠标手势）`}
-          >
-            <kbd>SHIFT / 1</kbd>
-            <span className="inline-pair">
-              <PxIcon bridge={bridge} name={activeSkill.iconKey} size="xs" />
-              {sim.player.skillCd > 0 ? `${sim.player.skillCd.toFixed(1)}s` : activeSkill.name}
-            </span>
-          </button>
-          <button
-            className={`pc-slot ult-slot ${ultPct >= 100 ? 'ult-ready' : 'cooling'}`}
+            className={`pc-slot ult-slot ${!ultUnlocked ? 'locked' : ultCd <= 0 ? 'ult-ready' : 'cooling'}`}
             onClick={() => input.triggerVirtualUlt()}
-            title={activeUlt.desc}
+            title={ultUnlocked ? activeUlt.desc : `未解锁：${activeUlt.unlockHint}`}
           >
-            <div className="ult-mini-fill" style={{ width: `${ultPct}%` }} />
             <kbd>T</kbd>
             <span className="inline-pair">
-              <PxIcon bridge={bridge} name={activeUlt.iconKey} size="xs" />
-              {sim.player.chronosDomainTimer > 0
-                ? `领域 ${sim.player.chronosDomainTimer.toFixed(1)}s`
-                : ultPct >= 100
-                  ? `${activeUlt.name.split('·')[0]}!`
-                  : `奥义 ${ultPct}%`}
+              <PxIcon bridge={bridge} name={ultUnlocked ? activeUlt.iconKey : 'icon_ui_lock'} size="xs" />
+              {!ultUnlocked ? `${activeUlt.name}(锁)` : ultCd > 0 ? `${Math.ceil(ultCd)}s` : `${activeUlt.name}!`}
             </span>
           </button>
-          <div className={`pc-slot ${sim.player.dashCd > 0 ? 'cooling' : ''}`}>
+
+          <div className={`pc-slot ${sim.player.dashCd > 0 ? 'cooling' : ''}`} title="朝移动方向冲刺，无敌 0.3 秒，冷却 3 秒">
             <kbd>SPACE</kbd>
             <span className="inline-pair">
               <PxIcon bridge={bridge} name="icon_ui_dash" size="xs" />
-              {sim.player.dashCd > 0 ? `${sim.player.dashCd.toFixed(1)}s` : '翻滚'}
+              {sim.player.dashCd > 0 ? `${sim.player.dashCd.toFixed(1)}s` : '冲刺'}
             </span>
           </div>
+
           <button
             className={`pc-slot ${sim.player.potionCd > 0 || p.potions <= 0 ? 'cooling' : ''}`}
             onClick={() => sim.tryUsePotion()}
@@ -455,7 +435,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
 
       {!bridge.showTouchControls() && inTown && (
         <div className="town-hint-pill">
-          <kbd>WASD</kbd> 漫步学院广场 · 走近 NPC 按 <kbd>E</kbd> 交谈 · 北方入口进入第一章·旧书库 · <kbd>C</kbd> 行囊
+          <kbd>WASD</kbd> 漫步学院广场 · 走近 NPC 按 <kbd>E</kbd> 交谈 · 北方入口进入第一章·旧书库 · <kbd>C</kbd> 行囊与技能
         </div>
       )}
 

@@ -1,13 +1,32 @@
 import { getUnlockedStartFloorsForMaxCleared } from '../content/dungeon/ch1Floors';
 import { ALL_EQUIP_SLOTS } from '../content/items/items';
+import { WeaponArchetype } from '../sim/core/types';
 import { createStarterEquipped } from '../sim/rpg/itemFactory';
 import { syncAchievementTitles } from '../sim/rpg/progression';
-import { RpgSaveProfile, TacticalSkillId, UltimateSkillId } from '../sim/rpg/types';
-import { WeaponArchetype } from '../sim/core/types';
+import { GemColor, GemInstance, RpgSaveProfile, UltimateSkillId } from '../sim/rpg/types';
 
 export const SAVE_VERSION = 6;
 export const SAVE_KEY = 'starlight_anomaly_save_v6';
 export const BACKUP_KEY = 'starlight_anomaly_save_v6_backup';
+
+function normalizeGemColor(raw: unknown): GemColor {
+  if (raw === 'red' || raw === 'blue' || raw === 'green') return raw;
+  if (raw === 'purple') return 'blue';
+  if (raw === 'yellow') return 'green';
+  return 'red';
+}
+
+function normalizeGem(raw: unknown): GemInstance | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const g = raw as Partial<GemInstance> & { gemColor?: unknown };
+  if (typeof g.uid !== 'string') return null;
+  return {
+    uid: g.uid,
+    kind: 'gem',
+    gemColor: normalizeGemColor(g.gemColor),
+    tier: Math.max(1, Math.min(5, Math.floor(typeof g.tier === 'number' ? g.tier : 1))),
+  };
+}
 
 export function createFreshRpgProfile(starterWeapon: WeaponArchetype = 'sword', starterChosen = false): RpgSaveProfile {
   const profile: RpgSaveProfile = {
@@ -44,7 +63,6 @@ export function createFreshRpgProfile(starterWeapon: WeaponArchetype = 'sword', 
     bountyKills: 0,
     clearedChapters: {},
     flags: {},
-    activeSkillId: 'starfall_cleave',
     activeUltimateId: 'astral_judgment',
     stats: {
       totalKills: 0,
@@ -65,9 +83,11 @@ export function createFreshRpgProfile(starterWeapon: WeaponArchetype = 'sword', 
 }
 
 /**
- * Clean Save Schema v6 Loader & Validator.
- * Old placeholder v3..v5 saves with conflicting Spire/Crafting/Affix/Ch2-4 fields
- * cleanly initialize into a fresh Chapter 1 Benchmark v6 profile so no legacy shortcuts survive!
+ * Clean Save Schema v6 Loader & Validator:
+ * - Normalizes unlocked checkpoints strictly to [1] / [1,4] / [1,4,8]
+ * - Migrates legacy gem colors (yellow->green, purple->blue) and enforces 1 socket per gear (6 total)
+ *   safely returning any extra socketed gem to the vault
+ * - Normalizes cooldown ultimates (astral_judgment / meteor_wrath)
  */
 export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
   const base = createFreshRpgProfile('sword', false);
@@ -77,15 +97,25 @@ export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
     return base;
   }
 
-  const maxFloor = typeof obj.ch1MaxClearedFloor === 'number' ? Math.max(0, Math.min(8, Math.floor(obj.ch1MaxClearedFloor))) : 0;
+  const maxFloor =
+    typeof obj.ch1MaxClearedFloor === 'number' ? Math.max(0, Math.min(8, Math.floor(obj.ch1MaxClearedFloor))) : 0;
   const unlockedStartFloors = getUnlockedStartFloorsForMaxCleared(maxFloor);
 
-  const validSkills: TacticalSkillId[] = ['starfall_cleave', 'singularity_well', 'aegis_pulse'];
-  const validUlts: UltimateSkillId[] = ['astral_judgment', 'chronos_domain'];
-  const activeSkillId: TacticalSkillId =
-    obj.activeSkillId && validSkills.includes(obj.activeSkillId) ? obj.activeSkillId : 'starfall_cleave';
+  const validUlts: UltimateSkillId[] = ['astral_judgment', 'meteor_wrath'];
   const activeUltimateId: UltimateSkillId =
     obj.activeUltimateId && validUlts.includes(obj.activeUltimateId) ? obj.activeUltimateId : 'astral_judgment';
+
+  const overflowGems: GemInstance[] = [];
+
+  const normalizeSockets = (rawSockets: unknown): Array<GemInstance | null> => {
+    if (!Array.isArray(rawSockets)) return [null];
+    const first = normalizeGem(rawSockets[0]);
+    for (let i = 1; i < rawSockets.length; i++) {
+      const extra = normalizeGem(rawSockets[i]);
+      if (extra) overflowGems.push(extra);
+    }
+    return [first];
+  };
 
   const equipped: RpgSaveProfile['equipped'] = { ...base.equipped };
   if (obj.equipped && typeof obj.equipped === 'object') {
@@ -100,8 +130,8 @@ export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
           rarity: it.rarity,
           tier: it.tier ?? 1,
           enhanceLevel: Math.max(0, Math.min(20, Math.floor(it.enhanceLevel ?? 0))),
-          socketCount: it.socketCount ?? 1,
-          sockets: Array.isArray(it.sockets) ? it.sockets.slice(0, it.socketCount ?? 1) : [null],
+          socketCount: 1,
+          sockets: normalizeSockets(it.sockets),
         };
       }
     }
@@ -117,13 +147,14 @@ export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
       rarity: it.rarity,
       tier: it.tier ?? 1,
       enhanceLevel: Math.max(0, Math.min(20, Math.floor(it.enhanceLevel ?? 0))),
-      socketCount: it.socketCount ?? 1,
-      sockets: Array.isArray(it.sockets) ? it.sockets.slice(0, it.socketCount ?? 1) : [null],
+      socketCount: 1,
+      sockets: normalizeSockets(it.sockets),
     }));
 
-  const gems = (Array.isArray(obj.gems) ? obj.gems : []).filter(
-    (g) => g && g.kind === 'gem' && typeof g.gemColor === 'string'
-  );
+  const gems = [
+    ...(Array.isArray(obj.gems) ? obj.gems.map(normalizeGem).filter((g): g is GemInstance => Boolean(g)) : []),
+    ...overflowGems,
+  ];
 
   const merged: RpgSaveProfile = {
     ...base,
@@ -142,7 +173,6 @@ export function migrateSaveProfile(raw: unknown): RpgSaveProfile {
     completedQuests: Array.isArray(obj.completedQuests) ? obj.completedQuests : [],
     clearedChapters: { ...(obj.clearedChapters ?? {}) },
     flags: obj.flags && typeof obj.flags === 'object' ? { ...obj.flags } : {},
-    activeSkillId,
     activeUltimateId,
     stats: { ...base.stats, ...(obj.stats ?? {}) },
   };

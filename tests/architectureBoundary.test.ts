@@ -7,7 +7,7 @@ import { ALL_EQUIP_SLOTS, ITEM_TEMPLATES } from '../src/content/items/items';
 import { PETS } from '../src/content/pets';
 import { MAIN_QUESTS } from '../src/content/quests/quests';
 import { getAllMaterials, getRegisteredActs } from '../src/content/registry/actRegistry';
-import { TACTICAL_SKILL_LIST, ULTIMATE_SKILL_LIST } from '../src/content/skills/skills';
+import { FIXED_SKILL_LIST, ULTIMATE_SKILL_LIST } from '../src/content/skills/skills';
 import { VOXEL_ENTITY_KEYS } from '../src/render/voxel/voxelMobFactory';
 
 const SIM_SOURCE_MODULES = import.meta.glob('../src/sim/**/*.ts', {
@@ -100,9 +100,11 @@ describe('Architecture Boundary & Content Integrity (Chapter 1 Benchmark)', () =
     for (const offer of SHOP_OFFERS) {
       if (!uiKeys.has(offer.iconKey)) errors.push(`ShopOffer ${offer.id} missing UI iconKey: ${offer.iconKey}`);
     }
-    for (const sk of [...TACTICAL_SKILL_LIST, ...ULTIMATE_SKILL_LIST]) {
+    for (const sk of [...FIXED_SKILL_LIST, ...ULTIMATE_SKILL_LIST]) {
       if (!uiKeys.has(sk.iconKey)) errors.push(`Skill ${sk.id} missing UI iconKey: ${sk.iconKey}`);
     }
+    // Lina strictly does NOT sell gems!
+    expect(SHOP_OFFERS.every((o) => o.kind === 'potion')).toBe(true);
     for (const pet of PETS) {
       if (!VOXEL_ENTITY_KEYS.has(pet.spriteKey)) errors.push(`Pet ${pet.id} missing 3D rig: ${pet.spriteKey}`);
     }

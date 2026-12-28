@@ -1,8 +1,14 @@
 import React, { useRef, useState } from 'react';
-import { GEM_SPECS, MAX_ENHANCE_LEVEL } from '../../content/crafting/crafting';
-import { ALL_EQUIP_SLOTS, getItemTemplate, RARITY_META, SLOT_LABELS } from '../../content/items/items';
+import { formatGemAllBonuses, GEM_SPECS, MAX_ENHANCE_LEVEL } from '../../content/crafting/crafting';
+import { BASE_HERO } from '../../content/hero';
+import { ALL_EQUIP_SLOTS, getItemTemplate, getTierLabel, RARITY_META, SLOT_LABELS } from '../../content/items/items';
 import { getAllMaterials } from '../../content/registry/actRegistry';
-import { TACTICAL_SKILL_LIST, ULTIMATE_SKILL_LIST } from '../../content/skills/skills';
+import {
+  FIXED_SKILL_LIST,
+  isFixedSkillUnlocked,
+  isUltimateSkillUnlocked,
+  ULTIMATE_SKILL_LIST,
+} from '../../content/skills/skills';
 import { resolveWeaponAttackDef } from '../../content/weapons/attackDefs';
 import { formatItemSummaryStats, previewEquipDelta } from '../../sim/rpg/buildCalculator';
 import { xpRequiredForNextLevel } from '../../sim/rpg/progression';
@@ -17,8 +23,8 @@ interface Props {
 const ATTRS: Array<{ key: AttributeKey; name: string; desc: string }> = [
   { key: 'log', name: '逻辑 LOG', desc: '+攻% / 暴伤' },
   { key: 'foc', name: '专注 FOC', desc: '+攻速 / 暴击 / 移速' },
-  { key: 'vit', name: '体力 VIT', desc: '+生命 / 护甲值' },
-  { key: 'ins', name: '灵感 INS', desc: '+攻% / 闪避冷却' },
+  { key: 'vit', name: '体力 VIT', desc: '+生命 / 防御力' },
+  { key: 'ins', name: '灵感 INS', desc: '+攻% / 暴伤' },
 ];
 
 export const CharacterModal: React.FC<Props> = ({ bridge }) => {
@@ -41,6 +47,8 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
   const isSelectedEquipped = Boolean(selectedItem && p.equipped[selectedItem.slot]?.uid === selectedItem.uid);
   const delta = selectedItem && !isSelectedEquipped ? previewEquipDelta(p, selectedItem) : null;
   const wpnDef = resolveWeaponAttackDef(b.weaponArchetype);
+  const asBonusPct = Math.round((b.stats.attackSpeed - 1) * 100);
+  const msBonusPct = Math.round((b.stats.moveSpeed / BASE_HERO.baseStats.moveSpeed - 1) * 100);
 
   return (
     <div className="modal-backdrop" onClick={() => bridge.closeModal()}>
@@ -50,12 +58,16 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
             <PxIcon bridge={bridge} name="icon_ui_bag" size="md" />
             <span>见习生档案与六部位装备</span>
             <span className="mh-sub">
-              <span className="num-font">
-                Lv.{p.level} ({p.xp}/{xpRequiredForNextLevel(p.level)} XP)
+              <span className="mh-chip">
+                <b className="num-font">Lv.{p.level}</b>
+                <span className="num-font">
+                  ({p.xp}/{xpRequiredForNextLevel(p.level)} XP)
+                </span>
               </span>
-              <span className="inline-pair">
+              <span className="mh-chip">
                 <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
-                综合战力 <b className="num-font">{b.combatPower}</b>
+                <span>战力</span>
+                <b className="num-font">{b.combatPower}</b>
               </span>
             </span>
           </div>
@@ -65,10 +77,10 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
         </div>
 
         <div className="modal-cols">
-          {/* LEFT PAGE: 6-Slot Paperdoll + MC Skin + Attributes + Skills */}
+          {/* LEFT PAGE: 6-Slot Paperdoll + MC Skin + Attributes + Progressive Skills */}
           <div className="modal-pane left-pane">
             <div className="sec-label row-between">
-              <span>当前穿戴（六部位：武/头/胸/腿/靴/饰）</span>
+              <span>当前穿戴（六部位全双属性 · 共 6 宝石孔）</span>
               <span className="outfit-status-pill">
                 <PxIcon bridge={bridge} name="icon_ui_crest" size="xs" />
                 <span>{b.visualLoadout.outfitLabel}</span>
@@ -199,53 +211,67 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
               ))}
             </div>
 
-            <div className="sec-label">主动战技 [Shift/1/右键] 与终极奥义 [T]</div>
+            <div className="sec-label">固定技能（随进度解锁 · 章节伤害×1.8）与冷却制大招 [T]</div>
             <div className="skill-loadout-box">
-              <div className="skill-row-group">
-                {TACTICAL_SKILL_LIST.map((sk) => {
-                  const active = (p.activeSkillId ?? 'starfall_cleave') === sk.id;
+              <div className="skill-prog-list">
+                {FIXED_SKILL_LIST.map((sk) => {
+                  const unlocked = isFixedSkillUnlocked(p, sk.id);
                   return (
-                    <button
-                      key={sk.id}
-                      className={`skill-pick-btn ${active ? 'on' : ''}`}
-                      onClick={() => bridge.setActiveSkill(sk.id)}
-                      title={sk.desc}
-                    >
-                      <PxIcon bridge={bridge} name={sk.iconKey} size="xs" />
-                      <span>{sk.name}</span>
-                    </button>
+                    <div key={sk.id} className={`skill-prog-row ${unlocked ? 'unlocked' : 'locked'}`} title={sk.desc}>
+                      <PxIcon bridge={bridge} name={unlocked ? sk.iconKey : 'icon_ui_lock'} size="xs" />
+                      <div className="spr-body">
+                        <div className="spr-top">
+                          <b>
+                            [{sk.keyLabel}] {sk.name}
+                          </b>
+                          <span className="num-font">CD {sk.cooldown}s</span>
+                        </div>
+                        <small>{unlocked ? sk.tag : `锁 · ${sk.unlockHint}`}</small>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
-              <div className="skill-row-group">
+
+              <div className="skill-row-group" style={{ marginTop: 6 }}>
                 {ULTIMATE_SKILL_LIST.map((u) => {
-                  const active = (p.activeUltimateId ?? 'astral_judgment') === u.id;
+                  const unlocked = isUltimateSkillUnlocked(p, u.id);
+                  const active = unlocked && (p.activeUltimateId ?? 'astral_judgment') === u.id;
                   return (
                     <button
                       key={u.id}
-                      className={`skill-pick-btn ult ${active ? 'on' : ''}`}
+                      className={`skill-pick-btn ult ${active ? 'on' : ''} ${!unlocked ? 'locked' : ''}`}
                       onClick={() => bridge.setActiveUltimate(u.id)}
-                      title={u.desc}
+                      title={unlocked ? u.desc : `未解锁：${u.unlockHint}`}
                     >
-                      <PxIcon bridge={bridge} name={u.iconKey} size="xs" />
-                      <span>{u.name.split('·')[0]}</span>
+                      <PxIcon bridge={bridge} name={unlocked ? u.iconKey : 'icon_ui_lock'} size="xs" />
+                      <span>
+                        {u.name}
+                        {!unlocked ? '（未解锁）' : active ? ' [已装]' : ''}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="sec-label">实战汇总属性</div>
+            <div className="sec-label">实战汇总属性（百分比封顶生效）</div>
             <div className="stat-chips">
-              <span>攻击 {Math.round(b.stats.damage)}</span>
+              <span>攻击 {b.stats.damage.toFixed(1)}</span>
               <span>生命 {Math.round(b.stats.maxHp)}</span>
-              <span>攻速 {(wpnDef.attacksPerSec * b.stats.attackSpeed).toFixed(2)}/秒</span>
-              <span>暴击 {Math.round(b.stats.critChance * 100)}%</span>
+              <span>
+                攻速 {(wpnDef.attacksPerSec * b.stats.attackSpeed).toFixed(2)}/秒 (+{asBonusPct}%/上限50%)
+              </span>
+              <span>
+                暴击 {Math.round(b.stats.critChance * 100)}% (上限80%)
+              </span>
               <span>暴伤 {Math.round(b.stats.critMult * 100)}%</span>
               <span>
-                护甲 {Math.round(b.stats.armor)} ({Math.round(b.armorDrPreview * 100)}%)
+                防御 {Math.round(b.stats.armor)} ({Math.round(b.armorDrPreview * 100)}%)
               </span>
-              <span>移速 {Math.round(b.stats.moveSpeed)}</span>
+              <span>
+                移速 {Math.round(b.stats.moveSpeed)} (+{msBonusPct}%/上限50%)
+              </span>
             </div>
           </div>
 
@@ -264,12 +290,12 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                   <div className="idc-title-wrap">
                     <div className={`idc-name r-ink-${selectedItem.rarity}`}>
                       <span className={`rarity-badge r-badge-${selectedItem.rarity}`}>
-                        {RARITY_META[selectedItem.rarity].name}
+                        {getTierLabel(selectedItem.tier)}
                       </span>{' '}
                       {selectedItem.name} +{selectedItem.enhanceLevel}/{MAX_ENHANCE_LEVEL}
                     </div>
                     <div className="idc-meta">
-                      {SLOT_LABELS[selectedItem.slot]} · {selectedItem.socketCount} 宝石孔位（无随机词条）
+                      {SLOT_LABELS[selectedItem.slot]} · 全八章八阶 · 1 宝石孔位（强化双属性齐涨）
                     </div>
                   </div>
                   {delta && (
@@ -288,11 +314,13 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                 </div>
 
                 <div className="idc-sockets">
-                  {selectedItem.sockets.map((g, idx) => {
+                  {selectedItem.sockets.slice(0, 1).map((g, idx) => {
                     const spec = g ? GEM_SPECS[g.gemColor] : null;
                     return (
                       <span key={idx} className="sock-chip">
-                        {g && spec ? `孔${idx + 1}: Lv.${g.tier} ${spec.name}` : `孔${idx + 1}: 空`}
+                        {g && spec
+                          ? `宝石孔: Lv.${g.tier} ${spec.name}（${formatGemAllBonuses(g.gemColor, g.tier)}）`
+                          : `宝石孔: 空（可找霍克镶嵌）`}
                       </span>
                     );
                   })}

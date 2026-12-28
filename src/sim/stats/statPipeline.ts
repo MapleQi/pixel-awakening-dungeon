@@ -34,14 +34,14 @@ export interface StatConvertRule {
 
 const DEFAULT_CAPS: Partial<Record<StatKey, { min: number; max: number; uncapMax?: number }>> = {
   maxHp: { min: 40, max: 12000 },
-  moveSpeed: { min: 110, max: 520 },
+  moveSpeed: { min: 110, max: 390 }, // Base 260 -> +50% hard cap = 390
   damage: { min: 1, max: 12000 },
-  attackSpeed: { min: 0.25, max: 2.2, uncapMax: 3.2 },
-  critChance: { min: 0, max: 0.78 },
-  critMult: { min: 1.1, max: 3.4 },
+  attackSpeed: { min: 0.25, max: 1.5, uncapMax: 3.0 }, // +50% hard cap = 1.50
+  critChance: { min: 0, max: 0.8 }, // 80% hard cap
+  critMult: { min: 1.1, max: 4.0 },
   armor: { min: 0, max: 900 },
   lifesteal: { min: 0, max: 0.18 },
-  dashCd: { min: 0.75, max: 8 },
+  dashCd: { min: 1.5, max: 8 },
   projectileSpeed: { min: 220, max: 1600 },
   scale: { min: 1.4, max: 3.5 },
 };

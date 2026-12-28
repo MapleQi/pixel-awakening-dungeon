@@ -1,15 +1,25 @@
 import { EquipSlot, GearCategory, ItemRarity } from '../../sim/core/types';
 import { ItemTemplate } from '../../sim/rpg/types';
 
+export const TOTAL_GAME_CHAPTERS = 8;
+export const MAX_GEAR_TIERS = 8;
+
+const TIER_CN = ['一阶', '二阶', '三阶', '四阶', '五阶', '六阶', '七阶', '八阶'];
+
+export function getTierLabel(tier: number): string {
+  const idx = Math.max(0, Math.min(TIER_CN.length - 1, Math.floor(tier) - 1));
+  return TIER_CN[idx] ?? `第${tier}阶`;
+}
+
 export const RARITY_META: Record<
   ItemRarity,
   { name: string; color: string; inkColor: string; hex: number }
 > = {
   common: { name: '一阶', color: '#e8dec6', inkColor: '#5c4b39', hex: 0xe8dec6 },
-  uncommon: { name: '一阶', color: '#6be094', inkColor: '#1b693c', hex: 0x6be094 },
+  uncommon: { name: '精良', color: '#6be094', inkColor: '#1b693c', hex: 0x6be094 },
   rare: { name: '二阶', color: '#78c6ff', inkColor: '#184f8c', hex: 0x78c6ff },
-  epic: { name: '三阶', color: '#d4a3ff', inkColor: '#692a8c', hex: 0xd4a3ff },
-  legendary: { name: '四阶', color: '#f7c954', inkColor: '#9e5606', hex: 0xf7c954 },
+  epic: { name: '高阶', color: '#d4a3ff', inkColor: '#692a8c', hex: 0xd4a3ff },
+  legendary: { name: '传世', color: '#f7c954', inkColor: '#9e5606', hex: 0xf7c954 },
 };
 
 export const SLOT_LABELS: Record<EquipSlot, string> = {
@@ -42,13 +52,19 @@ export function getBlueprintMaterialForCategory(category: GearCategory): string 
 }
 
 /**
- * Chapter 1 Fixed Linear Gear Catalog (NO random affixes, NO random rolls!):
- * - T1 (+0..+20, +5% per level -> +20 is 2.0x base)
- * - T2 (+0..+20, reserved advancement target strictly stronger at +0 than T1 +20!)
- * - T1 has 1 gem socket; T2 has 2 gem sockets (inherits socketed gem on advancement!)
+ * 8-Chapter / 8-Tier Linear Dual-Stat Gear Catalog (1 tier per chapter; Chapter 1 opens T1 -> T2):
+ * - All 6 slots carry EXACT dual base stats (both scale +5%/level on enhancement, +20 = 2.0x):
+ *   1. 武器: 攻击 + 攻速小幅 (攻速上限 +50%)
+ *   2. 头盔: 暴击率 (上限 80%) + 生命
+ *   3. 胸甲: 生命主 + 防御副
+ *   4. 护腿: 防御主 + 生命副 (与胸甲权重错开)
+ *   5. 靴子: 移速 (上限 +50%) + 防御
+ *   6. 饰品: 暴击伤害 + 攻击小幅
+ * - Every piece has EXACTLY 1 gem socket (6 sockets total across 6 slots), inherited cleanly on advancement!
+ * - Lv.1 + full T1 +0 HP: 110 base + 20 head + 45 body + 25 legs = EXACT 200 HP!
  */
 export const ITEM_TEMPLATES: ItemTemplate[] = [
-  // ==================== 3 INDEPENDENT WEAPON LINES (T1 -> T2) ====================
+  // ==================== 3 INDEPENDENT WEAPON LINES (T1 -> T2 of 8 Tiers) ====================
   {
     id: 'wpn_sword_t1',
     name: '见习烈焰剑',
@@ -61,8 +77,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     nextTemplateId: 'wpn_sword_t2',
     socketCount: 1,
     rarity: 'common',
-    baseStats: [{ stat: 'damage', kind: 'flat', value: 30 }],
-    desc: '一阶武器 · 扇形近战斩击（攻速 1.2/秒），命中附带火焰点燃 5/秒 持续 3 秒。',
+    baseStats: [
+      { stat: 'damage', kind: 'flat', value: 20 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.03 },
+    ],
+    desc: '一阶武器（全八阶）· 扇形大弧线左右交替斩击（基础 20 伤 / 1.8 攻速），命中附带火焰点燃 5/秒 持续 3 秒。',
   },
   {
     id: 'wpn_sword_t2',
@@ -73,10 +92,13 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     iconKey: 'icon_wpn_pen',
     spriteKey: 'wpn_sword',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
-    baseStats: [{ stat: 'damage', kind: 'flat', value: 66 }],
-    desc: '二阶进阶武器 · 基础攻击 66（高于一阶 +20 的 60），继承原有宝石并解锁第 2 孔位。',
+    baseStats: [
+      { stat: 'damage', kind: 'flat', value: 44 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.07 },
+    ],
+    desc: '二阶进阶武器（全八阶）· 基础攻击 44 / 攻速 +7%（均高于一阶 +20），完整继承已镶嵌宝石。',
   },
   {
     id: 'wpn_gun_t1',
@@ -90,8 +112,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     nextTemplateId: 'wpn_gun_t2',
     socketCount: 1,
     rarity: 'common',
-    baseStats: [{ stat: 'damage', kind: 'flat', value: 12 }],
-    desc: '一阶武器 · 高频射击（攻速 3/秒，不穿透），弹匣 12 发，换弹 1.2 秒（可移动不可射击）。',
+    baseStats: [
+      { stat: 'damage', kind: 'flat', value: 8 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.03 },
+    ],
+    desc: '一阶武器（全八阶）· 高频持续射击（基础 8 伤 / 4.5 攻速，不穿透，无换弹），机动拉扯利器。',
   },
   {
     id: 'wpn_gun_t2',
@@ -102,10 +127,13 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     iconKey: 'icon_wpn_cube',
     spriteKey: 'wpn_gun',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
-    baseStats: [{ stat: 'damage', kind: 'flat', value: 27 }],
-    desc: '二阶进阶武器 · 基础攻击 27（高于一阶 +20 的 24），继承原有宝石并解锁第 2 孔位。',
+    baseStats: [
+      { stat: 'damage', kind: 'flat', value: 18 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.07 },
+    ],
+    desc: '二阶进阶武器（全八阶）· 基础攻击 18 / 攻速 +7%（均高于一阶 +20），完整继承已镶嵌宝石。',
   },
   {
     id: 'wpn_staff_t1',
@@ -119,8 +147,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     nextTemplateId: 'wpn_staff_t2',
     socketCount: 1,
     rarity: 'common',
-    baseStats: [{ stat: 'damage', kind: 'flat', value: 55 }],
-    desc: '一阶武器 · 高伤范围爆炸（攻速 0.65/秒），每发耗蓝 20（蓝量上限 100，每秒回 10）。',
+    baseStats: [
+      { stat: 'damage', kind: 'flat', value: 36 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.03 },
+    ],
+    desc: '一阶武器（全八阶）· 上举凝聚星光球后轰出范围爆炸（基础 36 伤 / 1.0 攻速，无耗蓝）。',
   },
   {
     id: 'wpn_staff_t2',
@@ -131,13 +162,16 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     iconKey: 'icon_wpn_staff',
     spriteKey: 'wpn_staff',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
-    baseStats: [{ stat: 'damage', kind: 'flat', value: 120 }],
-    desc: '二阶进阶武器 · 基础攻击 120（高于一阶 +20 的 110），继承原有宝石并解锁第 2 孔位。',
+    baseStats: [
+      { stat: 'damage', kind: 'flat', value: 78 },
+      { stat: 'attackSpeed', kind: 'pct', value: 0.07 },
+    ],
+    desc: '二阶进阶武器（全八阶）· 基础攻击 78 / 攻速 +7%（均高于一阶 +20），完整继承已镶嵌宝石。',
   },
 
-  // ==================== 4 ARMOR SLOTS (HEAD / BODY / LEGS / FEET) ====================
+  // ==================== 4 ARMOR SLOTS (HEAD / BODY / LEGS / FEET) — ALL DUAL-STAT ====================
   {
     id: 'head_t1',
     name: '旧书库见习头盔',
@@ -149,10 +183,10 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     socketCount: 1,
     rarity: 'common',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 15 },
-      { stat: 'armor', kind: 'flat', value: 3 },
+      { stat: 'critChance', kind: 'flat', value: 0.05 },
+      { stat: 'maxHp', kind: 'flat', value: 20 },
     ],
-    desc: '一阶防具 · 头盔部位，强化每级 +5% 基础属性，满 +20 可找巴伦进阶。',
+    desc: '一阶头盔 · 暴击率（封顶 80%）+ 最大生命，强化时双属性同步成长。',
   },
   {
     id: 'head_t2',
@@ -161,13 +195,13 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     category: 'armor',
     iconKey: 'icon_head',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 35 },
-      { stat: 'armor', kind: 'flat', value: 8 },
+      { stat: 'critChance', kind: 'flat', value: 0.12 },
+      { stat: 'maxHp', kind: 'flat', value: 46 },
     ],
-    desc: '二阶进阶头盔 · 基础数值高于一阶 +20，继承宝石并解锁第 2 孔位。',
+    desc: '二阶头盔 · 双属性高于一阶 +20，完整继承已镶嵌宝石。',
   },
   {
     id: 'body_t1',
@@ -180,10 +214,10 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     socketCount: 1,
     rarity: 'common',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 30 },
-      { stat: 'armor', kind: 'flat', value: 6 },
+      { stat: 'maxHp', kind: 'flat', value: 45 },
+      { stat: 'armor', kind: 'flat', value: 4 },
     ],
-    desc: '一阶防具 · 胸甲部位，稳步提升生存上限与护甲减伤。',
+    desc: '一阶胸甲 · 生命为主、防御为辅，与护腿权重错开；强化双属性齐涨。',
   },
   {
     id: 'body_t2',
@@ -192,13 +226,13 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     category: 'armor',
     iconKey: 'icon_body',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 68 },
-      { stat: 'armor', kind: 'flat', value: 15 },
+      { stat: 'maxHp', kind: 'flat', value: 100 },
+      { stat: 'armor', kind: 'flat', value: 10 },
     ],
-    desc: '二阶进阶胸甲 · 基础数值高于一阶 +20，继承宝石并解锁第 2 孔位。',
+    desc: '二阶胸甲 · 生命为主、防御为辅，双属性高于一阶 +20，完整继承宝石。',
   },
   {
     id: 'legs_t1',
@@ -211,10 +245,10 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     socketCount: 1,
     rarity: 'common',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 20 },
-      { stat: 'armor', kind: 'flat', value: 4 },
+      { stat: 'armor', kind: 'flat', value: 9 },
+      { stat: 'maxHp', kind: 'flat', value: 25 },
     ],
-    desc: '一阶防具 · 护腿部位，提供扎实生命与下盘防护。',
+    desc: '一阶护腿 · 防御为主、生命为辅，与胸甲权重错开；强化双属性齐涨。',
   },
   {
     id: 'legs_t2',
@@ -223,13 +257,13 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     category: 'armor',
     iconKey: 'icon_hands',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 46 },
-      { stat: 'armor', kind: 'flat', value: 10 },
+      { stat: 'armor', kind: 'flat', value: 20 },
+      { stat: 'maxHp', kind: 'flat', value: 56 },
     ],
-    desc: '二阶进阶护腿 · 基础数值高于一阶 +20，继承宝石并解锁第 2 孔位。',
+    desc: '二阶护腿 · 防御为主、生命为辅，双属性高于一阶 +20，完整继承宝石。',
   },
   {
     id: 'feet_t1',
@@ -242,10 +276,10 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     socketCount: 1,
     rarity: 'common',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 15 },
-      { stat: 'moveSpeed', kind: 'flat', value: 10 },
+      { stat: 'moveSpeed', kind: 'pct', value: 0.05 },
+      { stat: 'armor', kind: 'flat', value: 5 },
     ],
-    desc: '一阶防具 · 靴子部位，提升生命与走位移速。',
+    desc: '一阶靴子 · 移速（封顶 +50%）+ 防御力，强化时双属性同步成长。',
   },
   {
     id: 'feet_t2',
@@ -254,16 +288,16 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     category: 'armor',
     iconKey: 'icon_feet',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 34 },
-      { stat: 'moveSpeed', kind: 'flat', value: 24 },
+      { stat: 'moveSpeed', kind: 'pct', value: 0.12 },
+      { stat: 'armor', kind: 'flat', value: 12 },
     ],
-    desc: '二阶进阶战靴 · 基础数值高于一阶 +20，继承宝石并解锁第 2 孔位。',
+    desc: '二阶战靴 · 双属性高于一阶 +20，完整继承已镶嵌宝石。',
   },
 
-  // ==================== ACCESSORY SLOT ====================
+  // ==================== ACCESSORY SLOT — DUAL-STAT (CRIT DMG + SMALL ATK) ====================
   {
     id: 'acc_t1',
     name: '旧书库星辉饰品',
@@ -275,10 +309,10 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     socketCount: 1,
     rarity: 'common',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 10 },
-      { stat: 'armor', kind: 'flat', value: 3 },
+      { stat: 'critMult', kind: 'flat', value: 0.1 },
+      { stat: 'damage', kind: 'pct', value: 0.04 },
     ],
-    desc: '一阶饰品 · 使用专属饰品强化碎片突破、饰品进阶图纸进阶。',
+    desc: '一阶饰品 · 暴击伤害 + 攻击力小幅提升，强化时双属性同步成长。',
   },
   {
     id: 'acc_t2',
@@ -287,14 +321,13 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     category: 'accessory',
     iconKey: 'icon_accessory',
     tier: 2,
-    socketCount: 2,
+    socketCount: 1,
     rarity: 'rare',
     baseStats: [
-      { stat: 'maxHp', kind: 'flat', value: 25 },
-      { stat: 'armor', kind: 'flat', value: 8 },
-      { stat: 'damage', kind: 'flat', value: 4 },
+      { stat: 'critMult', kind: 'flat', value: 0.24 },
+      { stat: 'damage', kind: 'pct', value: 0.1 },
     ],
-    desc: '二阶进阶饰品 · 基础数值高于一阶 +20，继承宝石并解锁第 2 孔位。',
+    desc: '二阶饰品 · 双属性高于一阶 +20，完整继承已镶嵌宝石。',
   },
 ];
 

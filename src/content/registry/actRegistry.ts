@@ -61,7 +61,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     {
       id: 'merchant',
       name: '补给店主 · 莉娜',
-      roleTag: '药水与宝石',
+      roleTag: '活力药水补给',
       spriteKey: 'npc_merchant',
       tileX: 21.5,
       tileY: 13.0,

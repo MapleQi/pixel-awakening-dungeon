@@ -7,12 +7,20 @@ import { TILE_SIZE } from '../../sim/world/tileGrid';
 import { VoxelParticlePool } from './voxelOpt';
 
 interface ActiveSlash {
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
+  group: THREE.Group;
+  outerMat: THREE.MeshBasicMaterial;
+  innerMat: THREE.MeshBasicMaterial;
   life: number;
   maxLife: number;
   baseYaw: number;
   dir: number;
+}
+
+interface ActiveAfterimage {
+  group: THREE.Group;
+  mat: THREE.MeshBasicMaterial;
+  life: number;
+  maxLife: number;
 }
 
 interface ActiveRing {
@@ -84,6 +92,7 @@ export class VoxelVfxSystem {
   private readonly soulOrbMeshes: THREE.Mesh[] = [];
 
   private readonly slashes: ActiveSlash[] = [];
+  private readonly afterimages: ActiveAfterimage[] = [];
   private readonly rings: ActiveRing[] = [];
   private readonly beams: ActiveBeam[] = [];
   private readonly lightnings: ActiveLightning[] = [];
@@ -91,8 +100,10 @@ export class VoxelVfxSystem {
   private readonly pickupVisuals = new Map<number, PickupVisual>();
   private readonly pickupGroup = new THREE.Group();
 
-  // Persistent reusable meshes for active skills (Chronos Domain)
-  private readonly chronosMesh: THREE.Mesh;
+  // Shared disposable geometries for dash silhouettes
+  private readonly ghostHeadGeo = new THREE.BoxGeometry(0.46, 0.46, 0.46);
+  private readonly ghostTorsoGeo = new THREE.BoxGeometry(0.48, 0.72, 0.28);
+  private readonly ghostLegsGeo = new THREE.BoxGeometry(0.44, 0.72, 0.24);
 
   // Screen-projected DOM overlay pool
   private readonly overlayRoot: HTMLElement | null;
@@ -168,24 +179,7 @@ export class VoxelVfxSystem {
       this.group.add(m);
     }
 
-    // 4. Chronos Time Domain Golden Astrolabe Field
-    this.chronosMesh = new THREE.Mesh(
-      new THREE.RingGeometry(4.6, 5.1, 36),
-      new THREE.MeshBasicMaterial({
-        color: 0xf7c954,
-        transparent: true,
-        opacity: 0.42,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    this.chronosMesh.rotation.x = -Math.PI * 0.5;
-    this.chronosMesh.position.y = 0.06;
-    this.chronosMesh.visible = false;
-    this.group.add(this.chronosMesh);
-
-    // 5. DOM Overlay Root
+    // 4. DOM Overlay Root
     this.overlayRoot = typeof document !== 'undefined' ? document.getElementById('world-overlay-root') : null;
     if (this.overlayRoot) {
       this.overlayRoot.innerHTML = '';
@@ -201,11 +195,20 @@ export class VoxelVfxSystem {
   clearWorld(): void {
     this.particles.clear();
     for (const s of this.slashes) {
-      this.group.remove(s.mesh);
-      s.mesh.geometry.dispose();
-      s.mat.dispose();
+      this.group.remove(s.group);
+      s.group.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
+      s.outerMat.dispose();
+      s.innerMat.dispose();
     }
     this.slashes.length = 0;
+
+    for (const a of this.afterimages) {
+      this.group.remove(a.group);
+      a.mat.dispose();
+    }
+    this.afterimages.length = 0;
 
     for (const r of this.rings) {
       this.group.remove(r.mesh);
@@ -248,7 +251,16 @@ export class VoxelVfxSystem {
         const spd = Math.min(8.5, Math.max(1.8, ev.speed / 42));
         this.particles.spawnBurst(wx, 0.55, wz, [ev.color, 0xfff8dc], Math.min(34, ev.count), spd, 0.08, 0.16);
       } else if (ev.type === 'slash') {
-        this.spawnSlash(ev.x / TILE_SIZE, ev.y / TILE_SIZE, ev.angle, ev.radius / TILE_SIZE, ev.arc, ev.color, ev.life);
+        this.spawnSlash(
+          ev.x / TILE_SIZE,
+          ev.y / TILE_SIZE,
+          ev.angle,
+          ev.radius / TILE_SIZE,
+          ev.arc,
+          ev.color,
+          ev.life,
+          ev.dir ?? 1
+        );
       } else if (ev.type === 'ring') {
         this.spawnRing(ev.x / TILE_SIZE, ev.y / TILE_SIZE, ev.radius / TILE_SIZE, ev.color, ev.life);
       } else if (ev.type === 'beam') {
@@ -264,16 +276,17 @@ export class VoxelVfxSystem {
       } else if (ev.type === 'lightning') {
         this.spawnLightning(ev.points, ev.color, ev.life);
       } else if (ev.type === 'afterimage') {
+        this.spawnAfterimageGhost(ev.x / TILE_SIZE, ev.y / TILE_SIZE, ev.yaw ?? 0, ev.tint ?? 0x5ae2ff);
         this.particles.spawnBurst(
           ev.x / TILE_SIZE,
           0.65,
           ev.y / TILE_SIZE,
           [ev.tint ?? 0x5ae2ff, 0xf7c954],
-          6,
-          1.4,
-          0.11,
-          0.19,
-          { gravity: -4, lifeMin: 0.22, lifeMax: 0.36, liftMin: 0.4, liftMax: 1.4 }
+          5,
+          1.35,
+          0.09,
+          0.16,
+          { gravity: -4, lifeMin: 0.18, lifeMax: 0.3, liftMin: 0.3, liftMax: 1.1 }
         );
       } else if (ev.type === 'text') {
         this.spawnFloatingText(ev.x / TILE_SIZE, 1.55, ev.y / TILE_SIZE, ev.text, ev.color, ev.size);
@@ -312,26 +325,81 @@ export class VoxelVfxSystem {
     );
   }
 
-  private spawnSlash(wx: number, wz: number, simAngle: number, radius: number, arc: number, color: number, life: number): void {
-    const innerR = Math.max(0.25, radius * 0.48);
-    const geo = new THREE.RingGeometry(innerR, radius, 16, 1, -arc * 0.5, arc);
+  private spawnAfterimageGhost(wx: number, wz: number, yaw: number, tint: number): void {
     const mat = new THREE.MeshBasicMaterial({
+      color: tint,
+      transparent: true,
+      opacity: 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const g = new THREE.Group();
+    const legs = new THREE.Mesh(this.ghostLegsGeo, mat);
+    legs.position.y = 0.36;
+    const torso = new THREE.Mesh(this.ghostTorsoGeo, mat);
+    torso.position.y = 1.08;
+    torso.rotation.x = 0.32;
+    const head = new THREE.Mesh(this.ghostHeadGeo, mat);
+    head.position.set(0, 1.66, 0.08);
+    g.add(legs, torso, head);
+    g.position.set(wx, 0, wz);
+    g.rotation.y = yaw;
+    this.group.add(g);
+    this.afterimages.push({ group: g, mat, life: 0.28, maxLife: 0.28 });
+  }
+
+  private spawnSlash(
+    wx: number,
+    wz: number,
+    simAngle: number,
+    radius: number,
+    arc: number,
+    color: number,
+    life: number,
+    dir: 1 | -1 = 1
+  ): void {
+    const outerInnerR = Math.max(0.25, radius * 0.42);
+    const outerGeo = new THREE.RingGeometry(outerInnerR, radius, 22, 1, -arc * 0.5, arc);
+    const outerMat = new THREE.MeshBasicMaterial({
       color,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.88,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.rotation.order = 'YXZ';
-    mesh.rotation.x = -Math.PI * 0.5;
-    // In XZ plane after rotation.x = -PI/2, local +X maps to +X and local +Y maps to -Z,
-    // so rotation.z = -simAngle aligns local +X (center of theta) directly along (cos(simAngle), sin(simAngle))!
-    mesh.rotation.z = -simAngle;
-    mesh.position.set(wx, 0.85, wz);
-    this.group.add(mesh);
-    this.slashes.push({ mesh, mat, life, maxLife: Math.max(0.05, life), baseYaw: -simAngle, dir: Math.random() < 0.5 ? 1 : -1 });
+    const innerGeo = new THREE.RingGeometry(radius * 0.74, radius * 1.02, 22, 1, -arc * 0.44, arc * 0.88);
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0xfff7d6,
+      transparent: true,
+      opacity: 0.96,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const g = new THREE.Group();
+    const outerMesh = new THREE.Mesh(outerGeo, outerMat);
+    const innerMesh = new THREE.Mesh(innerGeo, innerMat);
+    innerMesh.position.z = 0.03;
+    g.add(outerMesh, innerMesh);
+
+    g.rotation.order = 'YXZ';
+    g.rotation.x = -Math.PI * 0.5;
+    // Slight diagonal tilt that alternates cleanly between L/R swings!
+    g.rotation.y = dir * 0.14;
+    g.rotation.z = -simAngle - dir * 0.32;
+    g.position.set(wx, 0.9, wz);
+    this.group.add(g);
+    this.slashes.push({
+      group: g,
+      outerMat,
+      innerMat,
+      life,
+      maxLife: Math.max(0.05, life),
+      baseYaw: -simAngle,
+      dir,
+    });
   }
 
   private spawnRing(wx: number, wz: number, maxRadius: number, color: number, life: number): void {
@@ -411,7 +479,7 @@ export class VoxelVfxSystem {
       x: x + (Math.random() - 0.5) * 0.35,
       y,
       z: z + (Math.random() - 0.5) * 0.2,
-      vy: size >= 18 ? 2.1 : 1.5,
+      vy: size >= 18 ? 3.2 : 2.35,
       text,
       color,
       size,
@@ -424,21 +492,40 @@ export class VoxelVfxSystem {
   update(dt: number, time: number, sim: GameSimulation): void {
     this.particles.update(dt);
 
-    // 1. Update transient slashes, rings, beams, lightnings
+    // 1. Update transient slashes, dash afterimages, rings, beams, lightnings
     for (let i = this.slashes.length - 1; i >= 0; i--) {
       const s = this.slashes[i];
       s.life -= dt;
       if (s.life <= 0) {
-        this.group.remove(s.mesh);
-        s.mesh.geometry.dispose();
-        s.mat.dispose();
+        this.group.remove(s.group);
+        s.group.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.geometry.dispose();
+        });
+        s.outerMat.dispose();
+        s.innerMat.dispose();
         this.slashes.splice(i, 1);
         continue;
       }
       const t = 1 - s.life / s.maxLife;
-      s.mat.opacity = (1 - t) * 0.92;
-      s.mesh.scale.setScalar(0.86 + t * 0.32);
-      s.mesh.rotation.z = s.baseYaw + (t - 0.5) * 0.45 * s.dir;
+      const sweep = 1 - Math.pow(1 - t, 2.6);
+      s.outerMat.opacity = (1 - t) * 0.86;
+      s.innerMat.opacity = Math.max(0, 1 - t * 1.35) * 0.96;
+      s.group.scale.setScalar(0.84 + sweep * 0.34);
+      s.group.rotation.z = s.baseYaw + (sweep - 0.48) * 0.78 * s.dir;
+    }
+
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      const a = this.afterimages[i];
+      a.life -= dt;
+      if (a.life <= 0) {
+        this.group.remove(a.group);
+        a.mat.dispose();
+        this.afterimages.splice(i, 1);
+        continue;
+      }
+      const r = a.life / a.maxLife;
+      a.mat.opacity = r * 0.48;
+      a.group.scale.setScalar(0.92 + r * 0.08);
     }
 
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -549,22 +636,13 @@ export class VoxelVfxSystem {
       }
     }
 
-    // 5. Sync Chronos Time Domain
-    if (sim.sceneMode === 'dungeon' && sim.player.chronosDomainTimer > 0) {
-      this.chronosMesh.visible = true;
-      this.chronosMesh.position.set(sim.player.chronosDomainX / TILE_SIZE, 0.06, sim.player.chronosDomainY / TILE_SIZE);
-      this.chronosMesh.rotation.z = time * 1.1;
-    } else {
-      this.chronosMesh.visible = false;
-    }
-
-    // 6. Sync Ground Telegraphs (Enemy Bombs, Spawn Portals, Gravity Wells, Orbital Strikes)
+    // 5. Sync Ground Telegraphs (Enemy Bombs, Spawn Portals, Gravity Traps, Meteors, Burning Grounds)
     this.syncDynamicTelegraphs(sim, time);
 
-    // 7. Sync Pickups & Cathedral Rarity Loot Pillars
+    // 6. Sync Pickups & Cathedral Rarity Loot Pillars
     this.syncPickups(sim, time);
 
-    // 8. Advance Floating Text physics
+    // 7. Advance Floating Text parabolic hop physics
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
       ft.life -= dt;
@@ -574,7 +652,7 @@ export class VoxelVfxSystem {
         continue;
       }
       ft.y += ft.vy * dt;
-      ft.vy *= Math.pow(0.25, dt);
+      ft.vy -= 5.2 * dt; // Crisp gravity arc for lively damage number bounce!
     }
   }
 
@@ -625,8 +703,15 @@ export class VoxelVfxSystem {
     for (const os of sim.orbitalStrikes) {
       const r = os.radius / TILE_SIZE;
       const prog = 1 - os.delay / Math.max(0.05, os.maxDelay);
-      addCircle(os.x / TILE_SIZE, os.y / TILE_SIZE, r, 0xf7c954, 0.78, true);
-      addCircle(os.x / TILE_SIZE, os.y / TILE_SIZE, r * prog, 0x38bdf8, 0.3, false);
+      addCircle(os.x / TILE_SIZE, os.y / TILE_SIZE, r, 0xf97316, 0.82, true);
+      addCircle(os.x / TILE_SIZE, os.y / TILE_SIZE, r * prog, 0xfbbf24, 0.34, false);
+    }
+
+    for (const bg of sim.burningGrounds) {
+      const r = bg.radius / TILE_SIZE;
+      const pulse = 0.88 + Math.sin(time * 12) * 0.12;
+      addCircle(bg.x / TILE_SIZE, bg.y / TILE_SIZE, r, 0xf97316, 0.56, true);
+      addCircle(bg.x / TILE_SIZE, bg.y / TILE_SIZE, r * pulse, 0xea580c, 0.28, false);
     }
   }
 
@@ -642,7 +727,9 @@ export class VoxelVfxSystem {
         else if (pk.kind === 'credits') hex = 0xf7c954;
         else if (pk.kind === 'heart') hex = 0x4ade80;
         else if (pk.kind === 'material') hex = 0xf59e0b;
-        else if (pk.rarity) hex = RARITY_BEAM_HEX[pk.rarity];
+        else if (pk.kind === 'gem') {
+          hex = pk.gemColor === 'red' ? 0xf87171 : pk.gemColor === 'blue' ? 0x60a5fa : 0x4ade80;
+        } else if (pk.rarity) hex = RARITY_BEAM_HEX[pk.rarity];
 
         const coreMat = new THREE.MeshStandardMaterial({
           color: hex,
@@ -769,12 +856,9 @@ export class VoxelVfxSystem {
       el.style.transform = `translate3d(${Math.round(p.sx)}px, ${Math.round(p.sy)}px, 0) translate(-50%, -100%)`;
     };
 
-    // 1. Hero Title & Gun Reload Overhead
+    // 1. Hero Title Overhead
     const titleDef = getTitleDef(sim.profile.activeTitleId);
-    if (sim.sceneMode === 'dungeon' && sim.player.reloadTimer > 0) {
-      const pct = Math.round((1 - sim.player.reloadTimer / Math.max(0.1, sim.player.reloadDuration)) * 100);
-      placeTag(heroX, 2.52, heroZ, `<span style="color:#78c6ff">换弹中 ${pct}%</span>`, 'hero-title');
-    } else if (titleDef) {
+    if (titleDef) {
       placeTag(heroX, 2.38, heroZ, `<span style="color:${titleDef.color}">【${titleDef.name}】</span>`, 'hero-title');
     }
 
@@ -871,24 +955,36 @@ export class VoxelVfxSystem {
       this.hpBarPool[i].wrap.style.display = 'none';
     }
 
-    // 4. Update Floating Damage Numbers
+    // 4. Update Floating Damage Numbers (elastic jump-pop scale!)
     for (const ft of this.floatingTexts) {
       const p = this.project(ft.x, ft.y, ft.z, camera, viewportW, viewportH);
       if (!p.ok) {
         ft.el.style.display = 'none';
         continue;
       }
-      const alpha = Math.min(1, ft.life / 0.24);
-      const pop = ft.life > ft.maxLife - 0.1 ? 1.24 : 1.0;
+      const elapsed = ft.maxLife - ft.life;
+      const alpha = Math.min(1, ft.life / 0.22);
+      const isCrit = ft.size >= 18;
+      let pop = 1.0;
+      if (elapsed < 0.08) {
+        const u = elapsed / 0.08;
+        pop = 0.65 + (isCrit ? 1.18 : 0.85) * u;
+      } else if (elapsed < 0.22) {
+        const u = (elapsed - 0.08) / 0.14;
+        pop = (isCrit ? 1.83 : 1.5) - (isCrit ? 0.83 : 0.5) * (1 - Math.pow(1 - u, 2.4));
+      }
       ft.el.style.display = 'block';
       ft.el.style.opacity = `${alpha.toFixed(2)}`;
-      ft.el.style.transform = `translate3d(${Math.round(p.sx)}px, ${Math.round(p.sy)}px, 0) translate(-50%, -50%) scale(${pop})`;
+      ft.el.style.transform = `translate3d(${Math.round(p.sx)}px, ${Math.round(p.sy)}px, 0) translate(-50%, -50%) scale(${pop.toFixed(2)})`;
     }
   }
 
   dispose(): void {
     this.clearWorld();
     this.particles.dispose();
+    this.ghostHeadGeo.dispose();
+    this.ghostTorsoGeo.dispose();
+    this.ghostLegsGeo.dispose();
     this.playerProjMesh.geometry.dispose();
     (this.playerProjMesh.material as THREE.Material).dispose();
     this.enemyProjCore.geometry.dispose();

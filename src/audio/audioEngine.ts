@@ -269,12 +269,49 @@ export class AudioEngine {
     switch (name) {
       case 'shoot':
         if (!this.canPlay('shoot', 36)) return;
-        this.tone('square', 740 * j, 220 * j, 0.06, 0.12);
-        this.noise(0.032, 0.07, 3200, 'highpass');
+        this.tone('square', 820 * j, 240 * j, 0.055, 0.12);
+        this.noise(0.032, 0.085, 3400, 'highpass');
+        break;
+      case 'slash':
+        if (!this.canPlay('slash', 45)) return;
+        this.noise(0.095, 0.15, 1900, 'bandpass');
+        this.tone('sawtooth', 420 * j, 130 * j, 0.085, 0.11);
+        this.tone('triangle', 980 * j, 520 * j, 0.055, 0.07, 0.012);
+        break;
+      case 'cast_staff':
+        if (!this.canPlay('cast_staff', 70)) return;
+        this.tone('sine', 340 * j, 760 * j, 0.14, 0.12);
+        this.tone('triangle', 680 * j, 1180 * j, 0.12, 0.08, 0.02);
         break;
       case 'hit':
         if (!this.canPlay('hit', 25)) return;
         this.tone('triangle', 220 * j, 75, 0.055, 0.14);
+        break;
+      case 'hit_sword':
+        if (!this.canPlay('hit_sword', 28)) return;
+        // Layered blade impact: crisp steel ring + punchy low cleave thud
+        this.tone('triangle', 210 * j, 68, 0.07, 0.18);
+        this.noise(0.055, 0.13, 2400, 'bandpass');
+        this.tone('square', 1120 * j, 620 * j, 0.045, 0.08, 0.006);
+        break;
+      case 'hit_gun':
+        if (!this.canPlay('hit_gun', 24)) return;
+        // Tight percussive bullet snap
+        this.tone('square', 520 * j, 150, 0.042, 0.12);
+        this.noise(0.028, 0.11, 3800, 'highpass');
+        break;
+      case 'hit_staff':
+        if (!this.canPlay('hit_staff', 36)) return;
+        // Deep resonant arcane boom + crystal chime
+        this.tone('sawtooth', 165 * j, 44, 0.12, 0.19);
+        this.tone('triangle', 880 * j, 1320 * j, 0.09, 0.1, 0.015);
+        this.noise(0.085, 0.14, 620, 'lowpass');
+        break;
+      case 'hit_skill':
+        if (!this.canPlay('hit_skill', 45)) return;
+        this.tone('sawtooth', 260 * j, 62, 0.16, 0.22);
+        this.tone('triangle', 740 * j, 1480 * j, 0.12, 0.13, 0.01);
+        this.noise(0.11, 0.16, 1200, 'bandpass');
         break;
       case 'crit':
         if (!this.canPlay('crit', 34)) return;
