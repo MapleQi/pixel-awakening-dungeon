@@ -27,7 +27,7 @@ export const MAIN_QUESTS: QuestDef[] = [
       {
         speaker: '导师 · 艾尔文',
         avatarKey: 'npc_mentor',
-        text: '干得漂亮！广场上的【流浪橘座校猫】已经认可你了，带它一起进书库帮忙拾取学分币与强化材料吧。',
+        text: '干得漂亮！广场上的【流浪橘座校猫】已经认可你了，带它一起进书库探险吧。',
       },
     ],
     objective: { type: 'clear_floor', floor: 2 },

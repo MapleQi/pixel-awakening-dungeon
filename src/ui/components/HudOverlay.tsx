@@ -37,7 +37,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const hpPct = Math.max(0, Math.min(100, (sim.player.hp / Math.max(1, b.stats.maxHp)) * 100));
   const shieldPct = Math.max(0, Math.min(100, (sim.player.shield / Math.max(1, b.stats.maxHp)) * 100));
 
-  const mainQuest = getMainQuest(p.activeMainQuestId);
+  const mainQuest = p.completedQuests.includes(p.activeMainQuestId) ? null : getMainQuest(p.activeMainQuestId);
   const questReady = isMainQuestReadyToClaim(p);
   const canExtract = sim.canSafeExtract();
   const boss = sim.activeBoss && sim.activeBoss.hp > 0 ? sim.activeBoss : null;
@@ -46,9 +46,20 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const ultCd = Math.max(0, sim.player.ultCd);
 
   const wpnType = b.weaponArchetype;
+  const isTouchUi = bridge.showTouchControls();
+  const tutorialHintText = run?.tutorialHint
+    ? isTouchUi
+      ? '教学：左侧摇杆移动 · 右下攻击/拖瞄 · 击败纸页小鬼拾取学分币与材料，推进至尽头楼梯！'
+      : run.tutorialHint
+    : null;
+  const noticeDisplayText = bridge.notice
+    ? isTouchUi
+      ? bridge.notice.text.replace(/Space\s*冲刺/g, '右下冲刺键').replace(/按\s*E/g, '点交互键')
+      : bridge.notice.text
+    : null;
 
   return (
-    <div className="hud-root">
+    <div className={`hud-root ${inDungeon ? 'in-library' : ''} ${boss ? 'in-boss-fight' : ''}`}>
       {/* Top Burnished-Brass XP Bar */}
       <div className="xp-rail">
         <div className="xp-rail-fill" style={{ width: `${xpPct}%` }} />
@@ -183,7 +194,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 })}
               </div>
             </div>
-            {run.tutorialHint && !run.floorCleared && <div className="floor-tut-bar">{run.tutorialHint}</div>}
+            {tutorialHintText && !run.floorCleared && <div className="floor-tut-bar">{tutorialHintText}</div>}
           </div>
         )}
 
@@ -198,7 +209,9 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 <span className="phase-badge stagger">破韧易伤 +45% ({boss.staggerTimer.toFixed(1)}s)</span>
               ) : (
                 <span className="phase-badge">
-                  {boss.isMiniBoss
+                  {boss.aiState === 'ink_wave_windup' || boss.aiState === 'ink_wave_second'
+                    ? '墨浪 · 躲入青色扇区'
+                    : boss.isMiniBoss
                     ? boss.phase >= 2
                       ? '半血·纸页旋风解锁'
                       : '小 Boss'
@@ -253,9 +266,9 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
           </div>
         )}
 
-        {bridge.notice && (
+        {bridge.notice && noticeDisplayText && (
           <div key={bridge.notice.id} className={`notice-toast kind-${bridge.notice.kind}`}>
-            {bridge.notice.text}
+            {noticeDisplayText}
           </div>
         )}
       </div>

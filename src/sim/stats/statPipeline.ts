@@ -1,7 +1,7 @@
 /**
  * Layered RPG/Roguelike Stat Pipeline:
  * Final = (Base + FlatSum) * (1 + PctSum) * MoreProduct + PostConvert
- * Supports explicit cap/uncap rules (e.g. Gatling uncapping attackSpeed).
+ * Gear and character modifiers always obey the final stat caps.
  */
 export type StatKey =
   | 'maxHp'
@@ -32,11 +32,11 @@ export interface StatConvertRule {
   ratio: number;
 }
 
-const DEFAULT_CAPS: Partial<Record<StatKey, { min: number; max: number; uncapMax?: number }>> = {
+const DEFAULT_CAPS: Partial<Record<StatKey, { min: number; max: number }>> = {
   maxHp: { min: 40, max: 12000 },
   moveSpeed: { min: 110, max: 390 }, // Base 260 -> +50% hard cap = 390
   damage: { min: 1, max: 12000 },
-  attackSpeed: { min: 0.25, max: 1.5, uncapMax: 3.0 }, // +50% hard cap = 1.50
+  attackSpeed: { min: 0.25, max: 1.5 }, // +50% hard cap = 1.50
   critChance: { min: 0, max: 0.8 }, // 80% hard cap
   critMult: { min: 1.1, max: 4.0 },
   armor: { min: 0, max: 900 },
@@ -60,7 +60,6 @@ export class StatPipeline {
   private readonly bases = new Map<StatKey, number>();
   private readonly modifiers: StatModifier[] = [];
   private readonly converts: StatConvertRule[] = [];
-  private readonly uncapped = new Set<StatKey>();
   private readonly cache = new Map<StatKey, number>();
   private dirty = true;
 
@@ -86,12 +85,6 @@ export class StatPipeline {
     const idx = this.converts.findIndex((c) => c.id === rule.id);
     if (idx >= 0) this.converts[idx] = rule;
     else this.converts.push(rule);
-    this.dirty = true;
-  }
-
-  setUncapped(stat: StatKey, flag: boolean): void {
-    if (flag) this.uncapped.add(stat);
-    else this.uncapped.delete(stat);
     this.dirty = true;
   }
 
@@ -131,18 +124,11 @@ export class StatPipeline {
       this.cache.set(c.to, cur + srcVal * c.ratio);
     }
 
-    // Pass 3: caps (unless explicitly uncapped!)
+    // Pass 3: hard caps
     for (const [stat, val] of this.cache.entries()) {
       const cap = DEFAULT_CAPS[stat];
       if (!cap) continue;
-      let clamped = Math.max(cap.min, val);
-      if (!this.uncapped.has(stat)) {
-        clamped = Math.min(cap.max, clamped);
-      } else {
-        // Explicit sanity ceiling when uncapped (e.g. Overclock lifts attackSpeed 2.2 -> 3.2)
-        clamped = Math.min(cap.uncapMax ?? cap.max * 1.6, clamped);
-      }
-      this.cache.set(stat, clamped);
+      this.cache.set(stat, Math.min(cap.max, Math.max(cap.min, val)));
     }
     this.dirty = false;
   }

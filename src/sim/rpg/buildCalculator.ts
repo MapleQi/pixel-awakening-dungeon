@@ -141,38 +141,8 @@ export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
     });
   }
 
-  // 4. Active Pet Aura
+  // Companions and titles are cosmetic.
   const activePet = getPetDef(profile.activePetId);
-  let creditBonusPct = 0;
-  let pickupRadiusBonus = 0;
-  if (activePet) {
-    creditBonusPct += activePet.creditBonusPct;
-    pickupRadiusBonus += activePet.pickupRadiusBonus;
-    activePet.statBonuses.forEach((m, idx) => {
-      pipe.addModifier({
-        id: `pet_${activePet.id}_${idx}`,
-        sourceId: 'pet',
-        stat: m.stat,
-        kind: m.kind,
-        value: m.value,
-      });
-    });
-  }
-
-  // 5. Unlocked Titles Collection Passive Bonuses (title_freshman = 0 bonus so Lv.1 stays exact!)
-  for (const tid of profile.unlockedTitles) {
-    const tdef = getTitleDef(tid);
-    if (!tdef) continue;
-    tdef.passiveBonuses.forEach((m, idx) => {
-      pipe.addModifier({
-        id: `title_${tid}_${idx}`,
-        sourceId: `title_${tid}`,
-        stat: m.stat,
-        kind: m.kind,
-        value: m.value,
-      });
-    });
-  }
   const activeTitle = getTitleDef(profile.activeTitleId);
 
   const stats = pipe.snapshot();
@@ -189,8 +159,6 @@ export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
     visualLoadout,
     activePet,
     activeTitle,
-    creditBonusPct,
-    pickupRadiusBonus,
   };
 }
 

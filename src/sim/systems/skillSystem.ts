@@ -68,8 +68,6 @@ export function performFixedSkill(ctx: SimContext, slotIdx: 0 | 1 | 2): boolean 
   if (skill.id === 'starlight_shock') {
     const shockRadius = 3 * TILE_SIZE; // 3 meters = 120px
     const shockDmg = Math.round(80 * chMult);
-    // With kb decay Math.pow(0.002, dt) (integral ~0.1609s), kb = 500 px/s yields ~80px (2.0 meters)!
-    const knockbackVel = 2 * TILE_SIZE * 6.25;
 
     ctx.emit({ type: 'sfx', name: 'hit_skill' });
     ctx.emit({ type: 'shake', mag: 7.5 });
@@ -85,8 +83,8 @@ export function performFixedSkill(ctx: SimContext, slotIdx: 0 | 1 | 2): boolean 
         const ang = Math.atan2(e.y - p.y, e.x - p.x);
         ctx.damageEnemy(e, shockDmg, effectCtx, true, p.x, p.y, skill.wardBreak);
         if (!e.isBoss && e.hp > 0) {
-          e.kbX += Math.cos(ang) * knockbackVel;
-          e.kbY += Math.sin(ang) * knockbackVel;
+          e.kbX = e.kbY = 0;
+          e.shock = { x: Math.cos(ang) * 2 * TILE_SIZE, y: Math.sin(ang) * 2 * TILE_SIZE, progress: 0 };
         }
       }
     }
@@ -278,8 +276,8 @@ export function stepActiveSkills(ctx: SimContext, dt: number): void {
     }
 
     gw.tickCd -= dt;
-    if (gw.tickCd <= 0) {
-      gw.tickCd = 0.5;
+    if (gw.tickCd <= 1e-8) {
+      gw.tickCd += 0.5;
       ctx.emit({ type: 'ring', x: gw.x, y: gw.y, radius: gw.radius * 0.85, color: 0xa855f7, life: 0.22 });
       const effectCtx = createEffectContext('skill_gravity_trap', ['skill', 'vortex'], 0.35);
       for (const e of near) {
@@ -329,13 +327,13 @@ export function stepActiveSkills(ctx: SimContext, dt: number): void {
   for (let i = ctx.burningGrounds.length - 1; i >= 0; i--) {
     const bg = ctx.burningGrounds[i];
     bg.life -= dt;
-    if (bg.life <= 0) {
+    if (bg.life < -1e-8) {
       ctx.burningGrounds.splice(i, 1);
       continue;
     }
     bg.tickCd -= dt;
-    if (bg.tickCd <= 0) {
-      bg.tickCd = 0.5;
+    if (bg.tickCd <= 1e-8) {
+      bg.tickCd += 0.5;
       ctx.emit({ type: 'burst', x: bg.x, y: bg.y, color: 0xf97316, count: 8, speed: 90 });
       const near = ctx.enemyGrid.queryRadius(bg.x, bg.y, bg.radius + 24);
       const effectCtx = createEffectContext('ult_meteor_burn', ['ultimate', 'dot'], 0);

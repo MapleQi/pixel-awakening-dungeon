@@ -34,7 +34,7 @@ export function stepTown(ctx: SimContext, dt: number, input: InputState): void {
   p.x = res.x;
   p.y = res.y;
 
-  stepPet(ctx, dt, false);
+  stepPet(ctx, dt);
 
   let closest: TownNpcDef | null = null;
   let bestD = 92;

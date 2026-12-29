@@ -409,10 +409,6 @@ export const PetsTitlesModal: React.FC<Props> = ({ bridge }) => {
                       <div>
                         <div className="rc-name">{pet.name}</div>
                         <div className="rc-desc">{pet.desc}</div>
-                        <div className="pet-aura">
-                          <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
-                          <span>{pet.auraDesc}</span>
-                        </div>
                       </div>
                     </div>
                     {owned ? (
@@ -744,6 +740,12 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
         </div>
 
         <div className="modal-single-scroll settle-body">
+          {outcome === 'defeat' && loot.fatalHit && (
+            <div className="settle-spire-bar">
+              <b>致命一击 · {loot.fatalHit.source}</b>
+              <span className="num-font">受到 {loot.fatalHit.damage} 点伤害</span>
+            </div>
+          )}
           <div className="settle-spire-bar">
             <span>
               本趟路径：<b className="num-font">第 {loot.startFloor} 层 → 第 {loot.reachedFloor} 层</b>

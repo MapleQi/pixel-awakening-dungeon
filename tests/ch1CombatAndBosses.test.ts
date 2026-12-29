@@ -151,7 +151,9 @@ describe('Chapter 1 Combat, 3 Weapons, Dash, Skills, Boss AI & Drop Tables', () 
     expect(guard.hp).toBe(220); // 300 - 80 = 220!
     // Step 0.4s for knockback displacement (~2m = 80px)
     sim.player.invulnTimer = 10;
-    for (let i = 0; i < 25; i++) sim.step(1 / 60, makeInput());
+    for (let i = 0; i < 18; i++) sim.step(1 / 60, makeInput());
+    expect(guard.x - startX).toBeCloseTo(TILE_SIZE * 2, 4);
+    for (let i = 0; i < 7; i++) sim.step(1 / 60, makeInput());
     expect(guard.x - startX).toBeGreaterThanOrEqual(TILE_SIZE * 1.4);
 
     // Unlock Ultimate 1 (Ch.1 Final Boss) -> cooldown 45s, full-screen 300 dmg!

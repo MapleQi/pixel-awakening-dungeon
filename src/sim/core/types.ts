@@ -31,7 +31,6 @@ export type DamageTag =
   | 'explosion'
   | 'vortex'
   | 'dot'
-  | 'pet'
   | 'proc';
 
 export type ProjectileShape = 'bullet' | 'star_orb' | 'enemy_orb' | 'page_blade';

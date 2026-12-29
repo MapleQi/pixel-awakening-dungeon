@@ -1,3 +1,5 @@
+import { paperImp, inkSpitter, shelfGuard, catalogKeeper, grimoire } from './libraryRigs';
+import { part } from './inlay';
 import * as THREE from 'three';
 import npcArmorerSkinUrl from '../../assets/skins/npc_armorer.png';
 import npcBlacksmithSkinUrl from '../../assets/skins/npc_blacksmith.png';
@@ -57,7 +59,7 @@ export interface VoxelRigHandle {
   shatterColors: number[];
   height: number;
   setHitFlash?: (active: boolean) => void;
-  update: (dt: number, time: number, opts?: { moving?: boolean; speed?: number; staggered?: boolean; opened?: boolean; used?: boolean; active?: boolean }) => void;
+  update: (dt: number, time: number, opts?: { phase?: number; action?: string; timer?: number; moving?: boolean; speed?: number; staggered?: boolean; opened?: boolean; used?: boolean; active?: boolean }) => void;
 }
 
 const U = 0.0625;
@@ -594,6 +596,17 @@ function buildPetOwl(): VoxelRigHandle {
     ])
   );
 
+  body.add(part('owl.glasses', b => {
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        b.box(0x7b4422, s*0.119 + 0.096*Math.sin(a), 0.12 + 0.096*Math.cos(a), 0.29, 0.09, 0.028, 0.04, -a);
+      }
+      b.box(0x211827, 0.117*s, 0.118, 0.28, 0.048, 0.07, 0.031);
+    }
+    b.box(0xefbd56, 0, 0.14, 0.29, 0.072, 0.028, 0.043);
+  }));
+
   const lWing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.26), MATS.parchment);
   lWing.position.set(0.22, 0.02, 0);
   const rWing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.26), MATS.parchment);
@@ -650,367 +663,6 @@ function buildPetPlane(): VoxelRigHandle {
 }
 
 // ==================== 3. ALL 9 DUNGEON MONSTERS ====================
-
-function buildFlaskImp(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  const impSkin = new THREE.MeshStandardMaterial({ color: 0x423257, roughness: 0.82 });
-  const corkMat = new THREE.MeshStandardMaterial({ color: 0x946b45, roughness: 0.9 });
-  const faceMat = makeMaterialFromGrid(
-    'voxel_imp_face',
-    [
-      'dmmmmmmh',
-      'mmhhhhmm',
-      'mkkmmkkm',
-      'kYykkyYk',
-      'mkkmmkkm',
-      'mmhmmmhm',
-      'mkwkwkwm',
-      'ddmmmmdd',
-    ],
-    { d: '#281d36', m: '#423257', h: '#5d4978', y: '#ffef7a', Y: '#f59e0b', w: '#ffffff', k: '#1a1026' }
-  );
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(0.56, 0.56, 0.56), mat: MATS.glass, pos: [0, 0.52, 0] },
-      { geo: new THREE.BoxGeometry(0.42, 0.4, 0.42), mat: MATS.greenGlow, pos: [0, 0.48, 0] },
-      { geo: new THREE.BoxGeometry(0.32, 0.14, 0.32), mat: MATS.gold, pos: [0, 0.85, 0] },
-      { geo: new THREE.BoxGeometry(0.48, 0.46, 0.48), mat: impSkin, pos: [0, 1.15, 0] },
-      { geo: new THREE.BoxGeometry(0.26, 0.24, 0.26), mat: corkMat, pos: [0, 1.5, 0] },
-      { geo: new THREE.BoxGeometry(0.16, 0.28, 0.16), mat: impSkin, pos: [-0.2, 0.14, 0] },
-      { geo: new THREE.BoxGeometry(0.16, 0.28, 0.16), mat: impSkin, pos: [0.2, 0.14, 0] },
-      { geo: new THREE.BoxGeometry(0.15, 0.38, 0.15), mat: impSkin, pos: [-0.36, 0.72, 0.08], rot: [-0.4, 0, 0.2] },
-      { geo: new THREE.BoxGeometry(0.15, 0.38, 0.15), mat: impSkin, pos: [0.36, 0.72, 0.08], rot: [-0.4, 0, -0.2] },
-    ])
-  );
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.44), faceMat);
-  face.position.set(0, 1.15, 0.245);
-  body.add(face);
-
-  return {
-    root,
-    shatterColors: [0x4ade80, 0x423257, 0xd4a246, 0x946b45],
-    height: 1.7,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      body.position.y = Math.abs(Math.sin(time * 7.5)) * 0.14;
-      body.rotation.z = Math.sin(time * 7.5) * 0.1;
-    },
-  };
-}
-
-function buildOrigami(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.position.y = 0.72;
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.OctahedronGeometry(0.32, 0), mat: MATS.ivory, pos: [0, 0, 0.06], scale: [0.85, 0.7, 1.4] },
-      { geo: new THREE.BoxGeometry(0.14, 0.14, 0.22), mat: MATS.crimson, pos: [0, 0.12, 0.42] },
-      { geo: new THREE.BoxGeometry(0.08, 0.08, 0.06), mat: MATS.amberGlow, pos: [-0.08, 0.12, 0.5] },
-      { geo: new THREE.BoxGeometry(0.08, 0.08, 0.06), mat: MATS.amberGlow, pos: [0.08, 0.12, 0.5] },
-    ])
-  );
-
-  const lWing = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.42), MATS.parchment);
-  lWing.position.x = 0.34;
-  const rWing = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.42), MATS.parchment);
-  rWing.position.x = -0.34;
-  const lP = new THREE.Group();
-  lP.position.set(0.18, 0.06, 0);
-  lP.add(lWing);
-  const rP = new THREE.Group();
-  rP.position.set(-0.18, 0.06, 0);
-  rP.add(rWing);
-  body.add(lP, rP);
-
-  return {
-    root,
-    shatterColors: [0xf4ead2, 0xd4a246, 0x9b2226],
-    height: 1.25,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      body.position.y = 0.72 + Math.sin(time * 6.5) * 0.16;
-      const flap = Math.sin(time * 14) * 0.6;
-      lP.rotation.z = flap;
-      rP.rotation.z = -flap;
-    },
-  };
-}
-
-function buildInkSlime(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  const outer = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.82, 0.92), MATS.slimeOuter);
-  outer.position.y = 0.41;
-  outer.castShadow = true;
-  const inner = buildMergedSculpt([
-    { geo: new THREE.BoxGeometry(0.5, 0.44, 0.5), mat: MATS.violetGlow, pos: [0, 0.4, 0] },
-    { geo: new THREE.BoxGeometry(0.14, 0.14, 0.08), mat: MATS.whiteGlow, pos: [-0.2, 0.52, 0.45] },
-    { geo: new THREE.BoxGeometry(0.14, 0.14, 0.08), mat: MATS.whiteGlow, pos: [0.2, 0.52, 0.45] },
-  ]);
-  body.add(outer, inner);
-
-  return {
-    root,
-    shatterColors: [0x6366f1, 0xa855f7, 0x1e1b4b],
-    height: 1.1,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      const bounce = Math.abs(Math.sin(time * 5.2));
-      body.position.y = bounce * 0.24;
-      body.scale.set(1.08 - bounce * 0.16, 0.86 + bounce * 0.28, 1.08 - bounce * 0.16);
-    },
-  };
-}
-
-function buildTypeGolem(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(1.05, 0.82, 0.88), mat: MATS.darkIron, pos: [0, 0.88, 0] },
-      { geo: new THREE.BoxGeometry(0.9, 0.26, 0.44), mat: MATS.ivory, pos: [0, 0.72, 0.46], rot: [0.35, 0, 0] },
-      { geo: new THREE.BoxGeometry(0.84, 0.16, 0.16), mat: MATS.gold, pos: [0, 1.38, -0.06] },
-      { geo: new THREE.BoxGeometry(0.62, 0.44, 0.08), mat: MATS.parchment, pos: [0, 1.62, -0.14], rot: [-0.2, 0, 0] },
-      { geo: new THREE.BoxGeometry(0.16, 0.12, 0.12), mat: MATS.amberGlow, pos: [-0.24, 1.08, 0.44] },
-      { geo: new THREE.BoxGeometry(0.16, 0.12, 0.12), mat: MATS.amberGlow, pos: [0.24, 1.08, 0.44] },
-      { geo: new THREE.BoxGeometry(0.28, 0.48, 0.34), mat: MATS.iron, pos: [-0.32, 0.24, 0] },
-      { geo: new THREE.BoxGeometry(0.28, 0.48, 0.34), mat: MATS.iron, pos: [0.32, 0.24, 0] },
-      { geo: new THREE.BoxGeometry(0.28, 0.72, 0.32), mat: MATS.copper, pos: [-0.72, 0.82, 0.1] },
-      { geo: new THREE.BoxGeometry(0.28, 0.72, 0.32), mat: MATS.copper, pos: [0.72, 0.82, 0.1] },
-    ])
-  );
-
-  return {
-    root,
-    shatterColors: [0x4d5666, 0xc9733c, 0xf4ead2],
-    height: 1.9,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      body.position.y = Math.abs(Math.sin(time * 5.8)) * 0.08;
-      body.rotation.z = Math.sin(time * 5.8) * 0.07;
-    },
-  };
-}
-
-function buildCoilSentinel(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.CylinderGeometry(0.44, 0.56, 0.4, 8), mat: MATS.darkIron, pos: [0, 0.24, 0] },
-      { geo: new THREE.CylinderGeometry(0.24, 0.3, 1.15, 8), mat: MATS.copper, pos: [0, 0.92, 0] },
-      { geo: new THREE.OctahedronGeometry(0.28, 0), mat: MATS.violetGlow, pos: [0, 1.72, 0] },
-    ])
-  );
-  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.055, 6, 16), MATS.violetGlow);
-  ring1.position.y = 0.82;
-  ring1.rotation.x = Math.PI * 0.5;
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.05, 6, 16), MATS.cyanGlow);
-  ring2.position.y = 1.24;
-  ring2.rotation.x = Math.PI * 0.5;
-  body.add(ring1, ring2);
-
-  return {
-    root,
-    shatterColors: [0xc084fc, 0xc9733c, 0x38bdf8],
-    height: 2.0,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      body.position.y = Math.sin(time * 4.2) * 0.1;
-      ring1.rotation.z = time * 3.2;
-      ring2.rotation.z = -time * 4.4;
-      ring2.rotation.x = Math.PI * 0.5 + Math.sin(time * 3.5) * 0.28;
-    },
-  };
-}
-
-function buildCondenser(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(0.2, 0.6, 0.2), mat: MATS.darkIron, pos: [-0.36, 0.3, -0.22], rot: [0, 0, -0.2] },
-      { geo: new THREE.BoxGeometry(0.2, 0.6, 0.2), mat: MATS.darkIron, pos: [0.36, 0.3, -0.22], rot: [0, 0, 0.2] },
-      { geo: new THREE.BoxGeometry(0.2, 0.6, 0.2), mat: MATS.darkIron, pos: [0, 0.3, 0.38], rot: [-0.2, 0, 0] },
-      { geo: new THREE.CylinderGeometry(0.42, 0.42, 0.92, 8), mat: MATS.glass, pos: [0, 0.95, 0] },
-      { geo: new THREE.CylinderGeometry(0.32, 0.32, 0.72, 8), mat: MATS.greenGlow, pos: [0, 0.92, 0] },
-      { geo: new THREE.CylinderGeometry(0.48, 0.48, 0.16, 8), mat: MATS.copper, pos: [0, 1.44, 0] },
-      { geo: new THREE.CylinderGeometry(0.14, 0.18, 0.45, 6), mat: MATS.gold, pos: [0, 1.05, 0.45], rot: [Math.PI * 0.5, 0, 0] },
-    ])
-  );
-
-  return {
-    root,
-    shatterColors: [0x34d399, 0xc9733c, 0x4d5666],
-    height: 1.7,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      const s = 1 + Math.sin(time * 5.2) * 0.05;
-      body.scale.set(s, 1 / s, s);
-    },
-  };
-}
-
-function buildBallTurret(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(0.86, 0.42, 0.86), mat: MATS.crimson, pos: [0, 0.44, 0] },
-      { geo: new THREE.BoxGeometry(0.68, 0.5, 0.68), mat: MATS.iron, pos: [0, 0.9, -0.04] },
-      { geo: new THREE.CylinderGeometry(0.22, 0.22, 0.16, 8), mat: MATS.darkIron, pos: [-0.48, 0.24, 0], rot: [0, 0, Math.PI * 0.5] },
-      { geo: new THREE.CylinderGeometry(0.22, 0.22, 0.16, 8), mat: MATS.darkIron, pos: [0.48, 0.24, 0], rot: [0, 0, Math.PI * 0.5] },
-      { geo: new THREE.CylinderGeometry(0.2, 0.24, 0.68, 8), mat: MATS.gold, pos: [0, 0.94, 0.46], rot: [Math.PI * 0.5, 0, 0] },
-      { geo: new THREE.SphereGeometry(0.18, 8, 6), mat: MATS.amberGlow, pos: [0, 1.32, 0] },
-    ])
-  );
-
-  return {
-    root,
-    shatterColors: [0x9b2226, 0xfacc15, 0x4d5666],
-    height: 1.55,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      body.position.y = Math.abs(Math.sin(time * 8.5)) * 0.06;
-    },
-  };
-}
-
-function buildDumbbellGolem(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(1.1, 0.9, 0.72), mat: MATS.darkIron, pos: [0, 1.15, 0] },
-      { geo: new THREE.OctahedronGeometry(0.24, 0), mat: MATS.redGlow, pos: [0, 1.18, 0.38] },
-      { geo: new THREE.BoxGeometry(0.56, 0.46, 0.52), mat: MATS.iron, pos: [0, 1.82, 0] },
-      { geo: new THREE.BoxGeometry(0.42, 0.1, 0.08), mat: MATS.amberGlow, pos: [0, 1.84, 0.27] },
-      { geo: new THREE.BoxGeometry(0.32, 0.68, 0.36), mat: MATS.darkIron, pos: [-0.34, 0.34, 0] },
-      { geo: new THREE.BoxGeometry(0.32, 0.68, 0.36), mat: MATS.darkIron, pos: [0.34, 0.34, 0] },
-      // Giant weighted dumbbell fists!
-      { geo: new THREE.BoxGeometry(0.34, 0.9, 0.34), mat: MATS.iron, pos: [-0.82, 1.0, 0.14] },
-      { geo: new THREE.BoxGeometry(0.34, 0.9, 0.34), mat: MATS.iron, pos: [0.82, 1.0, 0.14] },
-      { geo: new THREE.CylinderGeometry(0.38, 0.38, 0.22, 8), mat: MATS.gold, pos: [-0.82, 0.54, 0.14] },
-      { geo: new THREE.CylinderGeometry(0.38, 0.38, 0.22, 8), mat: MATS.gold, pos: [0.82, 0.54, 0.14] },
-    ])
-  );
-
-  return {
-    root,
-    shatterColors: [0x2a2f3a, 0xf97316, 0xefc654],
-    height: 2.2,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      body.position.y = Math.abs(Math.sin(time * 5.0)) * 0.12;
-      body.rotation.z = Math.sin(time * 5.0) * 0.08;
-    },
-  };
-}
-
-function buildHourglassWraith(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.position.y = 0.45;
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(0.74, 1.12, 0.58), mat: MATS.plum, pos: [0, 0.68, 0] },
-      { geo: new THREE.BoxGeometry(0.62, 0.58, 0.62), mat: MATS.navy, pos: [0, 1.48, 0.04] },
-      { geo: new THREE.BoxGeometry(0.14, 0.1, 0.08), mat: MATS.amberGlow, pos: [-0.14, 1.48, 0.34] },
-      { geo: new THREE.BoxGeometry(0.14, 0.1, 0.08), mat: MATS.amberGlow, pos: [0.14, 1.48, 0.34] },
-    ])
-  );
-  const hg = buildMergedSculpt([
-    { geo: new THREE.BoxGeometry(0.4, 0.08, 0.4), mat: MATS.gold, pos: [0, 0.36, 0] },
-    { geo: new THREE.BoxGeometry(0.4, 0.08, 0.4), mat: MATS.gold, pos: [0, -0.36, 0] },
-    { geo: new THREE.ConeGeometry(0.18, 0.34, 6), mat: MATS.amberGlow, pos: [0, -0.17, 0] },
-    { geo: new THREE.ConeGeometry(0.18, 0.34, 6), mat: MATS.amberGlow, pos: [0, 0.17, 0], rot: [Math.PI, 0, 0] },
-  ]);
-  hg.position.set(0, 0.9, 0.58);
-  body.add(hg);
-
-  return {
-    root,
-    shatterColors: [0xfde047, 0x4c1d4d, 0x818cf8],
-    height: 2.25,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time) => {
-      body.position.y = 0.45 + Math.sin(time * 3.8) * 0.18;
-      hg.rotation.y = time * 2.1;
-      hg.rotation.z = Math.sin(time * 2.6) * 0.25;
-    },
-  };
-}
-
-// ==================== 4. FOUR MONUMENTAL CHAPTER BOSSES ====================
-
-function buildBossGrimoire(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.position.y = 1.65;
-  root.add(body);
-
-  const lCover = new THREE.Group();
-  lCover.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(1.55, 2.15, 0.22), mat: MATS.navy, pos: [0.78, 0, 0] },
-      { geo: new THREE.BoxGeometry(1.62, 0.22, 0.28), mat: MATS.gold, pos: [0.78, 1.0, 0] },
-      { geo: new THREE.BoxGeometry(1.62, 0.22, 0.28), mat: MATS.gold, pos: [0.78, -1.0, 0] },
-      { geo: new THREE.BoxGeometry(1.38, 1.9, 0.16), mat: MATS.parchment, pos: [0.72, 0, 0.14] },
-    ])
-  );
-  const rCover = new THREE.Group();
-  rCover.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(1.55, 2.15, 0.22), mat: MATS.navy, pos: [-0.78, 0, 0] },
-      { geo: new THREE.BoxGeometry(1.62, 0.22, 0.28), mat: MATS.gold, pos: [-0.78, 1.0, 0] },
-      { geo: new THREE.BoxGeometry(1.62, 0.22, 0.28), mat: MATS.gold, pos: [-0.78, -1.0, 0] },
-      { geo: new THREE.BoxGeometry(1.38, 1.9, 0.16), mat: MATS.parchment, pos: [-0.72, 0, 0.14] },
-    ])
-  );
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.2, 0.34), MATS.gold);
-  const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), MATS.cyanGlow);
-  eye.position.set(0, 0.08, 0.55);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.08, 6, 24), MATS.cyanGlow);
-  ring.position.z = 0.2;
-
-  body.add(spine, lCover, rCover, eye, ring);
-  return {
-    root,
-    shatterColors: [0x38bdf8, 0xf7c954, 0x1f3261, 0xf4ead2],
-    height: 3.4,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time, opts) => {
-      const stag = opts?.staggered ? 1 : 0;
-      body.position.y = (stag ? 1.15 : 1.75) + Math.sin(time * 2.8) * 0.22;
-      const open = stag ? 0.95 : 0.45 + Math.sin(time * 4.2) * 0.24;
-      lCover.rotation.y = -open;
-      rCover.rotation.y = open;
-      eye.rotation.y = time * 2.2;
-      ring.rotation.z = time * (stag ? 0.3 : 1.5);
-    },
-  };
-}
 
 function buildBossReactor(): VoxelRigHandle {
   const root = new THREE.Group();
@@ -1326,85 +978,6 @@ function buildDecorProp(key: string): VoxelRigHandle {
   return { root, shatterColors: [0x1e6b4f, 0x5c3921], height: 2.15, update: () => {} };
 }
 
-function buildBookshelfGuard(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  const shelfMat = createBookshelfMaterial();
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(1.18, 1.48, 0.72), mat: shelfMat, pos: [0, 1.18, 0] },
-      { geo: new THREE.BoxGeometry(1.26, 0.16, 0.8), mat: MATS.darkWood, pos: [0, 1.95, 0] },
-      { geo: new THREE.BoxGeometry(1.26, 0.16, 0.8), mat: MATS.darkWood, pos: [0, 0.44, 0] },
-      { geo: new THREE.BoxGeometry(0.42, 0.32, 0.42), mat: MATS.iron, pos: [-0.72, 1.56, 0] },
-      { geo: new THREE.BoxGeometry(0.42, 0.32, 0.42), mat: MATS.iron, pos: [0.72, 1.56, 0] },
-      { geo: new THREE.BoxGeometry(0.18, 0.14, 0.08), mat: MATS.amberGlow, pos: [-0.22, 1.66, 0.38] },
-      { geo: new THREE.BoxGeometry(0.18, 0.14, 0.08), mat: MATS.amberGlow, pos: [0.22, 1.66, 0.38] },
-      { geo: new THREE.BoxGeometry(0.32, 0.48, 0.36), mat: MATS.darkWood, pos: [-0.32, 0.24, 0] },
-      { geo: new THREE.BoxGeometry(0.32, 0.48, 0.36), mat: MATS.darkWood, pos: [0.32, 0.24, 0] },
-    ])
-  );
-  const leftArm = buildMergedSculpt([
-    { geo: new THREE.BoxGeometry(0.34, 0.88, 0.34), mat: MATS.wood, pos: [0, -0.35, 0] },
-    { geo: new THREE.BoxGeometry(0.42, 0.34, 0.42), mat: MATS.gold, pos: [0, -0.78, 0.05] },
-  ]);
-  leftArm.position.set(-0.78, 1.42, 0.06);
-  const rightArm = leftArm.clone();
-  rightArm.position.set(0.78, 1.42, 0.06);
-  body.add(leftArm, rightArm);
-  root.add(body);
-  const setHitFlash = attachHitFlashSupport(root);
-  return {
-    root,
-    shatterColors: [0x5c3921, 0xf97316, 0xefc654],
-    height: 2.25,
-    setHitFlash,
-    update: (_dt, time, opts) => {
-      const stag = opts?.staggered;
-      body.position.y = stag ? -0.1 : Math.abs(Math.sin(time * 4.2)) * 0.09;
-      leftArm.rotation.x = Math.sin(time * 4.2) * 0.45;
-      rightArm.rotation.x = -Math.sin(time * 4.2) * 0.45;
-    },
-  };
-}
-
-function buildMiniBossCatalog(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.BoxGeometry(0.92, 1.38, 0.62), mat: MATS.navy, pos: [0, 1.22, 0] },
-      { geo: new THREE.BoxGeometry(0.98, 0.16, 0.68), mat: MATS.gold, pos: [0, 1.85, 0] },
-      { geo: new THREE.BoxGeometry(0.24, 1.15, 0.66), mat: MATS.crimson, pos: [0, 1.24, 0.02] },
-      { geo: new THREE.BoxGeometry(0.72, 0.72, 0.72), mat: MATS.ivory, pos: [0, 2.34, 0] },
-      { geo: new THREE.BoxGeometry(1.06, 0.14, 1.06), mat: MATS.navy, pos: [0, 2.74, 0] },
-      { geo: new THREE.BoxGeometry(0.68, 0.48, 0.68), mat: MATS.navy, pos: [0, 3.02, -0.05] },
-      { geo: new THREE.BoxGeometry(0.22, 0.22, 0.1), mat: MATS.cyanGlow, pos: [0.16, 2.36, 0.37] },
-      { geo: new THREE.BoxGeometry(0.18, 0.12, 0.08), mat: MATS.amberGlow, pos: [-0.16, 2.36, 0.36] },
-    ])
-  );
-  const cardsRing = new THREE.Group();
-  cardsRing.position.set(0, 1.55, 0);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const card = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.04), i % 2 === 0 ? MATS.parchment : MATS.gold);
-    card.position.set(Math.cos(a) * 1.05, Math.sin(i * 1.4) * 0.14, Math.sin(a) * 1.05);
-    card.rotation.y = -a + Math.PI * 0.5;
-    cardsRing.add(card);
-  }
-  root.add(body, cardsRing);
-  const setHitFlash = attachHitFlashSupport(root);
-  return {
-    root,
-    shatterColors: [0x1f3261, 0xefc654, 0x38bdf8],
-    height: 3.3,
-    setHitFlash,
-    update: (_dt, time, opts) => {
-      body.position.y = opts?.staggered ? -0.18 : 0.18 + Math.sin(time * 3.0) * 0.12;
-      cardsRing.rotation.y = time * (opts?.staggered ? 0.5 : 2.2);
-    },
-  };
-}
-
 function buildLibraryStairs(): VoxelRigHandle {
   const root = new THREE.Group();
   root.add(
@@ -1618,36 +1191,15 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
       return buildPetOwl();
     case 'pet_plane':
       return buildPetPlane();
-    case 'paper_imp':
-    case 'origami':
-      return buildOrigami();
-    case 'ink_spitter':
-    case 'ink_slime':
-      return buildInkSlime();
-    case 'bookshelf_guard':
-      return buildBookshelfGuard();
-    case 'mini_boss_catalog':
-      return buildMiniBossCatalog();
+    case 'paper_imp': return paperImp();
+    case 'ink_spitter': return inkSpitter();
+    case 'bookshelf_guard': return shelfGuard();
+    case 'mini_boss_catalog': return catalogKeeper();
     case 'prop_stairs':
       return buildLibraryStairs();
     case 'prop_extract_altar':
       return buildExtractAltar();
-    case 'type_golem':
-      return buildTypeGolem();
-    case 'flask_imp':
-      return buildFlaskImp();
-    case 'coil_sentinel':
-      return buildCoilSentinel();
-    case 'condenser':
-      return buildCondenser();
-    case 'ball_turret':
-      return buildBallTurret();
-    case 'dumbbell_golem':
-      return buildDumbbellGolem();
-    case 'hourglass_wraith':
-      return buildHourglassWraith();
-    case 'boss_grimoire':
-      return buildBossGrimoire();
+    case 'boss_grimoire': return grimoire();
     case 'boss_reactor':
       return buildBossReactor();
     case 'boss_coach':

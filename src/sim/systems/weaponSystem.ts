@@ -64,7 +64,8 @@ export function performWeaponAttack(ctx: SimContext): void {
   const baseDmg = ctx.build.stats.damage * frenzyMult;
 
   p.attackCounter += 1;
-  p.attackCd = def.baseCd / atkSpd;
+  // Carry only the fractional fixed step into the next shot during sustained fire.
+  p.attackCd = def.baseCd / atkSpd + Math.min(0, p.attackCd);
 
   const isMelee = def.delivery === 'melee_fan';
   if (isMelee) {

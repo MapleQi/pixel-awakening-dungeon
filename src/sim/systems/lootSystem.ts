@@ -1,3 +1,4 @@
+import { ENEMIES } from '../../content/enemies';
 import { GEM_COLOR_LIST, GEM_SPECS } from '../../content/crafting/crafting';
 import { RARITY_META } from '../../content/items/items';
 import { getMaterialDef } from '../../content/registry/actRegistry';
@@ -150,9 +151,10 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
 
   spawnPickup(ctx, 'xp', e.x, e.y, e.xp);
 
-  const run = ctx.libraryRun;
-  const floorsPastStart = run ? Math.max(0, run.currentFloor - run.startFloor) : 0;
-  const pushBonus = 1 + Math.min(0.3, Math.floor(floorsPastStart / 2) * 0.1);
+  if (e.isBoss) {
+    spawnCreditOrb(ctx, e.x, e.y, e.credits);
+    spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', ENEMIES[e.defId].enhanceMaterials ?? 0);
+  }
 
   if (e.isMiniBoss) {
     // Floor 4 Mini-Boss: 目录管理员 -> Unlocks Skill 1 (星辉冲击) + Drops Shards + High-Chance Gem + Credits/Mats
@@ -162,10 +164,6 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     ctx.emit({ type: 'shake', mag: 11 });
     ctx.emit({ type: 'hitstop', sec: 0.06 });
     ctx.emit({ type: 'sfx', name: 'loot_rare' });
-
-    const bossCred = Math.round(e.credits * pushBonus);
-    for (let i = 0; i < 4; i++) spawnCreditOrb(ctx, e.x, e.y, Math.round(bossCred / 4));
-    spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 10);
 
     const shards = rollMiniBossShardDrops(ctx.rng);
     for (const [mid, qty] of Object.entries(shards)) {
@@ -194,10 +192,6 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     ctx.emit({ type: 'hitstop', sec: 0.08 });
     ctx.emit({ type: 'sfx', name: 'loot_rare' });
 
-    const bossCred = Math.round(e.credits * pushBonus);
-    for (let i = 0; i < 4; i++) spawnCreditOrb(ctx, e.x, e.y, Math.round(bossCred / 4));
-    spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 12);
-
     const bps = rollFinalBossBlueprintDrops(ctx.rng);
     for (const [mid, qty] of Object.entries(bps)) {
       spawnMaterialPickup(ctx, e.x, e.y, mid, qty);
@@ -218,8 +212,7 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
     if (wasFirstKill) ctx.onProfileMutated?.();
   } else {
     // Regular Old Library monster: credits + enhance material + probabilistic gem drop (6% mob / 15% elite)
-    const mobCred = Math.max(4, Math.round(e.credits * pushBonus));
-    spawnCreditOrb(ctx, e.x, e.y, mobCred);
+    spawnCreditOrb(ctx, e.x, e.y, e.credits);
     const matChance = e.elite ? 1.0 : 0.6;
     if (ctx.rng.chance(matChance)) {
       spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 1);
@@ -245,7 +238,7 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
 
 export function stepPickups(ctx: SimContext, dt: number): void {
   const grid = ctx.floor!.grid;
-  const magRadius = 118 + ctx.build.pickupRadiusBonus;
+  const magRadius = 118;
 
   for (let i = ctx.pickups.length - 1; i >= 0; i--) {
     const pk = ctx.pickups[i];
@@ -275,6 +268,12 @@ export function stepPickups(ctx: SimContext, dt: number): void {
       ctx.pickups.splice(i, 1);
     }
   }
+}
+
+// Settle every unclaimed drop exactly once, before replacing the floor or tallying a safe return.
+export function collectFloorDrops(ctx: SimContext): void {
+  for (const pickup of ctx.pickups) collectPickup(ctx, pickup);
+  ctx.pickups.length = 0;
 }
 
 function collectPickup(ctx: SimContext, pk: PickupEntity): void {
@@ -328,14 +327,15 @@ function collectPickup(ctx: SimContext, pk: PickupEntity): void {
  * - Defeat (Death): lose EXACTLY HALF (50%) of this run's credits, materials, and dropped gems!
  */
 export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat' | 'extracted'): void {
-  if (!ctx.runLoot) return;
+  if (!ctx.runLoot || ctx.state !== 'dungeon_playing') return;
+  if (outcome !== 'defeat') collectFloorDrops(ctx);
   const loot = ctx.runLoot;
   const run = ctx.libraryRun;
 
   const highestCleared =
     run && run.floorsClearedThisRun.length > 0 ? Math.max(...run.floorsClearedThisRun) : 0;
   if (highestCleared > 0) {
-    loot.newlyUnlockedStartFloors = applyFloorClearUnlocks(ctx.profile, highestCleared);
+    loot.newlyUnlockedStartFloors.push(...applyFloorClearUnlocks(ctx.profile, highestCleared));
   }
 
   if (outcome === 'victory' || outcome === 'extracted') {

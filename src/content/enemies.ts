@@ -21,6 +21,7 @@ export interface EnemyDef {
   radius: number;
   xp: number;
   credits: number;
+  enhanceMaterials?: number;
   scale: number;
   isElite?: boolean;
   isMiniBoss?: boolean;
@@ -47,7 +48,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     damage: 20,
     radius: 16,
     xp: 12,
-    credits: 10,
+    credits: 8,
     scale: 1.45,
   },
   ink_spitter: {
@@ -61,7 +62,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     fireRate: 2.0,
     radius: 17,
     xp: 16,
-    credits: 13,
+    credits: 10,
     scale: 1.5,
     bulletColor: 0x4f46e5,
   },
@@ -76,7 +77,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     skillDamage: 50,
     radius: 23,
     xp: 35,
-    credits: 24,
+    credits: 18,
     scale: 1.75,
     isElite: true,
     bulletColor: 0xf97316,
@@ -93,7 +94,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     skillDamage: 12,
     radius: 34,
     xp: 120,
-    credits: 160,
+    credits: 90,
+    enhanceMaterials: 7,
     scale: 1.85,
     isMiniBoss: true,
     isBoss: true,
@@ -111,7 +113,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     skillDamage: 18,
     radius: 42,
     xp: 260,
-    credits: 240,
+    credits: 145,
+    enhanceMaterials: 10,
     scale: 2.0,
     isBoss: true,
     bulletColor: 0x6366f1,

@@ -66,13 +66,13 @@ describe('Chapter 1 Old Library 8-Floor Linear Dungeon Generation', () => {
     // Floor 6: Ink Corridor has highest ink_spitter count
     const f6Spitters = countFloor(6).filter((id) => id === 'ink_spitter').length;
     const f2Spitters = f2.filter((id) => id === 'ink_spitter').length;
-    expect(f6Spitters).toBeGreaterThanOrEqual(f2Spitters * 1.5);
+    expect(f6Spitters).toBe(f2Spitters * 2);
 
-    // Floor 7: Guard Corridor has 2 guards per segment + spitters
-    for (const seg of CH1_FLOORS[6].segments) {
-      expect(seg.spawns.filter((s) => s.defId === 'bookshelf_guard').length).toBe(2);
-      expect(seg.spawns.filter((s) => s.defId === 'ink_spitter').length).toBeGreaterThanOrEqual(2);
-    }
+    // Exactly one pair in the final mixed encounter, not two per segment.
+    expect(countFloor(7).filter(id => id === 'bookshelf_guard')).toHaveLength(2);
+    const last = CH1_FLOORS[6].segments.at(-1)!.spawns;
+    expect(last.filter(s => s.defId === 'bookshelf_guard')).toHaveLength(2);
+    expect(last.some(s => s.defId === 'ink_spitter')).toBe(true);
 
     // Floor 8: Final Boss Grimoire strictly on Floor 8
     const f8 = countFloor(8);

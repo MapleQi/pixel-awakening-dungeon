@@ -41,7 +41,7 @@ const STARTER_CHOICES: Array<{
     iconKey: 'icon_wpn_staff',
     stats: ['每发伤害：36', '攻击速度：1.0 次/秒（附攻速+3%）', '特性：命中范围爆炸 · 无耗蓝'],
     trait: '上举法杖凝聚星光球后轰出高爆范围伤害，无耗蓝限制',
-    desc: '一发轰杀密集纸页小鬼群的高爆重炮，三把武器基础秒伤均约 36。',
+    desc: '瞄准密集的纸页小鬼，让爆炸同时波及多个目标。',
   },
 ];
 
@@ -60,10 +60,10 @@ export const StarterWeaponModal: React.FC<Props> = ({ bridge }) => {
           </div>
         </div>
 
-        <div className="modal-single-scroll">
-          <div className="rule-note" style={{ marginBottom: 12 }}>
+        <div className="modal-single-scroll starter-modal-body">
+          <div className="rule-note starter-rule-note">
             选定初始武器后，学院将配发全套一阶双属性防具与饰品（六部位全双属性，初始生命 200，每件 1 宝石孔共 6 孔）。
-            另外两把初级武器随时可在大厅【换装商 · 巴伦】处用学分币购买！
+            另外两把初级武器随时可在大厅【装备商 · 巴伦】处用学分币购买！
           </div>
 
           <div className="starter-weapon-grid">
@@ -98,19 +98,19 @@ export const StarterWeaponModal: React.FC<Props> = ({ bridge }) => {
               );
             })}
           </div>
+        </div>
 
-          <div className="btn-row center-btns" style={{ marginTop: 16 }}>
-            <button
-              className="act-btn primary big-forge sheen-btn"
-              onClick={() => bridge.chooseStarterWeapon(selected)}
-            >
-              <span className="btn-sheen" />
-              <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
-              <span>
-                确认领取【{STARTER_CHOICES.find((c) => c.id === selected)?.title}】并踏入学院广场
-              </span>
-            </button>
-          </div>
+        <div className="starter-modal-foot">
+          <button
+            className="act-btn primary big-forge sheen-btn"
+            onClick={() => bridge.chooseStarterWeapon(selected)}
+          >
+            <span className="btn-sheen" />
+            <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
+            <span>
+              确认领取【{STARTER_CHOICES.find((c) => c.id === selected)?.title}】并踏入学院广场
+            </span>
+          </button>
         </div>
       </div>
     </div>

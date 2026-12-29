@@ -20,6 +20,7 @@ export interface EnemyEntity {
   prevY: number;
   kbX: number;
   kbY: number;
+  shock?: { x: number; y: number; progress: number };
   radius: number;
   scale: number;
   color: number;
@@ -61,8 +62,8 @@ export interface AIHost {
   readonly playerRadius: number;
   getRoomById(id: number): DungeonRoom | undefined;
   countEnemiesByDefId(defId: string): number;
-  spawnEnemyProj(x: number, y: number, angle: number, speed: number, damage: number, radius: number, color: number): void;
-  spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number): void;
+  spawnEnemyProj(x: number, y: number, angle: number, speed: number, damage: number, radius: number, color: number, source: string): void;
+  spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number, source: string): void;
   spawnBossTelegraphZone(x: number, y: number, radius: number, delaySec: number): void;
   spawnMinionNear(roomId: number, defId: string, anchorX: number, anchorY: number): void;
   playSfx(name: string): void;
@@ -82,9 +83,9 @@ function angleBetween(ax: number, ay: number, bx: number, by: number): number {
 
 /**
  * Chapter 1 Old Library Enemy & Boss AI Brains:
- * - paper_imp: Melee swarm chaser (HP 60, ATK 8)
- * - ink_spitter: Ranged shooter behind bookshelves (HP 45, Ink Bolt 12 every 2.0s)
- * - bookshelf_guard: Elite bruiser (HP 300, Slam 25 with 0.95s red-circle telegraph)
+ * - paper_imp: Melee swarm chaser (HP 60, ATK 20)
+ * - ink_spitter: Ranged shooter behind bookshelves (HP 45, Ink Bolt 35 every 2.0s)
+ * - bookshelf_guard: Elite bruiser (HP 300, Slam 50 with 0.95s red-circle telegraph)
  * - mini_boss_catalog: Floor 4 Mini-Boss (HP 1200, ATK 15, summons 3 imps/15s max 6, <=50% unlocks Paper Whirlwind dmg 12)
  * - boss_grimoire: Floor 8 Final Boss (HP 2500, 3 phases, ALL skills >= 0.8s windup + red-circle telegraph)
  */
@@ -116,10 +117,10 @@ export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
         e.aiState = 'aiming';
         e.aimAngle = angToP;
       }
-      if (e.aiTimer <= 0) {
+      if (e.aiTimer <= 1e-8) {
         e.aiState = 'idle';
-        e.aiTimer = 2.0; // Exact 2-second firing cadence per directive
-        host.spawnEnemyProj(e.x, e.y, e.aimAngle, e.projSpeed, e.damage, 7.5, e.color);
+        e.aiTimer += e.fireRate; // Exact 2-second firing cadence per directive
+        host.spawnEnemyProj(e.x, e.y, e.aimAngle, e.projSpeed, e.damage, 7.5, e.color, '墨水喷吐者 · 墨弹');
       }
       break;
     }
@@ -141,7 +142,7 @@ export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
         }
         return;
       }
-      // Approach player and wind up heavy red-circle ground slam (25 dmg)
+      // Approach player and wind up heavy red-circle ground slam (50 dmg)
       e.x += Math.cos(angToP) * e.speed * dt;
       e.y += Math.sin(angToP) * e.speed * dt;
       e.aiTimer -= dt;
@@ -151,7 +152,7 @@ export function stepEnemyBrain(e: EnemyEntity, dt: number, host: AIHost): void {
         e.aiTimer = 2.1;
         const slamX = e.x + Math.cos(angToP) * Math.min(distToP, 54);
         const slamY = e.y + Math.sin(angToP) * Math.min(distToP, 54);
-        host.spawnEnemyBombZone(slamX, slamY, 96, 0.95, e.skillDamage);
+        host.spawnEnemyBombZone(slamX, slamY, 96, 0.95, e.skillDamage, '书架守卫 · 砸地');
       }
       break;
     }
@@ -181,8 +182,8 @@ function stepMiniBossCatalog(
 ): void {
   // Independent 15-second summon timer
   e.summonTimer -= dt;
-  if (e.summonTimer <= 0) {
-    e.summonTimer = 15.0;
+  if (e.summonTimer <= 1e-8) {
+    e.summonTimer += 15.0;
     const aliveImps = host.countEnemiesByDefId('paper_imp');
     const toSpawn = Math.min(3, Math.max(0, 6 - aliveImps));
     if (toSpawn > 0) {
@@ -194,6 +195,16 @@ function stepMiniBossCatalog(
     }
   }
 
+  if (e.aiState === 'catalog_ink_windup') {
+    e.aiSubTimer -= dt;
+    if (e.aiSubTimer <= 0) {
+      host.spawnEnemyProj(e.x, e.y, e.aimAngle, 300, e.damage, 8, 0x38bdf8, '目录管理员 · 墨弹');
+      e.aiState = 'idle';
+      e.aiTimer = 1.8;
+    }
+    return;
+  }
+
   if (e.aiState === 'whirlwind_windup') {
     e.aiSubTimer -= dt;
     if (e.aiSubTimer <= 0) {
@@ -201,7 +212,7 @@ function stepMiniBossCatalog(
       const count = 14;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + host.simTime * 0.7;
-        host.spawnEnemyProj(e.x, e.y, a, 265, e.skillDamage, 8, 0xf6dc8d);
+        host.spawnEnemyProj(e.x, e.y, a, 265, e.skillDamage, 8, 0xf6dc8d, '目录管理员 · 纸页旋风');
       }
       host.playSfx('explosion');
       e.aiState = 'idle';
@@ -235,11 +246,13 @@ function stepMiniBossCatalog(
       e.aiSubTimer = 0.85;
       const hitX = e.x + Math.cos(angToP) * Math.min(distToP, 68);
       const hitY = e.y + Math.sin(angToP) * Math.min(distToP, 68);
-      host.spawnEnemyBombZone(hitX, hitY, 84, 0.85, e.damage);
+      host.spawnEnemyBombZone(hitX, hitY, 84, 0.85, e.damage, '目录管理员 · 重击');
     } else {
       // Short ink burst to prevent endless safe kiting
-      host.spawnEnemyProj(e.x, e.y, angToP, 300, e.damage, 8, 0x38bdf8);
-      e.aiTimer = 1.8;
+      e.aiState = 'catalog_ink_windup';
+      e.aiSubTimer = 0.85;
+      e.aimAngle = angToP;
+      host.spawnBossTelegraphZone(e.x, e.y, 82, 0.85);
     }
   }
 }
@@ -322,7 +335,7 @@ function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHo
   if (e.aiState === 'ink_wave_second') {
     e.aiSubTimer -= dt;
     if (e.aiSubTimer <= 0) {
-      fireInkWaveWithSafeGap(e, e.aimAngle + 0.35, host);
+      fireInkWaveWithSafeGap(e, e.aimAngle, host, true);
       e.aiState = 'idle';
       e.aiTimer = 1.9 * cdMult;
     }
@@ -383,7 +396,7 @@ function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHo
 
 function fireInkTriple(e: EnemyEntity, baseAng: number, host: AIHost): void {
   for (let k = -1; k <= 1; k++) {
-    host.spawnEnemyProj(e.x, e.y, baseAng + k * 0.2, 310, e.damage, 8.5, 0x6366f1);
+    host.spawnEnemyProj(e.x, e.y, baseAng + k * 0.2, 310, e.damage, 8.5, 0x6366f1, '古籍魔导书 · 墨弹三连');
   }
   host.playSfx('shoot');
 }
@@ -404,7 +417,7 @@ function spawnPageBladeDrops(
       i === 0
         ? clamp(host.playerY, room.y0 + 60, room.y1 - 60)
         : clamp(host.playerY + host.rng.range(-165, 165), room.y0 + 60, room.y1 - 60);
-    host.spawnEnemyBombZone(mx, my, 74, delaySec + i * 0.12, e.skillDamage);
+    host.spawnEnemyBombZone(mx, my, 74, delaySec + i * 0.12, e.skillDamage, '古籍魔导书 · 书页刀刃');
   }
   host.playSfx('warp');
 }
@@ -413,18 +426,20 @@ function spawnPageBladeDrops(
  * Full-screen dense ink wave radiating 360° while leaving TWO wide, fair safe gaps (±22°)
  * on opposite axes so players can read and step/dash safely through!
  */
-function fireInkWaveWithSafeGap(e: EnemyEntity, gapAnchorAngle: number, host: AIHost): void {
+export const INK_GAP_HALF_ANGLE = 0.36;
+export const inkGapDirection = (anchor: number, second: boolean) => anchor + 0.45 + (second ? 0.35 : 0);
+
+function fireInkWaveWithSafeGap(e: EnemyEntity, gapAnchorAngle: number, host: AIHost, second = false): void {
   const totalSlots = 28;
-  const gap1 = gapAnchorAngle + 0.45;
+  const gap1 = inkGapDirection(gapAnchorAngle, second);
   const gap2 = gap1 + Math.PI;
-  const safeHalfWidth = 0.36; // ~20.6 degrees each side -> 41° wide readable safe corridor!
 
   for (let i = 0; i < totalSlots; i++) {
     const ang = (i / totalSlots) * Math.PI * 2;
     const d1 = Math.abs(Math.atan2(Math.sin(ang - gap1), Math.cos(ang - gap1)));
     const d2 = Math.abs(Math.atan2(Math.sin(ang - gap2), Math.cos(ang - gap2)));
-    if (d1 < safeHalfWidth || d2 < safeHalfWidth) continue;
-    host.spawnEnemyProj(e.x, e.y, ang, 255, e.skillDamage, 9.5, 0x4f46e5);
+    if (d1 < INK_GAP_HALF_ANGLE || d2 < INK_GAP_HALF_ANGLE) continue;
+    host.spawnEnemyProj(e.x, e.y, ang, 255, e.skillDamage, 9.5, 0x4f46e5, '古籍魔导书 · 全屏墨浪');
   }
   host.playSfx('explosion');
 }

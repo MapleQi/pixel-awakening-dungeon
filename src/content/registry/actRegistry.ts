@@ -42,7 +42,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     },
     {
       id: 'armorer',
-      name: '换装商 · 巴伦',
+      name: '装备商 · 巴伦',
       roleTag: '初级武器·满级进阶',
       spriteKey: 'npc_armorer',
       tileX: 21.5,

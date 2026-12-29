@@ -91,6 +91,9 @@ body,
 }
 
 #game-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
   display: block;
   width: 100%;
   height: 100%;
@@ -956,7 +959,7 @@ button {
   align-items: center;
   justify-content: center;
   /* Warm candlelit vignette frame letting the 60fps WebGL2 brass orrery shine behind */
-  background: radial-gradient(circle at 50% 48%, rgba(28, 17, 10, 0.14) 0%, rgba(16, 9, 5, 0.72) 100%);
+  background: radial-gradient(circle at 50% 48%, rgba(28, 17, 10, 0) 45%, rgba(16, 9, 5, 0.58) 100%);
   pointer-events: auto;
   padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
     max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
@@ -967,115 +970,18 @@ button {
   align-items: center;
   justify-content: center;
   gap: 24px;
-  width: min(940px, 96vw);
+  width: min(1160px, 95vw);
   max-height: calc(100dvh - 20px);
   animation: stageEntrance 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Brass Astrolabe Medallion Hero Pedestal */
+/* The WebGL viewport follows this square during the entrance animation. */
 .title-pedestal {
   position: relative;
-  width: 232px;
-  height: 232px;
+  width: min(42vw, 524px, 84dvh);
+  aspect-ratio: 1;
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   cursor: pointer;
-}
-
-.pedestal-ring {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.pedestal-ring.ring-outer {
-  inset: 2px;
-  border: 3px dashed var(--brass-mid);
-  box-shadow: inset 0 0 0 3px rgba(43, 26, 17, 0.82);
-  animation: spinCW 32s linear infinite;
-}
-.pedestal-ring.ring-inner {
-  inset: 22px;
-  border: 2px solid var(--brass-hi);
-  background: radial-gradient(circle at 50% 45%, #3d2618 0%, #24150d 72%, #190e08 100%);
-  box-shadow:
-    inset 0 0 0 3px var(--ink-void),
-    inset 0 0 18px rgba(243, 210, 125, 0.16),
-    0 6px 0 rgba(16, 10, 6, 0.75);
-}
-
-.pedestal-plinth {
-  position: absolute;
-  bottom: 44px;
-  width: 118px;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(200, 150, 62, 0.38), rgba(22, 14, 9, 0.85) 75%);
-  border: 1.5px solid var(--brass-low);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.pedestal-hero {
-  position: relative;
-  z-index: 3;
-  width: 110px;
-  height: 110px;
-  object-fit: contain;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  filter: drop-shadow(0 6px 3px rgba(16, 10, 6, 0.85));
-  animation: heroFloat 3.2s ease-in-out infinite;
-}
-
-.pedestal-cat {
-  position: absolute;
-  z-index: 4;
-  right: 18px;
-  bottom: 28px;
-  width: 62px;
-  height: 62px;
-  object-fit: contain;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  filter: drop-shadow(0 4px 2px rgba(16, 10, 6, 0.85));
-  animation: catHop 2.2s ease-in-out infinite;
-}
-
-.pedestal-weapons {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.orbit-wpn {
-  position: absolute;
-  width: 46px;
-  height: 46px;
-  border-radius: 3px;
-  background: var(--leather-well);
-  border: 2px solid var(--ink-void);
-  box-shadow: inset 0 0 0 1.5px var(--brass-mid), 0 3px 0 rgba(16, 10, 6, 0.82);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: weaponHover 3s ease-in-out infinite;
-}
-.orbit-wpn.orbit-0 {
-  top: 4px;
-  left: 16px;
-}
-.orbit-wpn.orbit-1 {
-  top: 4px;
-  right: 16px;
-}
-.orbit-wpn.orbit-2 {
-  bottom: 20px;
-  left: 6px;
-}
-.orbit-wpn.orbit-3 {
-  top: 86px;
-  left: -14px;
 }
 
 /* Walnut-Bound Aged Parchment Proclamation Plaque */
@@ -1146,8 +1052,8 @@ button {
 }
 .game-logo {
   margin: 0;
-  font-size: 38px;
-  line-height: 1.08;
+  font-size: clamp(32px, 4vw, 54px);
+  line-height: 1.12;
   letter-spacing: 6px;
   font-weight: 900;
   color: var(--wood-dark);
@@ -1163,8 +1069,8 @@ button {
 }
 
 .title-desc {
-  margin: 0;
-  font-size: 12.5px;
+  margin: 3px 0;
+  font-size: 15px;
   color: var(--ink-main);
   line-height: 1.55;
   font-weight: 600;
@@ -1195,6 +1101,10 @@ button {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 2px;
+}
+.title-actions .act-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .big-start {
@@ -2869,22 +2779,7 @@ button {
     gap: 14px;
   }
   .title-pedestal {
-    width: 162px;
-    height: 162px;
-  }
-  .pedestal-hero {
-    width: 78px;
-    height: 78px;
-  }
-  .pedestal-cat {
-    width: 40px;
-    height: 40px;
-    right: 14px;
-    bottom: 20px;
-  }
-  .orbit-wpn {
-    width: 28px;
-    height: 28px;
+    width: min(33vw, 76dvh);
   }
   .title-card {
     padding: 12px 15px;
@@ -2905,9 +2800,20 @@ button {
     font-size: 10px;
     padding: 2px 7px;
   }
+  .title-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .title-actions .act-btn {
+    padding: 7px 9px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
   .big-start {
-    padding: 8px 14px !important;
-    font-size: 13px !important;
+    min-width: 0;
+    flex: 1 1 auto;
+    padding: 7px 10px !important;
+    font-size: 12.5px !important;
   }
   .title-ctrl-hint {
     display: none;
@@ -3004,6 +2910,10 @@ button {
 .shp-cur-label {
   color: #f3dfba;
   font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .shp-pips {
   display: flex;
@@ -3044,248 +2954,6 @@ button {
   color: var(--ink-cream);
 }
 
-.spire-timer-track {
-  position: relative;
-  height: 15px;
-  border-radius: 2px;
-  background: var(--ink-void);
-  border: 1px solid var(--brass-low);
-  overflow: hidden;
-  margin-top: 2px;
-}
-.spire-timer-fill {
-  height: 100%;
-  transition: width 0.08s linear;
-}
-.spire-timer-fill.gold {
-  background: linear-gradient(90deg, var(--brass-mid), var(--brass-hi));
-}
-.spire-timer-fill.warn {
-  background: linear-gradient(90deg, var(--wax-mid), #e87a24);
-}
-.spire-timer-txt {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--ink-cream);
-  text-shadow: 0 1px 1px var(--ink-void);
-}
-
-.spire-blessing-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  max-width: 270px;
-}
-.sbl-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, var(--wood-mid), var(--wood-dark));
-  border: 1.5px solid var(--brass-mid);
-  color: var(--brass-hi);
-  font-size: 10px;
-  font-weight: 800;
-  box-shadow: 0 2px 0 rgba(16, 10, 6, 0.55);
-}
-
-/* Spire Between-Layer Choice Modal */
-.spire-choice-modal {
-  width: min(940px, 95vw);
-  max-height: 92vh;
-  display: flex;
-  flex-direction: column;
-}
-.spire-mult-stamp {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 2px;
-  background: var(--leather-well);
-  border: 1.5px solid var(--brass-hi);
-  color: var(--brass-hi);
-  font-size: 12px;
-  font-weight: 800;
-}
-.spire-choice-body {
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  touch-action: pan-y;
-}
-.spire-pouch-ribbon {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-  padding: 7px 11px;
-  border-radius: 2px;
-  background: var(--parch-dark);
-  border: 1.5px solid var(--parch-rule);
-  color: var(--ink-main);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-.spr-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.spire-cards-grid {
-  display: grid;
-  gap: 10px;
-}
-.spire-cards-grid.cols-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.spire-cards-grid.cols-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.spire-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, var(--parch-light), var(--parch-mid));
-  border: 2px solid var(--wood-mid);
-  box-shadow:
-    inset 0 0 0 1px var(--parch-rule),
-    0 3px 0 rgba(43, 26, 17, 0.35);
-}
-.spire-card.risk-high,
-.spire-card.risk-boss {
-  border-color: var(--wax-mid);
-  box-shadow:
-    inset 0 0 0 1px rgba(148, 33, 38, 0.42),
-    0 3px 0 rgba(92, 16, 20, 0.35);
-}
-.spire-card.risk-golden {
-  border-color: var(--brass-low);
-  box-shadow:
-    inset 0 0 0 1px var(--brass-mid),
-    0 3px 0 rgba(128, 87, 29, 0.35);
-}
-.sc-top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.sc-risk-seal {
-  padding: 2px 7px;
-  border-radius: 2px;
-  font-size: 10.5px;
-  font-weight: 900;
-  color: var(--ink-cream);
-  background: var(--cobalt-ink);
-  border: 1px solid var(--ink-void);
-}
-.sc-risk-seal.risk-high,
-.sc-risk-seal.risk-boss {
-  background: var(--wax-mid);
-}
-.sc-risk-seal.risk-golden {
-  background: #9a6513;
-}
-.sc-risk-seal.risk-tactical {
-  background: var(--emerald-seal);
-}
-.sc-mult-gain {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #8c4f0a;
-}
-.sc-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.sc-title {
-  font-size: 14px;
-  font-weight: 900;
-  color: var(--ink-main);
-}
-.sc-layer-sub {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--ink-muted);
-}
-.sc-desc {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--ink-main);
-  flex: 1;
-}
-.sc-blessing-well {
-  padding: 7px 9px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, #352216, var(--leather-well));
-  border: 1.5px solid var(--brass-mid);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
-  color: var(--ink-cream);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.sc-bl-head {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  font-weight: 900;
-  color: var(--brass-hi);
-}
-.sc-bl-desc {
-  font-size: 10.5px;
-  color: #ead7b7;
-  line-height: 1.35;
-}
-.sc-pick-btn {
-  width: 100%;
-  justify-content: center;
-}
-
-.spire-extract-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 12px;
-  border-radius: 2px;
-  background: rgba(36, 107, 70, 0.12);
-  border: 2px solid var(--emerald-seal);
-}
-.sef-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 11.5px;
-  color: var(--ink-main);
-}
-.sef-copy b {
-  color: #195234;
-}
-.extract-cta {
-  background: linear-gradient(180deg, #2e8558, var(--emerald-seal)) !important;
-  border-color: var(--ink-void) !important;
-  color: var(--ink-cream) !important;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
 .settle-spire-bar {
   display: flex;
   align-items: center;
@@ -3313,44 +2981,6 @@ button {
     width: 16px;
     height: 15px;
     font-size: 9px;
-  }
-  .spire-blessing-strip {
-    display: none;
-  }
-  .spire-choice-body {
-    padding: 7px 9px;
-    gap: 6px;
-  }
-  .spire-pouch-ribbon {
-    padding: 4px 8px;
-    font-size: 10px;
-  }
-  .spire-card {
-    padding: 7px 8px;
-    gap: 5px;
-  }
-  .sc-title {
-    font-size: 12px;
-  }
-  .sc-desc {
-    font-size: 10px;
-    line-height: 1.3;
-  }
-  .sc-blessing-well {
-    padding: 5px 6px;
-  }
-  .sc-bl-head {
-    font-size: 10.5px;
-  }
-  .sc-bl-desc {
-    font-size: 9.5px;
-  }
-  .spire-extract-footer {
-    padding: 6px 9px;
-    gap: 8px;
-  }
-  .sef-copy {
-    font-size: 10px;
   }
 }
 
@@ -4533,4 +4163,101 @@ textarea {
   .gc-title {
     font-size: 11.5px;
   }
+}
+
+/* Landscape combat HUD keeps the upper half of the battlefield visible. */
+@media (max-height: 500px), (max-width: 950px) {
+  .in-library .hud-tl { max-width: 28vw; top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); }
+  .in-library .hero-card { padding: 5px 7px; gap: 5px; }
+  .in-library .hero-meta { min-width: 0; flex: 1; gap: 3px; }
+  .in-library .hero-row { gap: 4px; font-size: 10px; white-space: nowrap; }
+  .in-library .wpn-resource-row, .in-library .currency-row > .curr-item { display: none; }
+  .in-library .pouch-pill { margin: 0; font-size: 10px; white-space: normal; }
+  .in-library .hud-tc { top: calc(6px + env(safe-area-inset-top)); gap: 4px; width: 39vw; max-width: 39vw; }
+  .in-library .boss-bar-wrap { width: 100%; padding: 4px 7px; }
+  .in-library .boss-name-row { font-size: 11px; margin-bottom: 2px; }
+  .in-library .phase-badge { padding: 1px 3px; font-size: 10px; }
+  .in-library .boss-track { height: 13px; }
+  .in-boss-fight .spire-hud-plaque, .in-library .loot-feed-row:nth-child(n+3) { display: none; }
+  .in-library .loot-feed-row { font-size: 10px; }
+  .in-library .hud-tr { top: calc(6px + env(safe-area-inset-top)); right: calc(6px + env(safe-area-inset-right)); }
+}
+.starter-rule-note {
+  margin-bottom: 10px;
+}
+
+.starter-modal-foot {
+  display: flex;
+  justify-content: center;
+  padding: 10px 15px 12px;
+  border-top: 1.5px solid var(--parch-rule);
+  background: rgba(232, 211, 166, 0.72);
+  flex-shrink: 0;
+}
+
+@media (max-width: 920px), (max-height: 460px) {
+  .starter-modal-body {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  .starter-rule-note {
+    margin-bottom: 4px;
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 1.32;
+  }
+  .starter-weapon-grid {
+    gap: 7px;
+  }
+  .starter-weapon-card {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .swc-wpn-head {
+    gap: 7px;
+  }
+  .swc-wpn-head .item-px-icon.lg {
+    width: 30px;
+    height: 30px;
+  }
+  .swc-wpn-name {
+    font-size: 12.5px;
+  }
+  .swc-wpn-sub {
+    font-size: 10px;
+  }
+  .swc-wpn-stats {
+    padding: 4px 6px;
+    font-size: 10.5px;
+    gap: 2px;
+  }
+  .swc-wpn-trait {
+    font-size: 10px;
+    padding: 3px 6px;
+    line-height: 1.3;
+  }
+  .swc-wpn-desc {
+    display: none;
+  }
+  .starter-modal-foot {
+    padding: 6px 10px 7px;
+  }
+  .starter-modal-foot .big-forge {
+    padding: 6px 14px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 780px) and (orientation: landscape) {
+  .in-library .pixel-avatar, .in-library .cp-tag > span, .in-library .shp-loc { display: none; }
+  .in-library .hero-card { min-width: 24vw; }
+  .in-library .shp-top { justify-content: center; }
+  .in-library .qnav-btn { padding: 3px; gap: 2px; font-size: 10px; }
+  .in-library .qnav-icon { width: 25px; height: 26px; }
+  .in-library .hud-tc { width: 38.5vw; max-width: 38.5vw; }
+  .in-library .shp-layers-row { gap: 5px; }
+  .in-library .shp-pips { gap: 2px; flex-shrink: 0; }
+  .in-library .shp-pip { width: 13px; height: 13px; font-size: 8.5px; }
+  .in-library .boss-name-left > img { display: none; }
+  .in-library .shp-cur-label { font-size: 10px; white-space: nowrap; }
 }

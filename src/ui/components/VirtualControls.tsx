@@ -181,7 +181,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
               }}
             >
               <PxIcon bridge={bridge} name={skill1Unlocked ? skill1.iconKey : 'icon_ui_lock'} size="md" />
-              <small>{!skill1Unlocked ? '小Boss' : skill1Cd > 0 ? `${skill1Cd.toFixed(1)}s` : '冲击'}</small>
+              <small>{!skill1Unlocked ? '4层首领' : skill1Cd > 0 ? `${skill1Cd.toFixed(1)}s` : '冲击'}</small>
             </button>
 
             <button
@@ -192,7 +192,7 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
               }}
             >
               <PxIcon bridge={bridge} name={ultUnlocked ? activeUlt.iconKey : 'icon_ui_lock'} size="md" />
-              <small>{!ultUnlocked ? '大Boss' : ultCd <= 0 ? '大招!' : `${Math.ceil(ultCd)}s`}</small>
+              <small>{!ultUnlocked ? '8层首领' : ultCd <= 0 ? '大招!' : `${Math.ceil(ultCd)}s`}</small>
             </button>
 
             <button

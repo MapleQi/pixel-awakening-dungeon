@@ -42,8 +42,6 @@ export interface Ch1FloorDef {
   isMiniBossFloor?: boolean;
   isBossFloor?: boolean;
   tutorialHint?: string;
-  /** Depth reward scaling (deeper pairs reward more without material rain) */
-  creditRewardMult: number;
   /** Walkable floor rectangles carved out of VOID */
   floorRects: FloorRect[];
   /** Library wooden bookshelf tiles (solid cover + visual character) */
@@ -77,7 +75,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     extractTile: null,
     hasExtractionPoint: false,
     tutorialHint: '教学：WASD 移动 · 左键/F 攻击 · 击败纸页小鬼并拾取学分币与强化材料，推进到尽头楼梯！',
-    creditRewardMult: 1.0,
     floorRects: [
       { x0: 2, y0: 5, x1: 49, y1: 9 }, // Main straight library corridor
       { x0: 10, y0: 3, x1: 18, y1: 11 }, // Bay 1
@@ -145,7 +142,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     stairsTile: { tx: 50, ty: 8 },
     extractTile: null,
     hasExtractionPoint: false,
-    creditRewardMult: 1.0,
     floorRects: [
       { x0: 2, y0: 6, x1: 51, y1: 10 }, // Central aisle
       { x0: 9, y0: 3, x1: 19, y1: 13 }, // Reading Room 1
@@ -213,7 +209,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     stairsTile: { tx: 52, ty: 9 },
     extractTile: null,
     hasExtractionPoint: false,
-    creditRewardMult: 1.15,
     floorRects: [
       { x0: 2, y0: 7, x1: 53, y1: 11 }, // Narrow 5-tile central corridor
       // North & South flank pockets
@@ -282,7 +277,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     extractTile: { tx: 42, ty: 11 },
     hasExtractionPoint: true,
     isMiniBossFloor: true,
-    creditRewardMult: 1.15,
     floorRects: [
       { x0: 2, y0: 7, x1: 16, y1: 11 }, // Entry corridor
       { x0: 15, y0: 3, x1: 40, y1: 15 }, // Grand Catalog Hall
@@ -329,7 +323,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     stairsTile: { tx: 52, ty: 9 },
     extractTile: null,
     hasExtractionPoint: false,
-    creditRewardMult: 1.3,
     floorRects: [
       { x0: 2, y0: 7, x1: 53, y1: 11 },
       { x0: 9, y0: 4, x1: 19, y1: 14 },
@@ -384,7 +377,7 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     ],
   },
 
-  // ==================== FLOOR 6: 墨水回廊 (6 小鬼 + 11 喷吐者 = 17 只，弹幕最密) ====================
+  // ==================== FLOOR 6: 墨水回廊 (5 小鬼 + 12 喷吐者 = 17 只，弹幕最密) ====================
   {
     floor: 6,
     name: '第 6 层 · 墨水回廊',
@@ -395,7 +388,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     stairsTile: { tx: 52, ty: 9 },
     extractTile: null,
     hasExtractionPoint: false,
-    creditRewardMult: 1.3,
     floorRects: [
       { x0: 2, y0: 5, x1: 50, y1: 13 }, // Long wide bullet-hell ink colonnade
       { x0: 50, y0: 5, x1: 53, y1: 13 }, // East Landing + Extraction Bay
@@ -418,9 +410,9 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
         bannerText: '墨水回廊：大量墨水喷吐者列阵，善用书架掩体与冲刺穿弹！',
         spawns: [
           { defId: 'paper_imp', tx: 11, ty: 8 },
-          { defId: 'paper_imp', tx: 11, ty: 10 },
+          { defId: 'ink_spitter', tx: 17, ty: 10 },
           { defId: 'ink_spitter', tx: 16, ty: 6 },
-          { defId: 'ink_spitter', tx: 17, ty: 9 },
+          { defId: 'ink_spitter', tx: 17, ty: 8 },
           { defId: 'ink_spitter', tx: 16, ty: 12 },
         ],
       },
@@ -452,7 +444,7 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     ],
   },
 
-  // ==================== FLOOR 7: 守卫长廊 (6 守卫 + 6 喷吐者 + 5 小鬼 = 17 只) ====================
+  // Floor 7: 双守卫在最后一段合围，远程单位从后方施压。
   {
     floor: 7,
     name: '第 7 层 · 守卫长廊',
@@ -463,7 +455,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     stairsTile: { tx: 52, ty: 9 },
     extractTile: null,
     hasExtractionPoint: false,
-    creditRewardMult: 1.45,
     floorRects: [
       { x0: 2, y0: 6, x1: 53, y1: 12 },
       { x0: 10, y0: 4, x1: 20, y1: 14 },
@@ -483,10 +474,10 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
       {
         id: 1,
         triggerTileX: 8,
-        bannerText: '守卫长廊：双书架守卫协同封路，避开重叠重砸红圈！',
+        bannerText: '守卫长廊：先清两侧远程，双守卫把守长廊尽头。',
         spawns: [
-          { defId: 'bookshelf_guard', tx: 14, ty: 7 },
-          { defId: 'bookshelf_guard', tx: 14, ty: 11 },
+          { defId: 'paper_imp', tx: 14, ty: 7 },
+          { defId: 'paper_imp', tx: 14, ty: 11 },
           { defId: 'ink_spitter', tx: 18, ty: 6 },
           { defId: 'ink_spitter', tx: 18, ty: 12 },
           { defId: 'paper_imp', tx: 16, ty: 9 },
@@ -496,8 +487,8 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
         id: 2,
         triggerTileX: 22.5,
         spawns: [
-          { defId: 'bookshelf_guard', tx: 28, ty: 7 },
-          { defId: 'bookshelf_guard', tx: 28, ty: 11 },
+          { defId: 'paper_imp', tx: 28, ty: 7 },
+          { defId: 'paper_imp', tx: 28, ty: 11 },
           { defId: 'ink_spitter', tx: 32, ty: 6 },
           { defId: 'ink_spitter', tx: 32, ty: 12 },
           { defId: 'paper_imp', tx: 26, ty: 8 },
@@ -507,6 +498,7 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
       {
         id: 3,
         triggerTileX: 36.5,
+        bannerText: '双书架守卫协同封路，避开重叠的砸地红圈！',
         spawns: [
           { defId: 'bookshelf_guard', tx: 42, ty: 7 },
           { defId: 'bookshelf_guard', tx: 42, ty: 11 },
@@ -531,7 +523,6 @@ export const CH1_FLOORS: Ch1FloorDef[] = [
     extractTile: { tx: 39, ty: 12 },
     hasExtractionPoint: true,
     isBossFloor: true,
-    creditRewardMult: 1.45,
     floorRects: [
       { x0: 2, y0: 8, x1: 12, y1: 12 }, // Entry sanctum corridor
       { x0: 12, y0: 3, x1: 40, y1: 17 }, // Monumental Ancient Grimoire Sanctum

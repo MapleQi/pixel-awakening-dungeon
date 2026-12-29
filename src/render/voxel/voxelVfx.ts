@@ -1,3 +1,4 @@
+import { INK_GAP_HALF_ANGLE, inkGapDirection } from '../../sim/ai/brains';
 import * as THREE from 'three';
 import { RARITY_META } from '../../content/items/items';
 import { getTitleDef } from '../../content/titles';
@@ -122,7 +123,10 @@ export class VoxelVfxSystem {
   private readonly pickupCubeGeo = new THREE.OctahedronGeometry(0.18, 0);
   private readonly pickupCoinGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.06, 8);
   private readonly beamColGeo = new THREE.CylinderGeometry(0.08, 0.24, 3.6, 8, 1, true);
-  private readonly telegraphRingGeo = new THREE.RingGeometry(0.84, 1.0, 28);
+
+  private readonly telegraphRingGeo = new THREE.RingGeometry(0.92, 1, 48);
+  private readonly telegraphPool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private readonly safeSectorGeo = new THREE.RingGeometry(0.19, 1, 24, 1, -INK_GAP_HALF_ANGLE, INK_GAP_HALF_ANGLE * 2);
   private readonly telegraphFillGeo = new THREE.CircleGeometry(1.0, 28);
 
   constructor() {
@@ -657,35 +661,44 @@ export class VoxelVfxSystem {
   }
 
   private syncDynamicTelegraphs(sim: GameSimulation, time: number): void {
-    // Clear previous frame's tiny telegraph overlays cleanly (only a handful active at once!)
-    while (this.dynamicTelegraphs.children.length > 0) {
-      const c = this.dynamicTelegraphs.children[0] as THREE.Mesh;
-      (c.material as THREE.Material).dispose();
-      this.dynamicTelegraphs.remove(c);
-    }
-    if (sim.sceneMode !== 'dungeon') return;
 
-    const addCircle = (wx: number, wz: number, radius: number, color: number, opacity: number, ringOnly: boolean) => {
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const m = new THREE.Mesh(ringOnly ? this.telegraphRingGeo : this.telegraphFillGeo, mat);
-      m.rotation.x = -Math.PI * 0.5;
-      m.position.set(wx, 0.055, wz);
-      m.scale.setScalar(Math.max(0.2, radius));
-      this.dynamicTelegraphs.add(m);
+    let used = 0;
+    for (const m of this.telegraphPool) m.visible = false;
+    if (sim.sceneMode !== 'dungeon') return;
+    const addCircle = (wx: number, wz: number, radius: number, color: number, opacity: number,
+      ringOnly: boolean, direction?: number) => {
+      const geometry = direction !== undefined ? this.safeSectorGeo : ringOnly ? this.telegraphRingGeo : this.telegraphFillGeo;
+      let mesh = this.telegraphPool[used++];
+      if (!mesh) {
+        mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+          transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
+        }));
+        this.dynamicTelegraphs.add(mesh);
+        this.telegraphPool.push(mesh);
+      }
+      mesh.geometry = geometry;
+      mesh.visible = true;
+      mesh.material.color.setHex(color);
+      mesh.material.opacity = opacity;
+      mesh.rotation.set(-Math.PI * 0.5, 0, -(direction ?? 0));
+      mesh.position.set(wx, direction === undefined ? 0.069 : 0.082, wz);
+      mesh.scale.setScalar(Math.max(0.02, radius));
+      mesh.renderOrder = direction !== undefined ? 3 : ringOnly ? 2 : 1;
     };
+
+    const boss = sim.activeBoss;
+    if (boss && boss.hp > 0 && (boss.aiState === 'ink_wave_windup' || boss.aiState === 'ink_wave_second')) {
+      const a = inkGapDirection(boss.aimAngle, boss.aiState === 'ink_wave_second');
+      for (const direction of [a, a + Math.PI]) {
+        addCircle(boss.x / TILE_SIZE, boss.y / TILE_SIZE, 6.4, 0x6df5d4, 0.44, false, direction);
+      }
+    }
 
     for (const z of sim.zones) {
       const r = z.radius / TILE_SIZE;
       const prog = 1 - z.life / Math.max(0.05, z.maxLife);
-      addCircle(z.x / TILE_SIZE, z.y / TILE_SIZE, r, 0xff4d4d, 0.65, true);
-      addCircle(z.x / TILE_SIZE, z.y / TILE_SIZE, r * prog, 0xff4d4d, 0.25, false);
+      addCircle(z.x / TILE_SIZE, z.y / TILE_SIZE, r, 0xff3b36, 0.92, true);
+      addCircle(z.x / TILE_SIZE, z.y / TILE_SIZE, r * prog, 0xff3b36, 0.18 + 0.22 * prog, false);
     }
 
     for (const sp of sim.spawnPortals) {
@@ -858,8 +871,8 @@ export class VoxelVfxSystem {
 
     // 1. Hero Title Overhead
     const titleDef = getTitleDef(sim.profile.activeTitleId);
-    if (titleDef) {
-      placeTag(heroX, 2.38, heroZ, `<span style="color:${titleDef.color}">【${titleDef.name}】</span>`, 'hero-title');
+    if (titleDef && (sim.sceneMode === 'town' || viewportH > 460)) {
+      placeTag(heroX, 2.94, heroZ, `<span style="color:${titleDef.color}">【${titleDef.name}】</span>`, 'hero-title');
     }
 
     // 2. Town NPCs & Nearby [E] Prompt (clean stacked pill — zero overlap!)
@@ -884,7 +897,7 @@ export class VoxelVfxSystem {
         if (e.hp <= 0 || e.isBoss) continue;
         const wx = e.x / TILE_SIZE;
         const wz = e.y / TILE_SIZE;
-        const p = this.project(wx, e.elite ? 2.35 : 1.95, wz, camera, viewportW, viewportH);
+        const p = this.project(wx, e.elite ? 2.64 : e.defId === 'paper_imp' ? 1.36 : 1.71, wz, camera, viewportW, viewportH);
         if (!p.ok) continue;
         const bar = this.getHpBarEl(barIdx++);
         if (!bar) continue;
@@ -895,7 +908,7 @@ export class VoxelVfxSystem {
         bar.ward.style.width = '0%';
       }
 
-      // Linear Old Library Stairs & Extraction Beacon (Floors 2, 4, 6)
+      // Linear Old Library Stairs & Extraction Beacon (Floors 4 and 8)
       const run = sim.libraryRun;
       if (run) {
         const sx = run.stairsPos.x / TILE_SIZE;
@@ -994,6 +1007,9 @@ export class VoxelVfxSystem {
     this.pickupCubeGeo.dispose();
     this.pickupCoinGeo.dispose();
     this.beamColGeo.dispose();
+    for (const mesh of this.telegraphPool) mesh.material.dispose();
+    this.telegraphPool.length = 0;
+    this.safeSectorGeo.dispose();
     this.telegraphRingGeo.dispose();
     this.telegraphFillGeo.dispose();
   }

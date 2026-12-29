@@ -79,7 +79,7 @@ export interface GeneratedFloor {
  * - Corridors + bookshelf alcoves + pillars
  * - Auto-walled perimeter
  * - Segmented encounter trigger zones West -> East
- * - End staircase (+ Extraction Altar on Floors 2, 4, 6)
+ * - End staircase (+ Extraction Altar on Floors 4 and 8)
  */
 export function generateLibraryFloor(floorIndex: number, seed = 1337): GeneratedFloor {
   const def = getCh1FloorDef(floorIndex);

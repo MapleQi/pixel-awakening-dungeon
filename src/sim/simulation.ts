@@ -39,6 +39,7 @@ import {
 import {
   finalizeDungeonRun as sysFinalizeDungeonRun,
   onEnemyKilled as sysOnEnemyKilled,
+  collectFloorDrops,
   stepPickups,
 } from './systems/lootSystem';
 import { stepPet } from './systems/petSystem';
@@ -117,7 +118,7 @@ export class GameSimulation implements AIHost, SimContext {
 
   // Entities
   player: PlayerState;
-  pet: PetRuntime = { x: 0, y: 0, prevX: 0, prevY: 0, facingLeft: false, animTimer: 0, assistCd: 1.5, targetPickupId: null };
+  pet: PetRuntime = { x: 0, y: 0, prevX: 0, prevY: 0, facingLeft: false, animTimer: 0 };
   enemies: EnemyEntity[] = [];
   enemyGrid = new SpatialHash<EnemyEntity>(96);
   playerProjs: ObjectPool<PlayerProjectile>;
@@ -277,7 +278,7 @@ export class GameSimulation implements AIHost, SimContext {
   syncBuildFromProfile(preserveHpRatio = true): void {
     const oldMax = Math.max(1, this.build.stats.maxHp);
     const wasDead = this.state === 'dungeon_defeat' || this.player.hp <= 0;
-    const ratio = preserveHpRatio ? clamp(this.player.hp / oldMax, 0.05, 1) : 1;
+    const ratio = preserveHpRatio ? clamp(this.player.hp / oldMax, 0, 1) : 1;
 
     this.build = computeCharacterBuild(this.profile);
     this.stats = new StatPipeline({ ...this.build.stats });
@@ -348,7 +349,7 @@ export class GameSimulation implements AIHost, SimContext {
    */
   startOldLibraryRun(startFloor = 1, seed?: number): boolean {
     const unlocked = this.profile.ch1UnlockedStartFloors ?? [1];
-    const safeStart = unlocked.includes(startFloor) ? startFloor : 1;
+    const safeStart = (startFloor === 4 || startFloor === 8) && startFloor <= this.profile.ch1MaxClearedFloor && unlocked.includes(startFloor) ? startFloor : 1;
 
     this.clearCombatEntities();
     this.town = null;
@@ -434,11 +435,12 @@ export class GameSimulation implements AIHost, SimContext {
     this.pet.y = this.player.y + 12;
     this.pet.prevX = this.pet.x;
     this.pet.prevY = this.pet.y;
-    this.pet.targetPickupId = null;
   }
 
   advanceToNextLibraryFloor(): void {
     if (!this.libraryRun || !this.floor) return;
+    if (this.state !== 'dungeon_playing' || !this.libraryRun.floorCleared || this.libraryRun.currentFloor >= this.libraryRun.maxFloors) return;
+    collectFloorDrops(this);
     const nextNum = this.libraryRun.currentFloor + 1;
     this.clearCombatEntities();
     const nextSeed = (this.floor.seed ^ Math.imul(nextNum, 0x27d4eb2d)) >>> 0;
@@ -471,6 +473,7 @@ export class GameSimulation implements AIHost, SimContext {
 
   private clearCombatEntities(): void {
     this.enemies.length = 0;
+    this.enemyGrid.clear();
     this.playerProjs.releaseAll();
     this.enemyProjs.releaseAll();
     this.zones.length = 0;
@@ -492,12 +495,6 @@ export class GameSimulation implements AIHost, SimContext {
 
   extractFromDungeon(): boolean {
     if (!this.canSafeExtract() || !this.runLoot) return false;
-    // Scoop any unpicked floor drops before extracting cleanly
-    for (const pk of this.pickups) {
-      pk.x = this.player.x;
-      pk.y = this.player.y;
-    }
-    stepPickups(this, 0.016);
     this.finalizeDungeonRun('extracted');
     return true;
   }
@@ -507,11 +504,11 @@ export class GameSimulation implements AIHost, SimContext {
       return false;
     }
     const run = this.libraryRun;
-    if (run.extractPos && dist(this.player.x, this.player.y, run.extractPos.x, run.extractPos.y) < 115) {
+    if (run.extractPos && dist(this.player.x, this.player.y, run.extractPos.x, run.extractPos.y) < 110) {
       this.setInteractCooldown(0.3);
       return this.extractFromDungeon();
     }
-    if (dist(this.player.x, this.player.y, run.stairsPos.x, run.stairsPos.y) < 115) {
+    if (dist(this.player.x, this.player.y, run.stairsPos.x, run.stairsPos.y) < 110) {
       this.setInteractCooldown(0.3);
       return activateFloorStairs(this);
     }
@@ -555,13 +552,17 @@ export class GameSimulation implements AIHost, SimContext {
 
     this.stepPlayerDungeon(dt, input);
     stepActiveSkills(this, dt);
-    stepPet(this, dt, true);
+    stepPet(this, dt);
     stepRoomProgression(this, dt, input);
+    if (this.state !== 'dungeon_playing') return;
     stepSpawnPortals(this, dt);
     stepEnemies(this, dt, this);
+    if (this.state !== 'dungeon_playing') return;
     stepPlayerProjectiles(this, dt);
     stepEnemyProjectiles(this, dt);
+    if (this.state !== 'dungeon_playing') return;
     stepZones(this, dt);
+    if (this.state !== 'dungeon_playing') return;
     stepPickups(this, dt);
   }
 
@@ -573,7 +574,7 @@ export class GameSimulation implements AIHost, SimContext {
     if (p.hurtFlash > 0) p.hurtFlash = Math.max(0, p.hurtFlash - dt);
     if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
     if (p.potionCd > 0) p.potionCd = Math.max(0, p.potionCd - dt);
-    if (p.attackCd > 0) p.attackCd = Math.max(0, p.attackCd - dt);
+    if (p.attackCd > 0) p.attackCd -= dt;
     if (p.recoil > 0) p.recoil = Math.max(0, p.recoil - dt * 28);
     if (p.muzzleFlash > 0) p.muzzleFlash = Math.max(0, p.muzzleFlash - dt);
     if (p.comboResetTimer > 0) {
@@ -582,10 +583,6 @@ export class GameSimulation implements AIHost, SimContext {
     }
 
     if (input.potionPressed) this.tryUsePotion();
-    if (input.skill1Pressed) performFixedSkill(this, 0);
-    if (input.skill2Pressed) performFixedSkill(this, 1);
-    if (input.skill3Pressed) performFixedSkill(this, 2);
-    if (input.ultPressed) performUltimateSkill(this);
 
     if (input.useAimDir && Math.hypot(input.aimDirX, input.aimDirY) > 0.15) {
       p.aimAngle = Math.atan2(input.aimDirY, input.aimDirX);
@@ -602,6 +599,10 @@ export class GameSimulation implements AIHost, SimContext {
       p.aimAngle = Math.atan2(input.aimWorldY - p.y, input.aimWorldX - p.x);
     }
     p.facingLeft = Math.cos(p.aimAngle) < 0;
+    if (input.skill1Pressed) performFixedSkill(this, 0);
+    if (input.skill2Pressed) performFixedSkill(this, 1);
+    if (input.skill3Pressed) performFixedSkill(this, 2);
+    if (input.ultPressed) performUltimateSkill(this);
 
     // Dash (冲刺, NOT roll): along movement direction, 0.3s invuln, 3.0s cooldown, silhouette afterimage trail!
     if (input.dashPressed && p.dashCd <= 0 && p.dashTime <= 0) {
@@ -682,7 +683,8 @@ export class GameSimulation implements AIHost, SimContext {
     stepStaffCharge(this, dt);
 
     const wantsFire = input.fireHeld || (input.autoFire && this.enemies.length > 0);
-    if (wantsFire && p.attackCd <= 0 && !p.staffChargePending) {
+    if (!wantsFire && p.attackCd < 0) p.attackCd = 0;
+    if (wantsFire && p.attackCd <= 1e-9 && !p.staffChargePending) {
       performWeaponAttack(this);
     }
   }
@@ -757,8 +759,8 @@ export class GameSimulation implements AIHost, SimContext {
     return sysDamageEnemy(this, e, rawDmg, ctx, canCrit, srcX, srcY, wardBreakAmt);
   }
 
-  damagePlayer(rawDmg: number): void {
-    sysDamagePlayer(this, rawDmg);
+  damagePlayer(rawDmg: number, source?: string): void {
+    sysDamagePlayer(this, rawDmg, source);
   }
 
   healPlayer(amount: number, silent = false): void {
@@ -781,20 +783,21 @@ export class GameSimulation implements AIHost, SimContext {
     return this.floor?.rooms.find((r) => r.id === id);
   }
 
-  spawnEnemyProj(x: number, y: number, angle: number, speed: number, damage: number, radius: number, color: number): void {
+  spawnEnemyProj(x: number, y: number, angle: number, speed: number, damage: number, radius: number, color: number, source?: string): void {
     const ep = this.enemyProjs.acquire();
     ep.x = x;
     ep.y = y;
     ep.vx = Math.cos(angle) * speed;
     ep.vy = Math.sin(angle) * speed;
     ep.damage = damage;
+    ep.source = source;
     ep.radius = radius;
     ep.color = color;
     ep.life = 3.0;
   }
 
-  spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number): void {
-    this.zones.push({ kind: 'enemy_bomb', x, y, radius, life: delaySec, maxLife: delaySec, damage });
+  spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number, source?: string): void {
+    this.zones.push({ kind: 'enemy_bomb', source, x, y, radius, life: delaySec, maxLife: delaySec, damage });
   }
 
   spawnBossTelegraphZone(x: number, y: number, radius: number, delaySec: number): void {

@@ -1,11 +1,11 @@
-import { CH1_TOTAL_FLOORS, getCh1FloorDef } from '../../content/dungeon/ch1Floors';
+import { CH1_TOTAL_FLOORS } from '../../content/dungeon/ch1Floors';
 import { ENEMIES } from '../../content/enemies';
 import { AIHost, EnemyEntity, stepEnemyBrain } from '../ai/brains';
 import { createEffectContext, InputState } from '../core/types';
 import { LibraryRunState } from '../rpg/types';
 import { StatusContainer } from '../stats/statusSystem';
 import { GeneratedFloor, sampleWalkableNear } from '../world/dungeonGen';
-import { spawnMaterialPickup } from './lootSystem';
+import { applyFloorClearUnlocks } from '../rpg/progression';
 import { dist, SimContext } from './simContext';
 import { getTrapEnemySpeedFactor } from './skillSystem';
 
@@ -118,17 +118,7 @@ export function stepRoomProgression(ctx: SimContext, dt: number, input: InputSta
       }
     }
 
-    if (ctx.townInteractCd <= 0 && input.interactPressed) {
-      if (run.extractPos && dist(ctx.player.x, ctx.player.y, run.extractPos.x, run.extractPos.y) < 92) {
-        ctx.townInteractCd = 0.3;
-        ctx.finalizeDungeonRun('extracted');
-        return;
-      }
-      if (dist(ctx.player.x, ctx.player.y, run.stairsPos.x, run.stairsPos.y) < 92) {
-        ctx.townInteractCd = 0.3;
-        activateFloorStairs(ctx);
-      }
-    }
+    if (ctx.townInteractCd <= 0 && input.interactPressed) ctx.interactDungeonExit();
   }
 }
 
@@ -150,9 +140,11 @@ export function completeCurrentLibraryFloor(ctx: SimContext): void {
   ctx.enemyProjs.releaseAll();
   ctx.zones.length = 0;
 
-  // Floor 4 & Floor 8 checkpoint clear bonus (+4 mat_enhance)
-  if (run.currentFloor === 4 || run.currentFloor === 8) {
-    spawnMaterialPickup(ctx, floor.stairsX - 48, floor.stairsY, 'mat_enhance', 4);
+  // Persist the checkpoint even if the app closes before the player reaches the exit.
+  if (run.hasExtractionPoint) {
+    const unlocked = applyFloorClearUnlocks(ctx.profile, run.currentFloor);
+    ctx.runLoot?.newlyUnlockedStartFloors.push(...unlocked);
+    ctx.onProfileMutated?.();
   }
 
   ctx.emit({ type: 'sfx', name: 'room_clear' });
@@ -197,12 +189,6 @@ export function activateFloorStairs(ctx: SimContext): boolean {
   if (!run || !run.floorCleared) return false;
   ctx.emit({ type: 'sfx', name: 'warp' });
 
-  // Collect any unpicked drops left on the floor before transitioning so players never lose boss drops!
-  for (const pk of ctx.pickups) {
-    pk.x = ctx.player.x;
-    pk.y = ctx.player.y;
-  }
-
   if (run.currentFloor >= CH1_TOTAL_FLOORS) {
     ctx.finalizeDungeonRun('victory');
     return true;
@@ -232,7 +218,6 @@ export function materializeEnemy(
   isSummoned = false
 ): void {
   const def = ENEMIES[defId] ?? ENEMIES.paper_imp;
-  const floorDef = ctx.floor?.floorDef ?? getCh1FloorDef(1);
   const wardMax = def.isBoss ? (def.wardMax ?? 100) : 0;
 
   // Exact Chapter 1 benchmark monster stats (NO arbitrary HP/damage multipliers!)
@@ -264,7 +249,7 @@ export function materializeEnemy(
     damage: def.damage,
     skillDamage: def.skillDamage ?? def.damage,
     xp: isSummoned ? 0 : def.xp,
-    credits: isSummoned ? 0 : Math.round(def.credits * floorDef.creditRewardMult),
+    credits: isSummoned ? 0 : def.credits,
     brain: def.brain,
     fireRate: def.fireRate ?? 2.0,
     projSpeed: 295,
@@ -303,8 +288,8 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
     if (e.hp > 0) ctx.enemyGrid.insert(e);
   }
 
-  const snap = ctx.enemies.slice();
-  for (const e of snap) {
+  const neighbours: EnemyEntity[] = [];
+  for (const e of ctx.enemies) {
     if (e.hp <= 0) continue;
     e.animTimer += dt * 5;
     if (e.hitFlash > 0) e.hitFlash -= dt;
@@ -359,7 +344,7 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
         ctx.emit({ type: 'ring', x: e.x, y: e.y, radius: 240, color: 0xe63946, life: 0.55 });
         ctx.emit({
           type: 'notice',
-          text: '【三阶段狂暴】攻速翻倍！全屏墨浪袭来，紧盯安全缝隙穿梭！',
+          text: '【三阶段狂暴】攻速翻倍！全屏墨浪袭来，沿青色扇区躲避墨浪！',
           kind: 'boss',
         });
       }
@@ -369,8 +354,44 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
     const prevY = e.y;
     const slowFactor = getTrapEnemySpeedFactor(ctx, e.x, e.y);
     stepEnemyBrain(e, dt * slowFactor, aiHost);
-    const dx = e.x - prevX + e.kbX * dt;
-    const dy = e.y - prevY + e.kbY * dt;
+
+    let dx = e.x - prevX + e.kbX * dt;
+    let dy = e.y - prevY + e.kbY * dt;
+
+    // Integrate a 2 m ease-out independently of the chase velocity. The same
+    // tile collision pass below clips it against bookcases and walls.
+    const shock = e.shock;
+    if (shock) {
+      const before = shock.progress;
+      shock.progress = Math.min(1, before + dt / 0.3);
+      const fraction = (1 - before) ** 2 - (1 - shock.progress) ** 2;
+      dx = shock.x * fraction;
+      dy = shock.y * fraction;
+      if (shock.progress >= 1 - 1e-8) e.shock = undefined;
+    }
+    // Keep the silhouettes of a swarm distinct. Never push a stationary caster
+    // off the centre of its telegraph or move an actor through a shelf.
+    if (!shock && !e.isBoss && e.aiState === 'idle') {
+      for (const other of ctx.enemyGrid.queryRadius(prevX, prevY, e.radius + 44, neighbours)) {
+        if (other === e || other.hp <= 0) continue;
+        const ax = prevX - other.x, ay = prevY - other.y;
+        const d = Math.hypot(ax, ay);
+        const overlap = e.radius + other.radius - d;
+        if (overlap <= 0) continue;
+        const push = Math.min(dt * 90, overlap * 0.4);
+        dx += d > 0.001 ? ax * push / d : (e.id < other.id ? -push : push);
+        dy += d > 0.001 ? ay * push / d : 0;
+      }
+    }
+    // Stop at contact, leaving enough overlap for normal melee hits.
+    const px = prevX + dx - ctx.player.x, py = prevY + dy - ctx.player.y;
+    const range = Math.hypot(px, py);
+    const minRange = e.radius + ctx.player.radius - 4;
+    if (range > 0.01 && range < minRange && ctx.player.dashTime <= 0 && e.aiState === 'idle') {
+      const push = Math.min((minRange - range), dt * 220) / range;
+      dx += px * push;
+      dy += py * push;
+    }
     e.kbX *= Math.pow(0.002, dt);
     e.kbY *= Math.pow(0.002, dt);
 
@@ -385,7 +406,8 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
       dist(e.x, e.y, ctx.player.x, ctx.player.y) < e.radius + ctx.player.radius - 2
     ) {
       e.contactCd = 0.75;
-      ctx.damagePlayer(e.damage);
+      ctx.damagePlayer(e.damage, e.name + ' · 近身攻击');
+      if (ctx.state !== 'dungeon_playing') return;
     }
   }
 

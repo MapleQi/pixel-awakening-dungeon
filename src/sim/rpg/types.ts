@@ -106,7 +106,7 @@ export interface ItemInstance {
   rarity: ItemRarity;
   tier: number;
   enhanceLevel: number; // 0..20
-  socketCount: number; // 1 for T1, 2 for T2
+  socketCount: number; // 1 per item, retained on advancement
   sockets: Array<GemInstance | null>;
 }
 
@@ -120,13 +120,11 @@ export interface MaterialDef {
 
 export interface ShopOffer {
   id: string;
-  kind: 'potion' | 'gem';
+  kind: 'potion';
   name: string;
   desc: string;
   iconKey: string;
   creditsCost: number;
-  gemColor?: GemColor;
-  gemTier?: number;
   qty?: number;
 }
 
@@ -136,13 +134,6 @@ export interface PetDef {
   spriteKey: string;
   rarity: ItemRarity;
   desc: string;
-  auraDesc: string;
-  pickupRadiusBonus: number;
-  creditBonusPct: number;
-  assistDmgMult: number;
-  assistCooldown: number;
-  assistColor: number;
-  statBonuses: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
   unlockHint: string;
   unlockCondition?: ConditionExpr;
   shopCost?: number;
@@ -155,7 +146,6 @@ export interface TitleDef {
   desc: string;
   conditionDesc: string;
   condition: ConditionExpr;
-  passiveBonuses: Array<{ stat: StatKey; kind: 'flat' | 'pct'; value: number }>;
 }
 
 export interface DialogueLine {
@@ -350,8 +340,6 @@ export interface BuildSummary {
   visualLoadout: HeroVisualLoadout;
   activePet: PetDef | null;
   activeTitle: TitleDef | null;
-  creditBonusPct: number;
-  pickupRadiusBonus: number;
 }
 
 export interface FloorTransitionBanner {
@@ -387,6 +375,7 @@ export interface LibraryRunState {
 }
 
 export interface RunLootTracker {
+  fatalHit?: { source: string; damage: number };
   chapterIndex: number;
   startFloor: number;
   reachedFloor: number;

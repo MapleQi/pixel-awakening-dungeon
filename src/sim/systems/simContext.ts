@@ -44,6 +44,7 @@ export interface PlayerProjectile extends Poolable {
 }
 
 export interface EnemyProjectile extends Poolable {
+  source?: string;
   x: number;
   y: number;
   vx: number;
@@ -55,6 +56,7 @@ export interface EnemyProjectile extends Poolable {
 }
 
 export interface ZoneEntity {
+  source?: string;
   kind: 'enemy_bomb' | 'boss_telegraph';
   x: number;
   y: number;
@@ -169,8 +171,6 @@ export interface PetRuntime {
   prevY: number;
   facingLeft: boolean;
   animTimer: number;
-  assistCd: number;
-  targetPickupId: number | null;
 }
 
 export interface PlayerState {
@@ -281,6 +281,7 @@ export interface SimContext {
   findNearestEnemy(x: number, y: number, maxRange: number, exclude?: Set<number>): EnemyEntity | null;
   countEnemiesByDefId(defId: string): number;
   advanceToNextLibraryFloor(): void;
+  interactDungeonExit(): boolean;
   spawnPlayerProj(
     x: number,
     y: number,
@@ -305,7 +306,7 @@ export interface SimContext {
     srcY: number,
     wardBreakAmt?: number
   ): number;
-  damagePlayer(rawDmg: number): void;
+  damagePlayer(rawDmg: number, source?: string): void;
   healPlayer(amount: number, silent?: boolean): void;
   damageCrate(c: CrateEntity, dmg: number): void;
   onEnemyKilled(e: EnemyEntity, ctx: EffectContext): void;

@@ -159,7 +159,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         <div>
                           <div className="fs-name" style={{ color: rMeta.inkColor }}>
                             {selectedGear.name} <b className="num-font">+{selectedGear.enhanceLevel}</b>
-                            {!isMax ? ` → +${cost.nextLevel}` : '（已满级）'}
+                            {tpl.tier > 1 ? '（二阶）' : !isMax ? ` → +${cost.nextLevel}` : '（已满级）'}
                           </div>
                           <div className="fs-sub">
                             每级双属性同步 +5%；+1~+10 耗 10 币+1 材料，+11~+20 耗 25 币+2 材料。
@@ -175,7 +175,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         ))}
                       </div>
 
-                      {!isMax ? (
+                      {tpl.tier > 1 ? <div className="fs-sub">{cost.reason}，仍可免费拆换宝石。</div> : !isMax ? (
                         <>
                           {cost.isBreakthrough && (
                             <div className="breakthrough-alert">
@@ -232,7 +232,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                           <PxIcon bridge={bridge} name="icon_ui_crown" size="sm" />
                           <div>
                             <b>已达一阶强化上限 +{MAX_ENHANCE_LEVEL}！</b>
-                            <div>前往【换装商 · 巴伦】消耗 5 张对应进阶图纸 + 200 学分币即可进阶至二阶（保留镶嵌宝石）。</div>
+                            <div>前往【装备商 · 巴伦】消耗 5 张对应进阶图纸 + 200 学分币即可进阶至二阶（保留镶嵌宝石）。</div>
                           </div>
                           <button className="mini-btn accent" onClick={() => bridge.openModal('gear_shop')}>
                             前往进阶
@@ -423,8 +423,6 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         <div className="merge-list">
                           {mergeableStacks.map((b) => {
                             const gSpec = GEM_SPECS[b.color];
-                            const mergeCost = b.tier * 60;
-                            const canAfford = p.credits >= mergeCost;
                             return (
                               <div key={`${b.color}_${b.tier}`} className="merge-row">
                                 <div className="merge-info">
@@ -440,10 +438,9 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                                 </div>
                                 <button
                                   className="mini-btn accent"
-                                  disabled={!canAfford}
                                   onClick={() => bridge.mergeGems(b.color, b.tier)}
                                 >
-                                  合成（{mergeCost}币）
+                                  三合一
                                 </button>
                               </div>
                             );

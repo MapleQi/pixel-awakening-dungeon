@@ -44,7 +44,7 @@ export interface VoxelPerfStats {
  * Production Three.js 3D Minecraft Dungeons Voxel Renderer for 《星辉异象录》:
  * - Drop-in replacement for legacy `PixiRenderer` with 100% compatible contract
  * - Native 64x64 / 64x32 / 128x128 Minecraft Skin loading + form-fitting outer 3D RPG armor
- * - InstancedMesh 3D Town Plaza, 4-Biome Octagonal Spire Arenas, and Live Rotating Title Diorama
+ * - InstancedMesh 3D Town Plaza, Old Library galleries, and Live Rotating Title Diorama
  * - Single-draw-call GPU Particle Pool, Instanced Projectiles, and Frame-Exact Projected HUD Labels
  * - 1024x1024 PCFShadowMap with player-following tight frustum & configurable DPR budget (1.0 / 1.25 / 1.5)
  */
@@ -94,6 +94,7 @@ export class VoxelRenderer {
   renderDpr: RenderDprSetting = 1.25;
   mcSkinPrefs: McSkinPreferences = loadMcSkinPrefs();
 
+  private readonly bookCamera = new THREE.OrthographicCamera(-2.74, 2.74, 2.74, -2.74, 0.1, 45);
   // Title Screen Pointer Parallax
   pointerNormX = 0;
   pointerNormY = 0;
@@ -638,7 +639,11 @@ export class VoxelRenderer {
       rig.root.rotation.y += yDiff * Math.min(1, dt * 10);
 
       rig.setHitFlash?.(e.hitFlash > 0.01);
-      rig.update(dt, this.elapsedTime + e.id * 0.37, { staggered: e.staggerTimer > 0 });
+      rig.update(dt, this.elapsedTime + e.id * 0.37, {
+        staggered: e.staggerTimer > 0, phase: e.phase, action: e.aiState,
+        timer: e.aiState === 'aiming' ? e.aiTimer : e.aiSubTimer,
+        moving: Math.abs(e.x - e.prevX) + Math.abs(e.y - e.prevY) > 0.1,
+      });
     }
     for (const [id, rig] of this.enemyRigs.entries()) {
       if (!aliveEnemyIds.has(id)) {
@@ -717,7 +722,7 @@ export class VoxelRenderer {
       }
     }
 
-    // 6. Linear Old Library East Staircase & Extraction Altar (Floors 2, 4, 6)
+    // 6. Linear Old Library East Staircase & Extraction Altar (Floors 4 and 8)
     const run = sim.libraryRun;
     if (run) {
       if (!this.stairsRig) {
@@ -751,6 +756,27 @@ export class VoxelRenderer {
     if (sim.sceneMode === 'title') {
       this.titleBackdrop?.setVisible(true);
       this.titleBackdrop?.render(clampedDt, this.pointerNormX, this.pointerNormY);
+      const box = document.querySelector('.title-pedestal')?.getBoundingClientRect();
+      if (box && box.width > 0) {
+        this.ensureWorldSynced(sim);
+        this.scene.background = null;
+        this.scene.fog = null;
+        this.heroRig.x = -0.12;
+        this.heroRig.z = 0.47;
+        this.heroRig.vx = this.heroRig.vz = 0;
+        this.heroRig.aimYaw = -0.21 + this.pointerNormX * 0.24;
+        this.heroRig.update(clampedDt, this.elapsedTime, resolveHeroVoxelConfig(sim, this.mcSkinPrefs));
+        this.heroRig.root.position.y = 0.095;
+        for (const h of this.builtWorld!.animatedHandles) h.update(clampedDt, this.elapsedTime);
+        const yaw = 0.27 + 0.108 * Math.sin(this.elapsedTime * 0.57) + this.pointerNormX * 0.16;
+        this.bookCamera.position.set(10*Math.sin(yaw), 4.56 + this.pointerNormY * 0.56, 10*Math.cos(yaw));
+        this.bookCamera.lookAt(0, 1.18, 0);
+        this.sunLight.position.set(5, 8, 6);
+        this.accentPointLight.position.set(-1.3, 2.4, 1.6);
+        this.renderer.setViewport(box.left, this.viewportH - box.bottom, box.width, box.height);
+        this.renderer.render(this.scene, this.bookCamera);
+        this.renderer.setViewport(0, 0, this.viewportW, this.viewportH);
+      }
       this.vfx.syncProjectedOverlay(sim, this.camera, this.viewportW, this.viewportH, 0, 0);
       return;
     }
@@ -761,7 +787,7 @@ export class VoxelRenderer {
     const heroCfg = resolveHeroVoxelConfig(sim, this.mcSkinPrefs);
     this.lastHeroCfg = heroCfg;
 
-    // 1. Update Hero Rig & Scene World Props
+    // 1. Update Hero Rig and Scene World Props
     {
       const hx = THREE.MathUtils.lerp(sim.player.prevX, sim.player.x, alpha) / TILE_SIZE;
       const hz = THREE.MathUtils.lerp(sim.player.prevY, sim.player.y, alpha) / TILE_SIZE;

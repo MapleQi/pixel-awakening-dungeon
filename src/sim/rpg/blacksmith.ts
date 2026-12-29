@@ -32,11 +32,11 @@ export interface EnhanceCostInfo {
 
 export function getEnhanceCostInfo(profile: RpgSaveProfile, item: ItemInstance): EnhanceCostInfo {
   const tpl = getItemTemplate(item.templateId);
-  if (item.enhanceLevel >= MAX_ENHANCE_LEVEL) {
+  if (tpl.tier > 1 || item.enhanceLevel >= MAX_ENHANCE_LEVEL) {
     return {
       canEnhance: false,
-      reason: `已达强化上限 +${MAX_ENHANCE_LEVEL}（可前往巴伦处进阶）`,
-      nextLevel: MAX_ENHANCE_LEVEL,
+      reason: tpl.tier > 1 ? '二阶强化将在第二章开放' : `已达强化上限 +${MAX_ENHANCE_LEVEL}（可前往巴伦处进阶）`,
+      nextLevel: item.enhanceLevel,
       creditsCost: 0,
       materialCost: 0,
       shardId: null,
@@ -168,11 +168,6 @@ export function mergeThreeGems(profile: RpgSaveProfile, color: GemColor, tier: n
   if (matchingIndices.length < 3) {
     return { ok: false, message: `至少需要 3 颗 Lv.${tier} ${GEM_SPECS[color].name}` };
   }
-  const cost = tier * 60;
-  if (profile.credits < cost) {
-    return { ok: false, message: `合成费不足（需要 ${cost} 学分币）` };
-  }
-  profile.credits -= cost;
   for (let i = matchingIndices.length - 1; i >= 0; i--) {
     profile.gems.splice(matchingIndices[i], 1);
   }

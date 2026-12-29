@@ -128,7 +128,7 @@ export function stepEnemyProjectiles(ctx: SimContext, dt: number): void {
       continue;
     }
     if (dist(ep.x, ep.y, ctx.player.x, ctx.player.y) < ep.radius + ctx.player.radius - 2) {
-      damagePlayer(ctx, ep.damage);
+      damagePlayer(ctx, ep.damage, ep.source);
       ctx.enemyProjs.releaseAt(i);
     }
   }
@@ -143,7 +143,7 @@ export function stepZones(ctx: SimContext, dt: number): void {
         ctx.emit({ type: 'ring', x: z.x, y: z.y, radius: z.radius, color: 0xf43f5e, life: 0.25 });
         ctx.emit({ type: 'sfx', name: 'explosion' });
         if (dist(z.x, z.y, ctx.player.x, ctx.player.y) <= z.radius + ctx.player.radius * 0.55) {
-          damagePlayer(ctx, z.damage);
+          damagePlayer(ctx, z.damage, z.source);
         }
       }
       ctx.zones.splice(i, 1);
@@ -160,6 +160,7 @@ function resolveHitSfxForSource(sourceId: string): string {
 }
 
 function resolveKnockbackForSource(sourceId: string): number {
+  if (sourceId === 'skill_starlight_shock') return 0; // Skill supplies its own 2 m impulse.
   if (sourceId === 'weapon_sword') return 175;
   if (sourceId === 'weapon_gun') return 95;
   if (sourceId === 'weapon_staff') return 210;
@@ -233,7 +234,7 @@ export function damageEnemy(
   return dmg;
 }
 
-export function damagePlayer(ctx: SimContext, rawDmg: number): void {
+export function damagePlayer(ctx: SimContext, rawDmg: number, source = '异象攻击'): void {
   const p = ctx.player;
   if (p.invulnTimer > 0 || ctx.state !== 'dungeon_playing') return;
 
@@ -261,6 +262,7 @@ export function damagePlayer(ctx: SimContext, rawDmg: number): void {
   });
 
   if (p.hp <= 0) {
+    if (ctx.runLoot) ctx.runLoot.fatalHit = { source, damage: Math.ceil(finalDmg) };
     ctx.finalizeDungeonRun('defeat');
   }
 }

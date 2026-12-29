@@ -93,7 +93,8 @@ export function buildMergedGlintShell(sourceGroup: THREE.Group, glintMat: THREE.
 export function disposeSubtreeGeometries(root: THREE.Object3D): void {
   root.traverse((obj) => {
     if (obj.userData?.sharedGeo) return;
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+    if (obj instanceof THREE.InstancedMesh) obj.dispose();
+    if (obj instanceof THREE.Mesh) {
       obj.geometry?.dispose();
     }
   });

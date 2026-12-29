@@ -358,7 +358,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
             </div>
             {p.inventory.length === 0 ? (
               <div className="empty-hint">
-                可在大厅【换装商 · 巴伦】处购入另外两种一阶初级武器，随时在此一键切换。
+                可在大厅【装备商 · 巴伦】处购入另外两种一阶初级武器，随时在此一键切换。
               </div>
             ) : (
               <div className="gear-list" style={{ maxHeight: 150 }}>

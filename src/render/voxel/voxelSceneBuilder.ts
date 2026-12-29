@@ -1,3 +1,5 @@
+import { Inlay } from './inlay';
+import { addGalleryWall, addBookcases, addLibraryRunner } from './libraryArchitecture';
 import * as THREE from 'three';
 import { TownNpcDef } from '../../sim/rpg/types';
 import { GeneratedFloor } from '../../sim/world/dungeonGen';
@@ -9,7 +11,6 @@ import {
   BiomeFloorStyleId,
   BiomeVoxelMaterials,
   createAstrolabeDiscMaterial,
-  createBookshelfMaterial,
   createCarpetMaterial,
   getBiomeVoxelMaterials,
 } from './voxelTextures';
@@ -24,14 +25,7 @@ export interface BuiltVoxelWorld {
   dispose: () => void;
 }
 
-/**
- * Instanced-Mesh 3D Tilemap & Architectural Builder for:
- * 1. Academy Town Courtyard (`28x18` walkable plaza with carpets, astrolabe, 10 lamps, 6 NPCs/Portals, props)
- * 2. 4-Biome Octagonal Trial Spire Arenas (`32x22` cathedral domes with beveled walls, 4 tactical pillars, torches)
- * 3. Live Rotating 3D Title Diorama Island
- *
- * Uses `THREE.InstancedMesh` for floors, walls, and pillars -> entire 500-tile 3D arena renders in ~4 draw calls!
- */
+// Batch structural tiles separately from articulated scenery.
 function buildInstancedTileGrid(
   grid: TileGrid,
   biome: BiomeFloorStyleId,
@@ -149,25 +143,7 @@ function buildInstancedTileGrid(
     parent.add(shaftInst, capInst);
   }
 
-  // 4. Instanced Old Library Bookshelves (1 draw call for every shelf in the floor!)
-  if (bookshelfCoords.length > 0) {
-    const shelfMat = createBookshelfMaterial();
-    const shelfGeo = new THREE.BoxGeometry(0.94, 1.82, 0.94);
-    const shelfInst = new THREE.InstancedMesh(shelfGeo, shelfMat, bookshelfCoords.length);
-    shelfInst.castShadow = true;
-    shelfInst.receiveShadow = true;
-    for (let i = 0; i < bookshelfCoords.length; i++) {
-      const [tx, ty] = bookshelfCoords[i];
-      dummy.position.set(tx + 0.5, 0.91, ty + 0.5);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      shelfInst.setMatrixAt(i, dummy.matrix);
-    }
-    shelfInst.instanceMatrix.needsUpdate = true;
-    parent.add(shelfInst);
-  }
-
+  if (bookshelfCoords.length) addBookcases(parent, bookshelfCoords);
   return theme;
 }
 
@@ -178,6 +154,7 @@ export function buildTownVoxelWorld(town: GeneratedTown): BuiltVoxelWorld {
   const npcRings: BuiltVoxelWorld['npcRings'] = [];
   const torchFlames: THREE.Mesh[] = [];
 
+  addGalleryWall(root, town.grid, true);
   // 1. Ceremonial Carpets
   for (const c of town.def.carpets) {
     const w = c.tileW + (c.pxTrimW ?? 0) / TILE_SIZE;
@@ -303,37 +280,8 @@ export function buildDungeonVoxelWorld(floor: GeneratedFloor): BuiltVoxelWorld {
   const theme = buildInstancedTileGrid(floor.grid, floor.biome, root);
   const torchFlames: THREE.Mesh[] = [];
 
-  // Central Trial Spire Octagonal Rune Circle
-  const cx = floor.arenaCenterX / TILE_SIZE;
-  const cz = floor.arenaCenterY / TILE_SIZE;
-  const spireRingOuter = new THREE.Mesh(
-    new THREE.RingGeometry(3.4, 3.65, 8),
-    new THREE.MeshBasicMaterial({
-      color: theme.accentHex,
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  spireRingOuter.rotation.x = -Math.PI * 0.5;
-  spireRingOuter.position.set(cx, 0.035, cz);
-
-  const spireRingInner = new THREE.Mesh(
-    new THREE.RingGeometry(1.75, 1.9, 24),
-    new THREE.MeshBasicMaterial({
-      color: theme.accentHex,
-      transparent: true,
-      opacity: 0.22,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  spireRingInner.rotation.x = -Math.PI * 0.5;
-  spireRingInner.position.set(cx, 0.038, cz);
-  root.add(spireRingOuter, spireRingInner);
+  addGalleryWall(root, floor.grid, false, floor.floorIndex);
+  addLibraryRunner(root, floor);
 
   // Perimeter Cathedral Torches (zero PointLights — crisp emissive voxel flame + warm floor disc!)
   const sconceMat = new THREE.MeshStandardMaterial({ color: 0x2a242c, roughness: 0.55, metalness: 0.65 });
@@ -348,7 +296,7 @@ export function buildDungeonVoxelWorld(floor: GeneratedFloor): BuiltVoxelWorld {
 
   for (const t of floor.torches) {
     const tx = t.x / TILE_SIZE;
-    const tz = t.y / TILE_SIZE;
+    const tz = t.y / TILE_SIZE + 0.56;
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.35, 0.24), sconceMat);
     post.position.set(tx, 0.68, tz);
     const bowl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.42), theme.trimMat);
@@ -367,7 +315,6 @@ export function buildDungeonVoxelWorld(floor: GeneratedFloor): BuiltVoxelWorld {
     theme,
     animatedHandles: [],
     npcRings: [],
-    astrolabeSpinner: spireRingInner,
     torchFlames,
     dispose: () => {
       disposeSubtreeGeometries(root);
@@ -375,94 +322,77 @@ export function buildDungeonVoxelWorld(floor: GeneratedFloor): BuiltVoxelWorld {
   };
 }
 
-/**
- * Live 3D Floating Academy Courtyard Diorama rendered behind the parchment Title Screen!
- */
+/** A tabletop pop-up book. Uses the same rigs, skin and materials as the chapter. */
 export function buildTitleDioramaWorld(): BuiltVoxelWorld {
   const root = new THREE.Group();
   const theme = getBiomeVoxelMaterials('town_academy');
-  const animatedHandles: VoxelRigHandle[] = [];
-
-  // 11x11 Sunlit Floating Stone Courtyard Island
-  const size = 11;
-  const half = (size - 1) * 0.5;
-  const floorGeo = new THREE.BoxGeometry(0.985, 0.55, 0.985);
-  const inst = new THREE.InstancedMesh(floorGeo, theme.floorMat, size * size);
-  inst.receiveShadow = true;
-  const dummy = new THREE.Object3D();
-  const col = new THREE.Color();
-  let idx = 0;
-  for (let z = 0; z < size; z++) {
-    for (let x = 0; x < size; x++) {
-      const wx = x - half;
-      const wz = z - half;
-      dummy.position.set(wx, -0.275, wz);
-      dummy.rotation.set(0, (((x * 13 + z * 7) & 3) * Math.PI) / 2, 0);
-      dummy.updateMatrix();
-      inst.setMatrixAt(idx, dummy.matrix);
-      const s = 0.92 + (((x * 3 + z * 5) & 7) / 7) * 0.14;
-      col.setRGB(s, s, s);
-      inst.setColorAt(idx, col);
-      idx++;
+  const book = new Inlay();
+  const halo = new Inlay();
+  const lit = new Inlay();
+  const gold = 0xe9b455, parchment = 0xffe0a4, leather = 0x773139, brass = 0xab6133;
+  for (const s of [-1,1]) {
+    book.box(leather, 1.12*s, -0.32, 0, 2.29, 0.164, 3.09, 0.032*s)
+      .box(brass, 1.11*s, -0.222, 0, 2.21, 0.065, 3.015, 0.032*s);
+    for(let i=0; i<5; i++) {
+      book.box(i%2 ? 0xd69962 : parchment, s*1.075, -0.193+i*0.062, 0,
+        2.134-i*0.027, 0.061, 2.95-i*0.026, 0.037*s);
+    }
+    book.box(0x79442a, s*1.078, 0.104, 1.325, 1.819, 0.015, 0.024, 0.037*s);
+    for (const front of [-1,1]) {
+      book.box(gold,2.082*s,-0.254,1.44*front,0.433,0.21,0.217)
+        .box(gold,2.203*s,-0.256,1.31*front,0.191,0.214,0.425);
+    }
+    for (let i=0; i<7; i++) book.box(0x985e3d, 1.45*s, 0.127, 0.18+i*0.145,
+      0.65+(i%3)*0.113, 0.01, 0.028, 0.037*s);
+    const x=s*1.702;
+    book.box(0x38243a,x,0.76,-0.789,0.79,1.363,0.693);
+    for (let k=0; k<3; k++) {
+      book.box(0x93502f,x,0.147+k*0.65,-0.78,0.906,0.081,0.803);
+      if (k===2) break;
+      for (let j=0; j<5; j++) {
+        const height=0.42+((j+k)%3)*0.061;
+        const spine=x+(j-2)*0.138;
+        book.box([0x2e597c,0xc55633,0x297069,0xad7735,0x73314e][(j+k)%5],spine,0.206+k*0.65+height/2,-0.453,0.124,height,0.291);
+        book.box(gold,spine,0.286+k*0.65,-0.302,0.103,0.031,0.021);
+      }
+    }
+    for(const d of [-1,1]) book.box(brass,x+0.386*d,0.778,-0.397,0.062,1.322,0.14);
+    book.box(0x603721,x,1.528,-0.78,0.984,0.117,0.87)
+      .box(gold,x,1.607,-0.78,0.944,0.059,0.863);
+    const h = s === -1 ? 2.27 : 1.95;
+    book.box(0x2b2635,x,h-0.27,-0.83,0.148,(h-1.63),0.148)
+      .box(gold,x,h-0.16,-0.83,0.373,0.116,0.373)
+      .box(0x373049,x,h+0.26,-0.83,0.47,0.114,0.47)
+      .box(brass,x,h+0.36,-0.83,0.31,0.105,0.31)
+      .box(gold,x,h+0.474,-0.83,0.109,0.17,0.109);
+    lit.box(0xffdb82,x,h+0.052,-0.83,0.272,0.34,0.272);
+    for (const j of [-1,1]) book.box(0x382336,x+j*0.139,h+0.05,-0.691,0.039,0.368,0.053);
+  }
+  book.box(leather,0,-0.242,0,0.42,0.432,3.156).box(gold,0,-0.225,1.588,0.25,0.251,0.044,0.785)
+    .box(0x194267,0,-0.223,1.621,0.152,0.152,0.033,0.785)
+    .box(0xb61d32,0.525,0.11,1.363,0.231,0.038,0.503)
+    .box(0xb61d32,0.525,-0.291,1.633,0.231,0.829,0.054)
+    .box(gold,0.525,-0.615,1.668,0.229,0.071,0.053);
+  for(let i=0; i<64; i++) {
+    const a=i*Math.PI/32;
+    const x=Math.sin(a),y=Math.cos(a);
+    halo.box(gold,x*1.85,1.53+y*1.85,-1.27,0.172,0.047,0.083,-a);
+    if (i%2===0) halo.box(brass,x*1.707,1.53+y*1.707,-1.27,0.043,i%8===0?0.24:0.092,0.076,-a);
+    if (i%8===0) {
+      halo.box(gold,x*1.85,1.53+y*1.85,-1.191,0.239,0.239,0.112,0.785-a);
+      lit.box(0x79ddeb,x*1.85,1.53+y*1.85,-1.116,0.122,0.122,0.064,0.785-a);
     }
   }
-  inst.instanceMatrix.needsUpdate = true;
-  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-  root.add(inst);
-
-  // Central Astrolabe
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.45, 0.06, 28), createAstrolabeDiscMaterial());
-  disc.position.set(0, 0.03, 0);
-  disc.receiveShadow = true;
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(2.38, 0.07, 6, 28),
-    new THREE.MeshStandardMaterial({ color: 0xdfb14c, roughness: 0.28, metalness: 0.78 })
-  );
-  ring.rotation.x = Math.PI * 0.5;
-  ring.position.set(0, 0.07, 0);
-  root.add(disc, ring);
-
-  // North Trial Portal backdrop + 4 Corner Lamps + Bookshelves
-  const portal = createVoxelEntityRig('portal_dungeon');
-  portal.root.position.set(0, 0, -4.1);
-  root.add(portal.root);
-  animatedHandles.push(portal);
-
-  for (const [lx, lz] of [
-    [-4.2, -3.5],
-    [4.2, -3.5],
-    [-4.2, 3.5],
-    [4.2, 3.5],
-  ]) {
-    const l = createVoxelEntityRig('lamp');
-    l.root.position.set(lx, 0, lz);
-    root.add(l.root);
-  }
-  for (const [bx, bz] of [
-    [-3.6, -4.2],
-    [3.6, -4.2],
-  ]) {
-    const b = createVoxelEntityRig('prop_bookshelf');
-    b.root.position.set(bx, 0, bz);
-    root.add(b.root);
-  }
-
-  // Cute Companion Cat sitting beside Hero
+  root.add(book.mesh(),halo.mesh(),lit.mesh(true));
   const cat = createVoxelEntityRig('pet_cat');
-  cat.root.position.set(-1.35, 0, 0.65);
-  cat.root.rotation.y = 0.5;
-  root.add(cat.root);
-  animatedHandles.push(cat);
-
-  return {
-    root,
-    theme,
-    animatedHandles,
-    npcRings: [],
-    astrolabeSpinner: ring,
-    torchFlames: [],
-    dispose: () => {
-      disposeSubtreeGeometries(root);
-    },
-  };
+  cat.root.position.set(1.02,0.129,0.647);
+  cat.root.rotation.y = -0.3;
+  cat.root.scale.setScalar(1.17);
+  const imp = createVoxelEntityRig('paper_imp');
+  imp.root.position.set(-1.259,1.19,0.332);
+  imp.root.scale.setScalar(0.746);
+  imp.root.rotation.y = 0.79;
+  root.add(cat.root, imp.root);
+  return { root, theme, animatedHandles: [cat,imp], npcRings: [], torchFlames: [],
+    dispose: () => disposeSubtreeGeometries(root) };
 }

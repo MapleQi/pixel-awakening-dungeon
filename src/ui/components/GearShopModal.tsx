@@ -18,7 +18,7 @@ interface Props {
 }
 
 /**
- * Baron the Advancement & Weapon Line Merchant (换装商 · 巴伦):
+ * Baron the Advancement & Weapon Line Merchant (装备商 · 巴伦):
  * - NO random shelf, NO random gear drops/sales!
  * - Tab 1: Full +20 Equipment Advancement (+5 blueprints + 200 credits -> T2 +0, strictly stronger, inherits gems!)
  * - Tab 2: Purchase the other two T1 starter weapon lines (150 credits each, independent 3-line growth)
