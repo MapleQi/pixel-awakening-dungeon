@@ -261,9 +261,9 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                       className={`shp-pip ${isDone ? 'done' : isCur ? 'cur' : ''} ${isBoss ? 'boss' : ''} ${isExtract ? 'extract' : ''}`}
                       title={
                         fNum === 4
-                          ? '第 4 层 · 小 Boss 目录管理员（存档点 / 撤离点）'
+                          ? `第 4 层 · ${sim.currentChapter.miniBossName}（存档点 / 撤离点）`
                           : fNum === 8
-                            ? '第 8 层 · 大 Boss 未完结古籍魔导书（存档点 / 撤离点）'
+                            ? `第 8 层 · ${sim.currentChapter.bossName}（存档点 / 撤离点）`
                             : `第 ${fNum} 层`
                       }
                     >

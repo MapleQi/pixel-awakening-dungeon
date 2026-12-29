@@ -6,6 +6,7 @@ import {
   GEM_SPECS,
   MAX_ENHANCE_LEVEL,
 } from '../../content/crafting/crafting';
+import { getChapterDefForAct } from '../../content/registry/actRegistry';
 import { getItemTemplate, getTierLabel, RARITY_META, SLOT_LABELS } from '../../content/items/items';
 import { getEnhanceCostInfo } from '../../sim/rpg/blacksmith';
 import { formatItemSummaryStats } from '../../sim/rpg/buildCalculator';
@@ -21,7 +22,7 @@ type ForgeTab = 'enhance' | 'socket';
 
 /**
  * Hawk's Alchemy Forge (霍克):
- * - Deterministic Enhancement (+1..+20, +5%/lvl scaling BOTH dual stats, +10->11 & +15->16 5-shard breakthroughs)
+ * - Deterministic Enhancement (+1..+20, +5%/lvl scaling BOTH dual stats, +10->11 & +15->16 tier-specific breakthroughs)
  * - Dual-Stat Gem Socketing (3 colors: red/blue/green, 1 socket per piece = 6 total, freely swappable, inherited on advancement)
  * - 3-to-1 Gem Synthesis (Lv.1 -> Lv.5)
  */
@@ -41,7 +42,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
   const [forgePulseKey, setForgePulseKey] = useState<number>(0);
 
   const selectedGear = allGear.find((g) => g.item.uid === targetUid)?.item ?? allGear[0]?.item ?? null;
-  const tier = selectedGear?.tier === 2 ? 2 : 1;
+  const tier = selectedGear?.tier ?? 1;
   const totalEquippedSocketed = Object.values(p.equipped).filter((it) => Boolean(it?.sockets[0])).length;
 
   const gemStacks: Array<{ color: GemColor; tier: number; count: number; firstUid: string }> = [];
@@ -68,6 +69,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                 <b className="num-font">{p.credits}</b>
                 <span>币</span>
               </span>
+              {tier === 3 ? <span className="mh-chip">三阶 +0 · 本期上限</span> : <>
               <span className="mh-chip">
                 <PxIcon bridge={bridge} name="icon_enhance_stone" size="xs" />
                 <span>强化材料</span>
@@ -87,6 +89,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                   饰<b className="num-font">{p.materials['shard_accessory_t' + tier] ?? 0}</b>
                 </span>
               </span>
+              </>}
             </span>
           </div>
           <div className="tab-strip">
@@ -184,7 +187,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                               <div>
                                 <b>突破节点（+{selectedGear.enhanceLevel} → +{cost.nextLevel}）</b>
                                 <div>
-                                  需额外消耗 <b>{cost.shardCost}</b> 个【{cost.shardName}】（第 4 层小 Boss 目录管理员掉落）
+                                  需额外消耗 <b>{cost.shardCost}</b> 个【{cost.shardName}】（{getChapterDefForAct(p.act, tier).name}第 4 层 · {getChapterDefForAct(p.act, tier).miniBossName}掉落）
                                 </div>
                               </div>
                             </div>

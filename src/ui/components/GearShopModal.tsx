@@ -32,7 +32,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
   const [selectedUid, setSelectedUid] = useState<string>(allGear[0]?.item.uid ?? '');
   const activeItem = allGear.find((g) => g.item.uid === selectedUid)?.item ?? allGear[0]?.item ?? null;
 
-  const tier = activeItem?.tier === 2 ? 2 : 1;
+  const tier = activeItem?.tier ?? 1;
   return (
     <div className="modal-backdrop" onClick={() => bridge.closeModal()}>
       <div className="modal-box wide-modal" onClick={(e) => e.stopPropagation()}>
@@ -46,7 +46,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                 <b className="num-font">{p.credits}</b>
                 <span>币</span>
               </span>
-              <span className="mh-chip">
+              {tier === 3 ? <span className="mh-chip">三阶 +0 · 本期上限</span> : <span className="mh-chip">
                 <span>{tier} 阶图纸</span>
                 <span>
                   武<b className="num-font">{p.materials['blueprint_weapon_t' + tier] ?? 0}</b>
@@ -59,7 +59,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                 <span>
                   饰<b className="num-font">{p.materials['blueprint_accessory_t' + tier] ?? 0}</b>
                 </span>
-              </span>
+              </span>}
             </span>
           </div>
           <div className="tab-strip">
