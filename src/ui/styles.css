@@ -2536,6 +2536,36 @@ button {
 .settings-body {
   gap: 8px;
 }
+.combat-mouse-aim {
+  position: fixed;
+  pointer-events: none;
+  z-index: 15;
+  transform: translate(-50%, -50%);
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--brass-hi);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ink-void), inset 0 0 0 1px var(--ink-void);
+}
+.combat-mouse-aim::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  background: var(--ink-cream);
+  box-shadow: 0 0 0 1px var(--ink-void);
+}
+.edge-gesture-help { display: block; line-height: 1.6; }
+.edge-gesture-help summary { cursor: pointer; font-weight: bold; }
+.edge-gesture-help label { display: grid; grid-template-columns: 5em minmax(0, 1fr); margin-top: 6px; }
+.edge-gesture-help input {
+  user-select: text;
+  -webkit-user-select: text;
+  background: var(--parch-light);
+  color: var(--ink-main);
+  border: 1px solid var(--parch-edge);
+  padding: 4px;
+  font: 12px var(--font-num);
+}
 .btn-row {
   display: flex;
   flex-wrap: wrap;

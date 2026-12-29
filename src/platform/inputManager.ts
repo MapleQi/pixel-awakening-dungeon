@@ -7,6 +7,7 @@ export interface InputCallbacks {
   onUserGesture: () => void;
   onInputModeChange: (isTouch: boolean) => void;
   isModalOpen: () => boolean;
+  isDungeonPlaying: () => boolean;
 }
 
 /**
@@ -27,6 +28,9 @@ export class InputManager {
   mouseScreenX = typeof window !== 'undefined' ? window.innerWidth / 2 : 640;
   mouseScreenY = typeof window !== 'undefined' ? window.innerHeight / 2 : 360;
   mouseDown = false;
+  private rightPointer: number | null = null;
+  private aimMarker?: HTMLElement;
+  readonly isDesktopEdge = /\bEdg\//.test(navigator.userAgent);
   autoFire = false;
   isTouchMode = false;
 
@@ -96,7 +100,57 @@ export class InputManager {
     this.interactBufferSec = 0.18;
   }
 
+  private inCombat(): boolean {
+    return this.cb.isDungeonPlaying() && !this.cb.isModalOpen();
+  }
+
+  private endRightDrag(): void {
+    const id = this.rightPointer;
+    this.rightPointer = null;
+    if (id !== null && this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id);
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.aimMarker?.remove();
+    this.aimMarker = undefined;
+  }
+
+  private beginRightDrag(e: PointerEvent): void {
+    if (this.rightPointer !== null) return;
+    this.rightPointer = e.pointerId;
+    this.skill1BufferSec = 0.16;
+    const capture = () => {
+      if (this.rightPointer !== e.pointerId || !this.inCombat()) return;
+      // The pointer can already have left the page when a lock request is rejected.
+      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* inactive pointer */ }
+    };
+    if (!this.isDesktopEdge || !this.canvas.requestPointerLock) {
+      capture();
+      return;
+    }
+    // Keep the physical cursor still during an Edge right-drag. The page cannot
+    // change Edge's own per-site gesture rules. Do not lock on ordinary attacks.
+    try {
+      void this.canvas.requestPointerLock()?.catch(capture);
+    } catch {
+      capture();
+    }
+  }
+
+  private updateAim(e: PointerEvent): void {
+    if (document.pointerLockElement === this.canvas) {
+      this.mouseScreenX = Math.max(0, Math.min(window.innerWidth, this.mouseScreenX + e.movementX));
+      this.mouseScreenY = Math.max(0, Math.min(window.innerHeight, this.mouseScreenY + e.movementY));
+      if (this.aimMarker) {
+        this.aimMarker.style.left = this.mouseScreenX + 'px';
+        this.aimMarker.style.top = this.mouseScreenY + 'px';
+      }
+    } else {
+      this.mouseScreenX = e.clientX;
+      this.mouseScreenY = e.clientY;
+    }
+  }
+
   clearBuffers(): void {
+    this.endRightDrag();
     this.dashBufferSec = 0;
     this.skill1BufferSec = 0;
     this.skill2BufferSec = 0;
@@ -165,10 +219,33 @@ export class InputManager {
 
     window.addEventListener('blur', () => {
       this.keys.clear();
-      this.mouseDown = false;
-      this.vMoveX = 0;
-      this.vMoveY = 0;
-      this.vFireHeld = false;
+      this.clearBuffers();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.keys.clear();
+        this.clearBuffers();
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== this.canvas) {
+        this.aimMarker?.remove();
+        this.aimMarker = undefined;
+        return;
+      }
+      // A quick tap, Esc, settlement or a modal can beat an asynchronous grant.
+      if (this.rightPointer === null || !this.inCombat()) {
+        this.endRightDrag();
+        return;
+      }
+      const marker = document.createElement('span');
+      marker.className = 'combat-mouse-aim';
+      marker.setAttribute('aria-hidden', 'true');
+      marker.style.left = this.mouseScreenX + 'px';
+      marker.style.top = this.mouseScreenY + 'px';
+      this.aimMarker = marker;
+      document.body.append(marker);
     });
 
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -179,38 +256,46 @@ export class InputManager {
       }
       this.setTouchMode(false);
       if (this.cb.isModalOpen()) return;
-      this.mouseScreenX = e.clientX;
-      this.mouseScreenY = e.clientY;
-      if (e.button === 0) {
-        this.mouseDown = true;
-      } else if (e.button === 2) {
+      this.updateAim(e);
+      if (e.button === 0) this.mouseDown = true;
+      if (e.button === 2 && this.inCombat()) {
         e.preventDefault();
-        this.skill1BufferSec = 0.16;
+        this.beginRightDrag(e);
       }
     });
 
-    // Prevent right-click drag / auxclick / contextmenu across the whole game window
-    window.addEventListener(
-      'mousedown',
-      (e) => {
-        if (e.button === 2) e.preventDefault();
-      },
-      { passive: false }
-    );
-    window.addEventListener('auxclick', (e) => {
-      if (e.button === 1 || e.button === 2) e.preventDefault();
-    });
-    window.addEventListener('contextmenu', (e) => e.preventDefault());
-
+    // With two buttons held, pressing/releasing the second button produces
+    // pointermove, not another pointerdown/up. Keep attack and skill independent.
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
-      this.mouseScreenX = e.clientX;
-      this.mouseScreenY = e.clientY;
-    });
+      this.updateAim(e);
+      if (!(e.buttons & 1)) this.mouseDown = false;
+      if (!(e.buttons & 2) && this.rightPointer === e.pointerId) this.endRightDrag();
+      if (!this.inCombat()) return;
+      if (e.button === 2 && (e.buttons & 2) && e.target === this.canvas) this.beginRightDrag(e);
+      if (e.button === 0 && (e.buttons & 1) && this.rightPointer === e.pointerId) this.mouseDown = true;
+      if (this.rightPointer === e.pointerId) e.preventDefault();
+    }, { capture: true, passive: false });
 
-    window.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'mouse' && e.button === 0) this.mouseDown = false;
-    });
+    const finishPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      this.mouseDown = false;
+      if (this.rightPointer === e.pointerId) this.endRightDrag();
+    };
+    window.addEventListener('pointerup', finishPointer, true);
+    window.addEventListener('pointercancel', finishPointer, true);
+
+    const preventCombatGesture = (e: MouseEvent) => {
+      if (!this.inCombat()) return;
+      if (e.type === 'contextmenu' || e.type === 'dragstart' ||
+          e.button === 1 || e.button === 2 || (e.buttons & 2)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    for (const name of ['mousedown', 'mousemove', 'mouseup', 'auxclick', 'contextmenu', 'dragstart'] as const) {
+      window.addEventListener(name, preventCombatGesture, { capture: true, passive: false });
+    }
   }
 
   sample(dt: number, aimWorldX: number, aimWorldY: number): InputState {

@@ -37,6 +37,7 @@ async function bootstrap(): Promise<void> {
     },
     onUserGesture: () => audio.init(),
     onInputModeChange: (isTouch) => bridge.setTouchMode(isTouch),
+    isDungeonPlaying: () => sim.sceneMode === 'dungeon' && sim.state === 'dungeon_playing',
     isModalOpen: () =>
       bridge.modal !== 'none' ||
       bridge.settlement !== null ||
@@ -45,7 +46,7 @@ async function bootstrap(): Promise<void> {
 
   bridge = new GameBridge(sim, renderer, audio, input, save);
 
-  // Guard against accidental tab close from Edge / browser mouse gestures during active play!
+  // Last-resort navigation warning. Browser-level gestures are configured by the user.
   window.addEventListener('beforeunload', (e) => {
     if (sim.sceneMode === 'dungeon' || sim.sceneMode === 'town') {
       e.preventDefault();

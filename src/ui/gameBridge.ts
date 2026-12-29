@@ -93,6 +93,7 @@ export class GameBridge {
       else if (npcId === 'portal_tower') this.openModal('tower_preview');
     };
     sim.onDungeonSettled = (outcome, loot) => {
+      this.input.clearBuffers();
       this.settlement = { outcome, loot: { ...loot } };
       this.modal = 'none';
       this.notify();
@@ -120,6 +121,7 @@ export class GameBridge {
 
   setPortraitBlocked(blocked: boolean): void {
     if (this.isPortraitBlocked !== blocked) {
+      if (blocked) this.input.clearBuffers();
       this.isPortraitBlocked = blocked;
       this.notify();
     }

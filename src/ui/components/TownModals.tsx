@@ -664,6 +664,16 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
             </button>
           </div>
 
+          {bridge.input.isDesktopEdge && (
+            <details className="drop-info-box edge-gesture-help">
+              <summary>Edge 右键划动误触返回或关页？</summary>
+              <p>副本中按住右键会临时锁定指针，松开即可恢复。也可以按 1 或 Shift 释放星辉冲击。</p>
+              <p>若仍触发浏览器手势，在 Edge 地址栏打开下方设置页，找到“禁用这些站点的鼠标手势”，点“添加站点”，填入本游戏网址。</p>
+              <label>设置页<input readOnly onFocus={e => e.currentTarget.select()} value="edge://settings/mouseGesture" /></label>
+              <label>游戏网址<input readOnly onFocus={e => e.currentTarget.select()} value={location.origin + location.pathname} /></label>
+            </details>
+          )}
+
           <div className="sec-label">危险区域</div>
           {!confirmReset ? (
             <button className="act-btn danger" onClick={() => setConfirmReset(true)}>
