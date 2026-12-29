@@ -64,7 +64,14 @@ export interface AIHost {
   countEnemiesByDefId(defId: string): number;
   spawnEnemyProj(x: number, y: number, angle: number, speed: number, damage: number, radius: number, color: number, source: string): void;
   spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number, source: string): void;
-  spawnBossTelegraphZone(x: number, y: number, radius: number, delaySec: number): void;
+  spawnBossTelegraphZone(
+    x: number,
+    y: number,
+    radius: number,
+    delaySec: number,
+    style?: 'impact' | 'summon' | 'whirlwind' | 'aim_burst' | 'ink_wave',
+    angle?: number
+  ): void;
   spawnMinionNear(roomId: number, defId: string, anchorX: number, anchorY: number): void;
   playSfx(name: string): void;
 }
@@ -187,7 +194,7 @@ function stepMiniBossCatalog(
     const aliveImps = host.countEnemiesByDefId('paper_imp');
     const toSpawn = Math.min(3, Math.max(0, 6 - aliveImps));
     if (toSpawn > 0) {
-      host.spawnBossTelegraphZone(e.x, e.y, 82, 0.85);
+      host.spawnBossTelegraphZone(e.x, e.y, 92, 0.85, 'summon');
       for (let i = 0; i < toSpawn; i++) {
         host.spawnMinionNear(e.roomId, 'paper_imp', e.x, e.y);
       }
@@ -240,7 +247,7 @@ function stepMiniBossCatalog(
     if (e.phase >= 2 && host.rng.chance(0.55)) {
       e.aiState = 'whirlwind_windup';
       e.aiSubTimer = 0.85;
-      host.spawnBossTelegraphZone(e.x, e.y, 118, 0.85);
+      host.spawnBossTelegraphZone(e.x, e.y, 138, 0.85, 'whirlwind');
     } else if (distToP < 160) {
       e.aiState = 'strike_windup';
       e.aiSubTimer = 0.85;
@@ -252,7 +259,7 @@ function stepMiniBossCatalog(
       e.aiState = 'catalog_ink_windup';
       e.aiSubTimer = 0.85;
       e.aimAngle = angToP;
-      host.spawnBossTelegraphZone(e.x, e.y, 82, 0.85);
+      host.spawnBossTelegraphZone(e.x, e.y, 84, 0.85, 'aim_burst', e.aimAngle);
     }
   }
 }
@@ -268,13 +275,13 @@ function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHo
   const room = host.getRoomById(e.roomId);
   const cdMult = e.phase >= 3 ? 0.5 : 1.0; // Phase 3 berserk: 2x attack speed!
 
-  // 1. Ink 3-shot burst (after >= 0.85s windup + red-circle telegraph)
+  // 1. Ink 3-shot burst (after >= 0.85s windup; locks aim 0.28s before firing so players can cleanly sidestep)
   if (e.aiState === 'ink_burst_windup') {
+    if (e.aiSubTimer > 0.28) e.aimAngle = angToP;
     e.aiSubTimer -= dt;
     if (e.aiSubTimer <= 0) {
       e.aiState = 'ink_burst_1';
       e.aiSubTimer = 0.24;
-      e.aimAngle = angToP;
       fireInkTriple(e, e.aimAngle, host);
     }
     return;
@@ -353,11 +360,12 @@ function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHo
       if (pick === 0 && host.countEnemiesByDefId('paper_imp') < 4) {
         e.aiState = 'summon_windup';
         e.aiSubTimer = 0.9;
-        host.spawnBossTelegraphZone(e.x, e.y, 95, 0.9);
+        host.spawnBossTelegraphZone(e.x, e.y, 108, 0.9, 'summon');
       } else {
         e.aiState = 'ink_burst_windup';
         e.aiSubTimer = 0.85;
-        host.spawnBossTelegraphZone(e.x, e.y, 92, 0.85);
+        e.aimAngle = angToP;
+        host.spawnBossTelegraphZone(e.x, e.y, 96, 0.85, 'aim_burst', e.aimAngle);
       }
     } else if (e.phase === 2) {
       const pick = host.rng.int(0, 2);
@@ -368,11 +376,12 @@ function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHo
       } else if (pick === 1 && host.countEnemiesByDefId('ink_spitter') < 3) {
         e.aiState = 'summon_windup';
         e.aiSubTimer = 0.9;
-        host.spawnBossTelegraphZone(e.x, e.y, 100, 0.9);
+        host.spawnBossTelegraphZone(e.x, e.y, 112, 0.9, 'summon');
       } else {
         e.aiState = 'ink_burst_windup';
         e.aiSubTimer = 0.85;
-        host.spawnBossTelegraphZone(e.x, e.y, 92, 0.85);
+        e.aimAngle = angToP;
+        host.spawnBossTelegraphZone(e.x, e.y, 96, 0.85, 'aim_burst', e.aimAngle);
       }
     } else {
       // Phase 3 Berserk (2x attack speed): Full-Screen Ink Wave w/ Safe Gap + Rapid Page Blades + Ink Triple
@@ -381,14 +390,15 @@ function stepBossGrimoire(e: EnemyEntity, dt: number, angToP: number, host: AIHo
         e.aiState = 'ink_wave_windup';
         e.aimAngle = angToP; // Safe gap opens near player's flanking angle!
         e.aiSubTimer = 1.05;
-        host.spawnBossTelegraphZone(e.x, e.y, 145, 1.05);
+        host.spawnBossTelegraphZone(e.x, e.y, 155, 1.05, 'ink_wave', e.aimAngle);
       } else if (pick === 1 && room) {
         spawnPageBladeDrops(e, room, 5, 0.85, host);
         e.aiTimer = 1.75 * cdMult;
       } else {
         e.aiState = 'ink_burst_windup';
         e.aiSubTimer = 0.85;
-        host.spawnBossTelegraphZone(e.x, e.y, 92, 0.85);
+        e.aimAngle = angToP;
+        host.spawnBossTelegraphZone(e.x, e.y, 96, 0.85, 'aim_burst', e.aimAngle);
       }
     }
   }

@@ -3449,6 +3449,52 @@ button {
   animation: brassHighlight 0.7s ease-in-out infinite;
 }
 
+/* Boss Cast Telegraph Strip (Walnut/Wax/Brass Tactile Plaque) */
+.boss-cast-strip {
+  position: relative;
+  margin-top: 5px;
+  height: 17px;
+  background: #1b0b09;
+  border: 1.5px solid var(--brass-hi);
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.82);
+}
+.boss-cast-strip.tone-safe {
+  border-color: #6df5d4;
+  background: #0c1f1c;
+}
+.boss-cast-strip.tone-summon {
+  border-color: #d8b4fe;
+  background: #1b1026;
+}
+.boss-cast-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #a61c22, #e53935 68%, #f7c954);
+  transition: width 0.07s linear;
+}
+.boss-cast-strip.tone-safe .boss-cast-fill {
+  background: linear-gradient(90deg, #0f766e, #14b8a6 70%, #99f6e4);
+}
+.boss-cast-strip.tone-summon .boss-cast-fill {
+  background: linear-gradient(90deg, #581c87, #9333ea 72%, #e9d5ff);
+}
+.boss-cast-txt {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+  height: 100%;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fff8e6;
+  text-shadow: 0 1px 1px #140806;
+  white-space: nowrap;
+}
+
 .pc-slot.skill-slot.ready {
   border-color: #66c7e8;
   box-shadow: inset 0 0 0 1px rgba(102, 199, 232, 0.55), 0 3px 0 rgba(16, 10, 6, 0.8);
@@ -3634,6 +3680,50 @@ button {
 .wov-tag.npc-tag.near .wov-npc-name {
   border-color: var(--brass-hi);
   color: var(--brass-hi);
+}
+/* World-space Boss Cast Warning Tag projected directly above Boss head */
+.wov-tag.boss-cast {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 9px 4px;
+  background: rgba(34, 10, 9, 0.94);
+  border: 1.5px solid var(--brass-hi);
+  border-radius: 2px;
+  box-shadow: 0 3px 0 rgba(14, 6, 4, 0.88);
+}
+.wov-tag.boss-cast.tone-safe {
+  background: rgba(9, 34, 30, 0.95);
+  border-color: #6df5d4;
+}
+.wov-tag.boss-cast.tone-summon {
+  background: rgba(28, 12, 42, 0.94);
+  border-color: #d8b4fe;
+}
+.wov-cast-title {
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff6dc;
+  letter-spacing: 0.3px;
+  text-shadow: 0 1px 0 #140806;
+}
+.wov-cast-bar {
+  width: 118px;
+  height: 4px;
+  background: #140806;
+  border: 1px solid rgba(243, 210, 125, 0.55);
+  overflow: hidden;
+}
+.wov-cast-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #dc2626, #f7c954);
+}
+.wov-tag.boss-cast.tone-safe .wov-cast-fill {
+  background: linear-gradient(90deg, #0d9488, #6df5d4);
+}
+.wov-tag.boss-cast.tone-summon .wov-cast-fill {
+  background: linear-gradient(90deg, #7e22ce, #e9d5ff);
 }
 .wov-e-pill {
   padding: 2px 9px;

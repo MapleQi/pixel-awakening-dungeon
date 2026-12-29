@@ -41,6 +41,76 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const questReady = isMainQuestReadyToClaim(p);
   const canExtract = sim.canSafeExtract();
   const boss = sim.activeBoss && sim.activeBoss.hp > 0 ? sim.activeBoss : null;
+  const bossCast = (() => {
+    if (!boss || boss.staggerTimer > 0) return null;
+    const st = boss.aiState;
+    if (st === 'ink_wave_windup') {
+      return {
+        label: '全屏墨浪 · 立即进入青色安全扇区！',
+        remain: Math.max(0, boss.aiSubTimer),
+        pct: Math.max(0, Math.min(100, (1 - boss.aiSubTimer / 1.05) * 100)),
+        tone: 'safe' as const,
+      };
+    }
+    if (st === 'ink_wave_second') {
+      return {
+        label: '二段墨浪 · 安全扇区已顺转！',
+        remain: Math.max(0, boss.aiSubTimer),
+        pct: Math.max(0, Math.min(100, (1 - boss.aiSubTimer / 0.55) * 100)),
+        tone: 'safe' as const,
+      };
+    }
+    if (st === 'ink_burst_windup') {
+      return {
+        label: boss.aiSubTimer <= 0.28 ? '墨弹三连 · 弹道锁定！横向侧移' : '墨弹三连 · 三向射线瞄准',
+        remain: Math.max(0, boss.aiSubTimer),
+        pct: Math.max(0, Math.min(100, (1 - boss.aiSubTimer / 0.85) * 100)),
+        tone: 'danger' as const,
+      };
+    }
+    if (st === 'catalog_ink_windup') {
+      return {
+        label: '高能墨弹 · 避开红色预警线',
+        remain: Math.max(0, boss.aiSubTimer),
+        pct: Math.max(0, Math.min(100, (1 - boss.aiSubTimer / 0.85) * 100)),
+        tone: 'danger' as const,
+      };
+    }
+    if (st === 'whirlwind_windup') {
+      return {
+        label: '纸页旋风 · 360° 弹幕爆发蓄力',
+        remain: Math.max(0, boss.aiSubTimer),
+        pct: Math.max(0, Math.min(100, (1 - boss.aiSubTimer / 0.85) * 100)),
+        tone: 'danger' as const,
+      };
+    }
+    if (st === 'strike_windup') {
+      return {
+        label: '目录重击 · 撤出红圈范围',
+        remain: Math.max(0, boss.aiSubTimer),
+        pct: Math.max(0, Math.min(100, (1 - boss.aiSubTimer / 0.85) * 100)),
+        tone: 'danger' as const,
+      };
+    }
+    if (st === 'summon_windup') {
+      return {
+        label: '召唤仪式 · 即将唤出书库随从',
+        remain: Math.max(0, boss.aiSubTimer),
+        pct: Math.max(0, Math.min(100, (1 - boss.aiSubTimer / 0.9) * 100)),
+        tone: 'summon' as const,
+      };
+    }
+    const bladeZone = sim.zones.find((z) => z.kind === 'enemy_bomb' && z.source?.includes('书页刀刃'));
+    if (bladeZone) {
+      return {
+        label: '书页刀刃 · 躲开地面落点红圈',
+        remain: Math.max(0, bladeZone.life),
+        pct: Math.max(0, Math.min(100, (1 - bladeZone.life / Math.max(0.05, bladeZone.maxLife)) * 100)),
+        tone: 'danger' as const,
+      };
+    }
+    return null;
+  })();
   const activeUlt = getUltimateSkill(p.activeUltimateId);
   const ultUnlocked = isUltimateSkillUnlocked(p, activeUlt.id);
   const ultCd = Math.max(0, sim.player.ultCd);
@@ -245,6 +315,15 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                   {boss.staggerTimer > 0
                     ? '韧性击破！倾泻爆发！'
                     : `星辉韧性 ${Math.ceil(boss.ward)}/${boss.wardMax}`}
+                </span>
+              </div>
+            )}
+            {bossCast && (
+              <div className={`boss-cast-strip tone-${bossCast.tone}`}>
+                <div className="boss-cast-fill" style={{ width: `${bossCast.pct}%` }} />
+                <span className="boss-cast-txt">
+                  <span>{bossCast.label}</span>
+                  <b className="num-font">{bossCast.remain.toFixed(1)}s</b>
                 </span>
               </div>
             )}

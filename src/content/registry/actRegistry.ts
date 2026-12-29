@@ -27,17 +27,17 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       name: '旧书库入口阵',
       roleTag: '第一章 · 8层旧书库',
       spriteKey: 'portal_dungeon',
-      tileX: 13.5,
-      tileY: 3.3,
-      glowColor: 0x66c7e8,
+      tileX: 14.0,
+      tileY: 3.25,
+      glowColor: 0xc084fc,
     },
     {
       id: 'mentor',
       name: '导师 · 艾尔文',
       roleTag: '主线与悬赏',
       spriteKey: 'npc_mentor',
-      tileX: 5.5,
-      tileY: 6.5,
+      tileX: 6.0,
+      tileY: 6.0,
       glowColor: 0xd9a441,
     },
     {
@@ -45,8 +45,8 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       name: '装备商 · 巴伦',
       roleTag: '初级武器·满级进阶',
       spriteKey: 'npc_armorer',
-      tileX: 21.5,
-      tileY: 6.5,
+      tileX: 22.0,
+      tileY: 6.0,
       glowColor: 0xc084fc,
     },
     {
@@ -54,8 +54,8 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       name: '炼金主管 · 霍克',
       roleTag: '强化(+20)·宝石镶嵌',
       spriteKey: 'npc_blacksmith',
-      tileX: 6.5,
-      tileY: 13.0,
+      tileX: 6.0,
+      tileY: 12.0,
       glowColor: 0xf59e0b,
     },
     {
@@ -63,8 +63,8 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       name: '补给店主 · 莉娜',
       roleTag: '活力药水补给',
       spriteKey: 'npc_merchant',
-      tileX: 21.5,
-      tileY: 13.0,
+      tileX: 22.0,
+      tileY: 12.0,
       glowColor: 0x4cb874,
     },
     {
@@ -72,66 +72,69 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       name: '封印之门（未开放）',
       roleTag: '后续章节敬请期待',
       spriteKey: 'portal_tower',
-      tileX: 13.5,
-      tileY: 14.8,
+      tileX: 14.0,
+      tileY: 14.85,
       glowColor: 0xf1cf7a,
     },
   ],
   lamps: [
-    { tileX: 11.5, tileY: 2.8 },
-    { tileX: 16.5, tileY: 2.8 },
-    { tileX: 11.5, tileY: 15.2 },
-    { tileX: 16.5, tileY: 15.2 },
-    { tileX: 4.0, tileY: 4.0 },
-    { tileX: 24.0, tileY: 4.0 },
-    { tileX: 4.0, tileY: 14.5 },
-    { tileX: 24.0, tileY: 14.5 },
-    { tileX: 10.6, tileY: 9.0 },
-    { tileX: 17.4, tileY: 9.0 },
+    // Flanking North Portal & South Sealed Gate
+    { tileX: 11.4, tileY: 3.3 },
+    { tileX: 16.6, tileY: 3.3 },
+    { tileX: 11.4, tileY: 14.7 },
+    { tileX: 16.6, tileY: 14.7 },
+    // 4 Outer Courtyard Corners
+    { tileX: 3.0, tileY: 3.0 },
+    { tileX: 25.0, tileY: 3.0 },
+    { tileX: 3.0, tileY: 15.0 },
+    { tileX: 25.0, tileY: 15.0 },
+    // 4 Inner Astrolabe Corner Lamps (cleanly clear of all crimson runners!)
+    { tileX: 11.8, tileY: 6.8 },
+    { tileX: 16.2, tileY: 6.8 },
+    { tileX: 11.8, tileY: 11.2 },
+    { tileX: 16.2, tileY: 11.2 },
   ],
   carpets: [
-    // North-South & East-West ceremonial crimson runners connecting North Trial Portal <-> South Act II Gate
-    { tileX: 13, tileY: 4, tileW: 2, tileH: 11, pxOffsetX: 6, pxTrimW: -12, mainColor: '#7d1e22', trimColor: '#d4a246' },
-    { tileX: 5, tileY: 8, tileW: 18, tileH: 2, pxOffsetY: 8, pxTrimH: -16, mainColor: '#7d1e22', trimColor: '#d4a246' },
-    // Mentor Study Carpet (Upper-Left)
-    { tileX: 4, tileY: 5, tileW: 4, tileH: 3, pxOffsetY: 8, mainColor: '#253159', trimColor: '#c89131' },
-    // Armorer Baron Weaponry Carpet (Upper-Right)
-    { tileX: 20, tileY: 5, tileW: 4, tileH: 3, pxOffsetY: 8, pxTrimW: 12, mainColor: '#4c1d3d', trimColor: '#d4a246' },
-    // Blacksmith Forge Hearth Pad (Lower-Left)
-    { tileX: 4, tileY: 11, tileW: 4, tileH: 3, pxOffsetY: 8, pxTrimW: 12, mainColor: '#3d281c', trimColor: '#b56e2b' },
-    // Merchant Lina Supply Mat (Lower-Right)
-    { tileX: 20, tileY: 11, tileW: 4, tileH: 3, pxOffsetY: 8, pxTrimW: 12, mainColor: '#1d5438', trimColor: '#d4a246' },
-    // Act II Sealed Threshold Mat (South Center, directly opposite North Trial Portal)
-    { tileX: 12, tileY: 14, tileW: 4, tileH: 2, pxOffsetY: 4, pxTrimH: 8, mainColor: '#36322f', trimColor: '#d4a246' },
+    // North-South & East-West ceremonial crimson runners (100% centered on 14.0, 9.0)
+    { tileX: 13.15, tileY: 3.6, tileW: 1.7, tileH: 10.5, mainColor: '#7d1e22', trimColor: '#d4a246' },
+    { tileX: 4.5, tileY: 8.2, tileW: 19.0, tileH: 1.6, mainColor: '#7d1e22', trimColor: '#d4a246' },
+    // Mentor Study Carpet (Upper-Left, centered at 6.0, 6.0)
+    { tileX: 4.0, tileY: 4.5, tileW: 4.0, tileH: 3.0, mainColor: '#253159', trimColor: '#c89131' },
+    // Armorer Baron Weaponry Carpet (Upper-Right, centered at 22.0, 6.0)
+    { tileX: 20.0, tileY: 4.5, tileW: 4.0, tileH: 3.0, mainColor: '#4c1d3d', trimColor: '#d4a246' },
+    // Blacksmith Forge Hearth Pad (Lower-Left, centered at 6.0, 12.0)
+    { tileX: 4.0, tileY: 10.5, tileW: 4.0, tileH: 3.0, mainColor: '#3d281c', trimColor: '#b56e2b' },
+    // Merchant Lina Supply Mat (Lower-Right, centered at 22.0, 12.0)
+    { tileX: 20.0, tileY: 10.5, tileW: 4.0, tileH: 3.0, mainColor: '#1d5438', trimColor: '#d4a246' },
+    // Act II Sealed Threshold Mat (South Center, centered at 14.0, 14.825)
+    { tileX: 12.0, tileY: 14.0, tileW: 4.0, tileH: 1.65, mainColor: '#36322f', trimColor: '#d4a246' },
   ],
   decorProps: [
-    // 6 Hanging Academy Banners along North Wall
-    { spriteKey: 'prop_banner', tileX: 5.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    { spriteKey: 'prop_banner', tileX: 8.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    { spriteKey: 'prop_banner', tileX: 11.8, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    { spriteKey: 'prop_banner', tileX: 16.2, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    { spriteKey: 'prop_banner', tileX: 19.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    { spriteKey: 'prop_banner', tileX: 22.5, tileY: 2.02, zOffset: -40, fps: 2.4 },
-    // Mentor Bookshelves framing Upper-Left study alcove cleanly
-    { spriteKey: 'prop_bookshelf', tileX: 3.85, tileY: 4.85, zOffset: -12 },
-    { spriteKey: 'prop_bookshelf', tileX: 8.15, tileY: 4.85, zOffset: -12 },
-    // Armorer Weapon Racks framing Upper-Right Armory alcove cleanly
+    // 4 Symmetric Hanging Academy Banners cleanly between north-wall pilasters & stained-glass windows
+    { spriteKey: 'prop_banner', tileX: 6.15, tileY: 2.08, zOffset: -40, fps: 2.4 },
+    { spriteKey: 'prop_banner', tileX: 11.82, tileY: 2.08, zOffset: -40, fps: 2.4 },
+    { spriteKey: 'prop_banner', tileX: 16.18, tileY: 2.08, zOffset: -40, fps: 2.4 },
+    { spriteKey: 'prop_banner', tileX: 21.85, tileY: 2.08, zOffset: -40, fps: 2.4 },
+    // Twin Bookshelves framing Mentor cleanly behind study carpet
+    { spriteKey: 'prop_bookshelf', tileX: 4.85, tileY: 4.0, zOffset: -12 },
+    { spriteKey: 'prop_bookshelf', tileX: 7.15, tileY: 4.0, zOffset: -12 },
+    // Twin Weapon Racks mirroring Mentor bookshelves behind Armorer Baron
     {
       spriteKey: 'prop_weapon_rack',
-      tileX: 24.3,
-      tileY: 6.5,
-      zOffset: -6,
+      tileX: 20.85,
+      tileY: 4.0,
+      zOffset: -12,
       lightColor: 0xf1cf7a,
       lightScale: 2.0,
       lightAlpha: 0.22,
       lightOffsetY: -14,
     },
-    { spriteKey: 'prop_weapon_rack', tileX: 19.8, tileY: 4.85, zOffset: -12 },
-    // Blacksmith Blazing Forge Hearth (Lower-Left — clear of Hawk's label)
+    { spriteKey: 'prop_weapon_rack', tileX: 23.15, tileY: 4.0, zOffset: -12 },
+    // Blacksmith Blazing Forge Hearth (Lower-Left outer flank, cleanly facing East toward Hawk)
     {
       spriteKey: 'prop_forge_hearth',
-      tileX: 3.35,
-      tileY: 12.85,
+      tileX: 3.15,
+      tileY: 12.0,
       zOffset: -6,
       fps: 6.0,
       lightColor: 0xff8c2b,
@@ -139,11 +142,11 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       lightAlpha: 0.34,
       lightOffsetY: -16,
     },
-    // Merchant Apothecary Supply Stall (Lower-Right — clear of Lina's label)
+    // Merchant Apothecary Supply Stall (Lower-Right mirror flank, cleanly facing West toward Lina)
     {
       spriteKey: 'prop_stall',
-      tileX: 24.75,
-      tileY: 12.85,
+      tileX: 24.85,
+      tileY: 12.0,
       zOffset: -6,
       lightColor: 0xf6dc8d,
       lightScale: 2.1,
@@ -151,7 +154,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
       lightOffsetY: -16,
     },
   ],
-  stainedGlassWindowCols: [4, 7, 10, 17, 20, 23],
+  stainedGlassWindowCols: [3.8, 8.8, 18.2, 23.2],
   centerAstrolabeTile: { x: 14, y: 9 },
   theme: {
     id: 'library_cellar',

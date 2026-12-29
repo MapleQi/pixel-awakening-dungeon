@@ -1,11 +1,12 @@
-import { INK_GAP_HALF_ANGLE, inkGapDirection } from '../../sim/ai/brains';
+import { EnemyEntity, INK_GAP_HALF_ANGLE, inkGapDirection } from '../../sim/ai/brains';
 import * as THREE from 'three';
 import { RARITY_META } from '../../content/items/items';
 import { getTitleDef } from '../../content/titles';
 import { ItemRarity, SimPresentationEvent } from '../../sim/core/types';
 import { GameSimulation } from '../../sim/simulation';
-import { TILE_SIZE } from '../../sim/world/tileGrid';
+import { TILE_SIZE, TileType } from '../../sim/world/tileGrid';
 import { VoxelParticlePool } from './voxelOpt';
+import { createTelegraphLaneTexture, createTelegraphReticleTexture } from './voxelTextures';
 
 interface ActiveSlash {
   group: THREE.Group;
@@ -125,9 +126,35 @@ export class VoxelVfxSystem {
   private readonly beamColGeo = new THREE.CylinderGeometry(0.08, 0.24, 3.6, 8, 1, true);
 
   private readonly telegraphRingGeo = new THREE.RingGeometry(0.92, 1, 48);
+  private readonly telegraphThickRingGeo = new THREE.RingGeometry(0.84, 1, 48);
   private readonly telegraphPool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
-  private readonly safeSectorGeo = new THREE.RingGeometry(0.19, 1, 24, 1, -INK_GAP_HALF_ANGLE, INK_GAP_HALF_ANGLE * 2);
-  private readonly telegraphFillGeo = new THREE.CircleGeometry(1.0, 28);
+  private readonly safeSectorGeo = new THREE.RingGeometry(0.06, 1, 28, 1, -INK_GAP_HALF_ANGLE, INK_GAP_HALF_ANGLE * 2);
+  private readonly dangerSectorGeo = new THREE.RingGeometry(
+    0.06,
+    1,
+    36,
+    1,
+    -(Math.PI * 0.5 - INK_GAP_HALF_ANGLE),
+    Math.PI - INK_GAP_HALF_ANGLE * 2
+  );
+  private readonly telegraphFillGeo = new THREE.CircleGeometry(1.0, 32);
+  private readonly telegraphDecalGeo = new THREE.PlaneGeometry(2.0, 2.0);
+  private readonly telegraphLaneGeo = new THREE.PlaneGeometry(1.0, 1.0).translate(0.5, 0, 0);
+  private readonly telegraphPillarGeo = new THREE.CylinderGeometry(0.16, 0.58, 3.6, 12, 1, true).translate(0, 1.8, 0);
+  private readonly arenaClipPlanes: THREE.Plane[] = [
+    new THREE.Plane(new THREE.Vector3(1, 0, 0), 0),
+    new THREE.Plane(new THREE.Vector3(-1, 0, 0), 100),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), 0),
+    new THREE.Plane(new THREE.Vector3(0, 0, -1), 100),
+  ];
+  private arenaClipFloorSig = '';
+
+  private readonly reticleImpactTex = createTelegraphReticleTexture('impact');
+  private readonly reticleSummonTex = createTelegraphReticleTexture('summon');
+  private readonly reticleWhirlTex = createTelegraphReticleTexture('whirlwind');
+  private readonly dangerLaneTex = createTelegraphLaneTexture('danger');
+  private readonly safeLaneTex = createTelegraphLaneTexture('safe');
+  private bossChargeSparkTimer = 0;
 
   constructor() {
     this.particles = new VoxelParticlePool(280);
@@ -641,7 +668,7 @@ export class VoxelVfxSystem {
     }
 
     // 5. Sync Ground Telegraphs (Enemy Bombs, Spawn Portals, Gravity Traps, Meteors, Burning Grounds)
-    this.syncDynamicTelegraphs(sim, time);
+    this.syncDynamicTelegraphs(sim, dt, time);
 
     // 6. Sync Pickups & Cathedral Rarity Loot Pillars
     this.syncPickups(sim, time);
@@ -660,71 +687,506 @@ export class VoxelVfxSystem {
     }
   }
 
-  private syncDynamicTelegraphs(sim: GameSimulation, time: number): void {
-
+  private syncDynamicTelegraphs(sim: GameSimulation, dt: number, time: number): void {
     let used = 0;
     for (const m of this.telegraphPool) m.visible = false;
     if (sim.sceneMode !== 'dungeon') return;
-    const addCircle = (wx: number, wz: number, radius: number, color: number, opacity: number,
-      ringOnly: boolean, direction?: number) => {
-      const geometry = direction !== undefined ? this.safeSectorGeo : ringOnly ? this.telegraphRingGeo : this.telegraphFillGeo;
-      let mesh = this.telegraphPool[used++];
-      if (!mesh) {
-        mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-          transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false,
-        }));
-        this.dynamicTelegraphs.add(mesh);
-        this.telegraphPool.push(mesh);
-      }
-      mesh.geometry = geometry;
-      mesh.visible = true;
-      mesh.material.color.setHex(color);
-      mesh.material.opacity = opacity;
-      mesh.rotation.set(-Math.PI * 0.5, 0, -(direction ?? 0));
-      mesh.position.set(wx, direction === undefined ? 0.069 : 0.082, wz);
-      mesh.scale.setScalar(Math.max(0.02, radius));
-      mesh.renderOrder = direction !== undefined ? 3 : ringOnly ? 2 : 1;
-    };
 
-    const boss = sim.activeBoss;
-    if (boss && boss.hp > 0 && (boss.aiState === 'ink_wave_windup' || boss.aiState === 'ink_wave_second')) {
-      const a = inkGapDirection(boss.aimAngle, boss.aiState === 'ink_wave_second');
-      for (const direction of [a, a + Math.PI]) {
-        addCircle(boss.x / TILE_SIZE, boss.y / TILE_SIZE, 6.4, 0x6df5d4, 0.44, false, direction);
+    // Keep all ground telegraphs clipped razor-sharp inside the library room's walkable walls (zero void bleed!)
+    if (sim.floor) {
+      const sig = `${sim.floor.floorIndex}_${sim.floor.seed}_${sim.floor.grid.cols}_${sim.floor.grid.rows}`;
+      if (sig !== this.arenaClipFloorSig) {
+        this.arenaClipFloorSig = sig;
+        const g = sim.floor.grid;
+        let minX = g.cols;
+        let maxX = 0;
+        let minZ = g.rows;
+        let maxZ = 0;
+        for (let ty = 0; ty < g.rows; ty++) {
+          for (let tx = 0; tx < g.cols; tx++) {
+            const tile = g.get(tx, ty);
+            if (tile === TileType.FLOOR || tile === TileType.PILLAR || tile === TileType.BOOKSHELF) {
+              if (tx < minX) minX = tx;
+              if (tx + 1 > maxX) maxX = tx + 1;
+              if (ty < minZ) minZ = ty;
+              if (ty + 1 > maxZ) maxZ = ty + 1;
+            }
+          }
+        }
+        if (maxX <= minX) {
+          minX = 1;
+          maxX = g.cols - 1;
+          minZ = 1;
+          maxZ = g.rows - 1;
+        }
+        this.arenaClipPlanes[0].constant = -(minX + 0.02);
+        this.arenaClipPlanes[1].constant = maxX - 0.02;
+        this.arenaClipPlanes[2].constant = -(minZ + 0.02);
+        this.arenaClipPlanes[3].constant = maxZ - 0.02;
       }
     }
 
+    this.dangerLaneTex.repeat.set(3.2, 1);
+    this.dangerLaneTex.offset.set(-time * 2.1, 0);
+    this.safeLaneTex.repeat.set(3.4, 1);
+    this.safeLaneTex.offset.set(-time * 1.65, 0);
+
+    const acquire = (
+      geo: THREE.BufferGeometry,
+      color: number,
+      opacity: number,
+      opts?: { map?: THREE.Texture | null; additive?: boolean; order?: number }
+    ): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> => {
+      let mesh = this.telegraphPool[used++];
+      if (!mesh) {
+        mesh = new THREE.Mesh(
+          geo,
+          new THREE.MeshBasicMaterial({
+            transparent: true,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            toneMapped: false,
+            clippingPlanes: this.arenaClipPlanes,
+          })
+        );
+        this.dynamicTelegraphs.add(mesh);
+        this.telegraphPool.push(mesh);
+      }
+      mesh.geometry = geo;
+      mesh.visible = true;
+      const mat = mesh.material;
+      const nextMap = opts?.map ?? null;
+      if (mat.map !== nextMap) {
+        mat.map = nextMap;
+        mat.needsUpdate = true;
+      }
+      const nextBlend = opts?.additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+      if (mat.blending !== nextBlend) {
+        mat.blending = nextBlend;
+        mat.needsUpdate = true;
+      }
+      mat.color.setHex(color);
+      mat.opacity = opacity;
+      mesh.renderOrder = opts?.order ?? 1;
+      return mesh;
+    };
+
+    const addFlat = (
+      geo: THREE.BufferGeometry,
+      wx: number,
+      wy: number,
+      wz: number,
+      sx: number,
+      sy: number,
+      rotZ: number,
+      color: number,
+      opacity: number,
+      opts?: { map?: THREE.Texture | null; additive?: boolean; order?: number }
+    ) => {
+      const m = acquire(geo, color, opacity, opts);
+      m.position.set(wx, wy, wz);
+      m.rotation.set(-Math.PI * 0.5, 0, rotZ);
+      m.scale.set(Math.max(0.02, sx), Math.max(0.02, sy), 1);
+    };
+
+    const addPillar = (
+      wx: number,
+      wz: number,
+      radXZ: number,
+      scaleY: number,
+      color: number,
+      opacity: number,
+      rotY = 0
+    ) => {
+      const m = acquire(this.telegraphPillarGeo, color, opacity, { additive: true, order: 4 });
+      m.position.set(wx, 0.05, wz);
+      m.rotation.set(0, rotY, 0);
+      m.scale.set(Math.max(0.03, radXZ), Math.max(0.2, scaleY), Math.max(0.03, radXZ));
+    };
+
+    const boss = sim.activeBoss;
+    const bossAlive = boss && boss.hp > 0 ? boss : null;
+    if (bossAlive) {
+      const bx = bossAlive.x / TILE_SIZE;
+      const bz = bossAlive.y / TILE_SIZE;
+      const st = bossAlive.aiState;
+
+      // Converging charge sparks on the Boss during any windup so the silhouette telegraphs immediately
+      if (st.endsWith('_windup') || st === 'ink_wave_second') {
+        this.bossChargeSparkTimer -= dt;
+        if (this.bossChargeSparkTimer <= 0) {
+          this.bossChargeSparkTimer = 0.11;
+          const sparkCols =
+            st === 'summon_windup'
+              ? [0xc084fc, 0xf5d0fe]
+              : st === 'ink_wave_windup' || st === 'ink_wave_second'
+                ? [0x6df5d4, 0xf43f5e, 0x818cf8]
+                : [0xff5a45, 0xfde047];
+          this.particles.spawnBurst(bx, 1.35, bz, sparkCols, 5, 2.1, 0.07, 0.13, {
+            gravity: 3.8,
+            liftMin: 0.4,
+            liftMax: 1.8,
+            lifeMin: 0.25,
+            lifeMax: 0.42,
+            spread: 1.15,
+          });
+        }
+      }
+
+      // 1. Phase 3 Full-Screen Ink Wave: Crimson-Indigo DANGER Sectors + Luminous Cyan SAFE Corridors + Guard Rails!
+      if (st === 'ink_wave_windup' || st === 'ink_wave_second') {
+        const second = st === 'ink_wave_second';
+        const maxDur = second ? 0.55 : 1.05;
+        const prog = Math.max(0, Math.min(1, 1 - bossAlive.aiSubTimer / maxDur));
+        const a = inkGapDirection(bossAlive.aimAngle, second);
+        const arenaR = 11.4;
+        const pulse = 0.5 + 0.5 * Math.sin(time * 18);
+
+        // Huge Crimson/Indigo DANGER sectors covering every non-safe angle!
+        for (const dangerDir of [a + Math.PI * 0.5, a - Math.PI * 0.5]) {
+          addFlat(
+            this.dangerSectorGeo,
+            bx,
+            0.058,
+            bz,
+            arenaR,
+            arenaR,
+            -dangerDir,
+            0xe11d48,
+            0.22 + prog * 0.22 + pulse * 0.06,
+            { order: 1 }
+          );
+          // Expanding charge-up wave arc sweeping across the danger sectors toward launch!
+          addFlat(
+            this.dangerSectorGeo,
+            bx,
+            0.066,
+            bz,
+            arenaR * Math.max(0.18, prog),
+            arenaR * Math.max(0.18, prog),
+            -dangerDir,
+            0xff4d6d,
+            0.28 + prog * 0.24,
+            { additive: true, order: 2 }
+          );
+        }
+
+        // Luminous Jade-Cyan SAFE Corridors + Scrolling Safe Chevrons + 4 Razor-Sharp Side Guard Rails!
+        for (const safeDir of [a, a + Math.PI]) {
+          addFlat(
+            this.safeSectorGeo,
+            bx,
+            0.074,
+            bz,
+            arenaR,
+            arenaR,
+            -safeDir,
+            0x2dd4bf,
+            0.34 + pulse * 0.14,
+            { additive: true, order: 3 }
+          );
+          // Outward-scrolling safe guide chevron ribbon down the middle of the safe gap
+          addFlat(
+            this.telegraphLaneGeo,
+            bx,
+            0.084,
+            bz,
+            arenaR * 0.92,
+            1.75,
+            -safeDir,
+            0xa7ffeb,
+            0.66 + pulse * 0.24,
+            { map: this.safeLaneTex, additive: true, order: 4 }
+          );
+          // Crisp twin boundary guard rails marking the exact edges of safety!
+          for (const edgeSign of [-1, 1]) {
+            addFlat(
+              this.telegraphLaneGeo,
+              bx,
+              0.088,
+              bz,
+              arenaR,
+              0.15,
+              -(safeDir + edgeSign * INK_GAP_HALF_ANGLE),
+              0xe0fff8,
+              0.88,
+              { additive: true, order: 5 }
+            );
+          }
+        }
+
+        // Boss center expanding launch pulse ring + vertical beacon
+        const launchR = 1.6 + prog * (arenaR - 1.6);
+        addFlat(
+          this.telegraphThickRingGeo,
+          bx,
+          0.092,
+          bz,
+          launchR,
+          launchR,
+          0,
+          prog > 0.8 ? 0xfff3b0 : 0xff4d6d,
+          0.72 + prog * 0.25,
+          { additive: true, order: 5 }
+        );
+        addPillar(bx, bz, 1.35 * (1.15 - prog * 0.55), 1.25, 0xf43f5e, 0.28 + prog * 0.3, time * 2);
+      }
+
+      // 2. Aimed Laser Corridor Lanes (Grimoire Ink Triple Burst = 3 lanes; Catalog Keeper Ink Bolt = 1 lane)
+      if (st === 'ink_burst_windup' || st === 'catalog_ink_windup') {
+        const prog = Math.max(0, Math.min(1, 1 - bossAlive.aiSubTimer / 0.85));
+        const locked = bossAlive.aiSubTimer <= 0.28;
+        const laneAngles =
+          st === 'ink_burst_windup'
+            ? [bossAlive.aimAngle - 0.2, bossAlive.aimAngle, bossAlive.aimAngle + 0.2]
+            : [bossAlive.aimAngle];
+        const laneColor = locked ? 0xfff0a6 : 0xff4742;
+        const laneLen = 10.6;
+        const laneW = locked ? 0.62 : 0.52 + prog * 0.14;
+        for (const la of laneAngles) {
+          addFlat(
+            this.telegraphLaneGeo,
+            bx,
+            0.076,
+            bz,
+            laneLen,
+            laneW,
+            -la,
+            laneColor,
+            locked ? 0.92 : 0.52 + prog * 0.36,
+            { map: this.dangerLaneTex, additive: true, order: 4 }
+          );
+        }
+      }
+
+      // 3. Mini-Boss 360° Paper Whirlwind Cyclone Telegraph
+      if (st === 'whirlwind_windup') {
+        const prog = Math.max(0, Math.min(1, 1 - bossAlive.aiSubTimer / 0.85));
+        const r = 4.6;
+        addFlat(
+          this.telegraphDecalGeo,
+          bx,
+          0.072,
+          bz,
+          r,
+          r,
+          time * 3.8,
+          prog > 0.82 ? 0xfff2a8 : 0xff8c42,
+          0.68 + prog * 0.28,
+          { map: this.reticleWhirlTex, additive: true, order: 3 }
+        );
+        addFlat(
+          this.telegraphThickRingGeo,
+          bx,
+          0.078,
+          bz,
+          r * Math.max(0.2, prog),
+          r * Math.max(0.2, prog),
+          0,
+          0xfde047,
+          0.85,
+          { additive: true, order: 4 }
+        );
+        // 7 crossing full-diameter spoke beams (= 14 radial launch indicators!)
+        for (let k = 0; k < 7; k++) {
+          const sa = (k / 7) * Math.PI + time * 1.1;
+          addFlat(
+            this.telegraphLaneGeo,
+            bx - Math.cos(sa) * r,
+            0.075,
+            bz - Math.sin(sa) * r,
+            r * 2,
+            0.13,
+            -sa,
+            0xffd166,
+            0.42 + prog * 0.45,
+            { additive: true, order: 4 }
+          );
+        }
+      }
+    }
+
+    // 4. All Ground Zones (`enemy_bomb` slams / Page-Blade drops & `boss_telegraph` rings)
     for (const z of sim.zones) {
+      const wx = z.x / TILE_SIZE;
+      const wz = z.y / TILE_SIZE;
       const r = z.radius / TILE_SIZE;
-      const prog = 1 - z.life / Math.max(0.05, z.maxLife);
-      addCircle(z.x / TILE_SIZE, z.y / TILE_SIZE, r, 0xff3b36, 0.92, true);
-      addCircle(z.x / TILE_SIZE, z.y / TILE_SIZE, r * prog, 0xff3b36, 0.18 + 0.22 * prog, false);
+      const prog = Math.max(0, Math.min(1, 1 - z.life / Math.max(0.05, z.maxLife)));
+      const style = z.style ?? (z.kind === 'enemy_bomb' ? 'impact' : 'impact');
+
+      if (style === 'summon') {
+        // Royal Violet Summoning Sigil (clearly distinct from red damage zones!)
+        addFlat(
+          this.telegraphDecalGeo,
+          wx,
+          0.068,
+          wz,
+          r,
+          r,
+          time * 1.8,
+          0xd8b4fe,
+          0.58 + prog * 0.34,
+          { map: this.reticleSummonTex, additive: true, order: 3 }
+        );
+        addFlat(
+          this.telegraphRingGeo,
+          wx,
+          0.074,
+          wz,
+          r * (1.06 - prog * 0.14),
+          r * (1.06 - prog * 0.14),
+          0,
+          0xc084fc,
+          0.85,
+          { additive: true, order: 4 }
+        );
+        addPillar(wx, wz, r * 0.42, 0.85 + prog * 0.45, 0xa855f7, 0.26 + prog * 0.26, time * 2.4);
+      } else if (style === 'ink_wave' || style === 'whirlwind') {
+        // Already rendered with full bespoke multi-layer boss telegraphs above; add crisp base aura under boss
+        addFlat(
+          this.telegraphRingGeo,
+          wx,
+          0.069,
+          wz,
+          r,
+          r,
+          0,
+          style === 'ink_wave' ? 0xf43f5e : 0xf59e0b,
+          0.55 + prog * 0.3,
+          { additive: true, order: 2 }
+        );
+      } else if (style === 'aim_burst') {
+        // Subtle crisp charge ring at Boss base complementing the directional laser lanes
+        addFlat(
+          this.telegraphThickRingGeo,
+          wx,
+          0.07,
+          wz,
+          r * (1.15 - prog * 0.35),
+          r * (1.15 - prog * 0.35),
+          0,
+          prog > 0.7 ? 0xfff0a6 : 0xff5252,
+          0.62 + prog * 0.32,
+          { additive: true, order: 3 }
+        );
+      } else {
+        // High-Contrast Impact Zone (`enemy_bomb`: Guard Slam, Mini-Boss Strike, Final Boss Page-Blade Drops!)
+        const peakFlash = prog > 0.82 ? 0.5 + 0.5 * Math.sin(time * 48) : 0;
+        const rimColor = peakFlash > 0.45 ? 0xfff5c0 : 0xff3b36;
+
+        // Textured hazard reticle base (double ring + perimeter caution ticks + center crosshair)
+        addFlat(
+          this.telegraphDecalGeo,
+          wx,
+          0.066,
+          wz,
+          r,
+          r,
+          time * 0.75,
+          rimColor,
+          0.74 + prog * 0.24,
+          { map: this.reticleImpactTex, order: 2 }
+        );
+        // Expanding inner countdown fill disc showing exact detonation timing
+        addFlat(
+          this.telegraphFillGeo,
+          wx,
+          0.071,
+          wz,
+          r * Math.max(0.06, prog),
+          r * Math.max(0.06, prog),
+          0,
+          peakFlash > 0.45 ? 0xffd166 : 0xff3b36,
+          0.22 + prog * 0.36,
+          { additive: true, order: 3 }
+        );
+        // Bright leading charge ring sweeping outward to meet the outer rim!
+        addFlat(
+          this.telegraphRingGeo,
+          wx,
+          0.076,
+          wz,
+          r * Math.max(0.08, prog),
+          r * Math.max(0.08, prog),
+          0,
+          0xfff0b8,
+          0.92,
+          { additive: true, order: 4 }
+        );
+        // Vertical 3D Plunge Beacon Column (tightens sharply right before blade/slam impact!)
+        addPillar(
+          wx,
+          wz,
+          r * (0.44 - prog * 0.3),
+          0.9 + prog * 0.45,
+          peakFlash > 0.45 ? 0xfff4c2 : 0xff5040,
+          0.2 + prog * 0.45,
+          time * 3.5
+        );
+      }
     }
 
     for (const sp of sim.spawnPortals) {
       const prog = 1 - sp.timer / Math.max(0.05, sp.maxTimer);
       const r = (sp.isBoss ? 2.1 : 0.95) * (0.4 + prog * 0.6);
-      addCircle(sp.x / TILE_SIZE, sp.y / TILE_SIZE, r, sp.color, 0.72, true);
+      addFlat(this.telegraphRingGeo, sp.x / TILE_SIZE, 0.068, sp.y / TILE_SIZE, r, r, 0, sp.color, 0.78, {
+        additive: true,
+        order: 2,
+      });
     }
 
     for (const gw of sim.gravityWells) {
       const r = gw.radius / TILE_SIZE;
-      addCircle(gw.x / TILE_SIZE, gw.y / TILE_SIZE, r, 0xa855f7, 0.42, true);
-      addCircle(gw.x / TILE_SIZE, gw.y / TILE_SIZE, r * (0.35 + 0.15 * Math.sin(time * 9)), 0xc084fc, 0.35, false);
+      addFlat(this.telegraphRingGeo, gw.x / TILE_SIZE, 0.066, gw.y / TILE_SIZE, r, r, 0, 0xa855f7, 0.5, {
+        additive: true,
+        order: 2,
+      });
+      const innerR = r * (0.35 + 0.15 * Math.sin(time * 9));
+      addFlat(this.telegraphFillGeo, gw.x / TILE_SIZE, 0.064, gw.y / TILE_SIZE, innerR, innerR, 0, 0xc084fc, 0.35, {
+        order: 1,
+      });
     }
 
     for (const os of sim.orbitalStrikes) {
       const r = os.radius / TILE_SIZE;
       const prog = 1 - os.delay / Math.max(0.05, os.maxDelay);
-      addCircle(os.x / TILE_SIZE, os.y / TILE_SIZE, r, 0xf97316, 0.82, true);
-      addCircle(os.x / TILE_SIZE, os.y / TILE_SIZE, r * prog, 0xfbbf24, 0.34, false);
+      addFlat(this.telegraphRingGeo, os.x / TILE_SIZE, 0.069, os.y / TILE_SIZE, r, r, 0, 0xf97316, 0.85, {
+        additive: true,
+        order: 3,
+      });
+      addFlat(
+        this.telegraphFillGeo,
+        os.x / TILE_SIZE,
+        0.066,
+        os.y / TILE_SIZE,
+        r * prog,
+        r * prog,
+        0,
+        0xfbbf24,
+        0.38,
+        { additive: true, order: 2 }
+      );
     }
 
     for (const bg of sim.burningGrounds) {
       const r = bg.radius / TILE_SIZE;
       const pulse = 0.88 + Math.sin(time * 12) * 0.12;
-      addCircle(bg.x / TILE_SIZE, bg.y / TILE_SIZE, r, 0xf97316, 0.56, true);
-      addCircle(bg.x / TILE_SIZE, bg.y / TILE_SIZE, r * pulse, 0xea580c, 0.28, false);
+      addFlat(this.telegraphRingGeo, bg.x / TILE_SIZE, 0.065, bg.y / TILE_SIZE, r, r, 0, 0xf97316, 0.56, {
+        additive: true,
+        order: 2,
+      });
+      addFlat(
+        this.telegraphFillGeo,
+        bg.x / TILE_SIZE,
+        0.062,
+        bg.y / TILE_SIZE,
+        r * pulse,
+        r * pulse,
+        0,
+        0xea580c,
+        0.28,
+        { order: 1 }
+      );
     }
   }
 
@@ -879,7 +1341,7 @@ export class VoxelVfxSystem {
     if (sim.sceneMode === 'town' && sim.town) {
       for (const npc of sim.town.npcs) {
         const isNear = sim.nearbyTownNpc?.id === npc.id;
-        const headY = npc.id.startsWith('portal') ? 3.35 : 2.35;
+        const headY = npc.id === 'portal_dungeon' ? 4.68 : npc.id.startsWith('portal') ? 3.4 : 2.35;
         const promptHtml = isNear ? `<div class="wov-e-pill">[E] 交互 · ${npc.name}</div>` : '';
         placeTag(
           npc.tileX,
@@ -891,8 +1353,26 @@ export class VoxelVfxSystem {
       }
     }
 
-    // 3. Dungeon Enemy HP Bars, Spire Portal Prompt & Loot Labels
+    // 3. Dungeon Enemy HP Bars, Boss Overhead Cast Telegraph, Spire Portal Prompt & Loot Labels
     if (sim.sceneMode === 'dungeon') {
+      const boss = sim.activeBoss;
+      if (boss && boss.hp > 0) {
+        const cast = this.resolveBossCastBadge(boss, sim);
+        if (cast) {
+          const headY = boss.isMiniBoss ? 3.55 : 3.75;
+          const proj = this.project(boss.x / TILE_SIZE, headY, boss.y / TILE_SIZE, camera, viewportW, viewportH);
+          // Avoid colliding with the top Boss HUD bar when the Boss stands right near the north edge
+          if (proj.ok && proj.sy >= 168) {
+            placeTag(
+              boss.x / TILE_SIZE,
+              headY,
+              boss.y / TILE_SIZE,
+              `<div class="wov-cast-title">${cast.title}</div><div class="wov-cast-bar"><div class="wov-cast-fill" style="width:${Math.round(cast.progress * 100)}%"></div></div>`,
+              `boss-cast tone-${cast.tone}`
+            );
+          }
+        }
+      }
       for (const e of sim.enemies) {
         if (e.hp <= 0 || e.isBoss) continue;
         const wx = e.x / TILE_SIZE;
@@ -992,6 +1472,73 @@ export class VoxelVfxSystem {
     }
   }
 
+  private resolveBossCastBadge(
+    boss: EnemyEntity,
+    sim: GameSimulation
+  ): { title: string; progress: number; tone: 'danger' | 'safe' | 'summon' } | null {
+    if (boss.staggerTimer > 0) return null;
+    const st = boss.aiState;
+    if (st === 'ink_wave_windup') {
+      return {
+        title: '全屏墨浪 · 躲入青色扇区！',
+        progress: Math.max(0, Math.min(1, 1 - boss.aiSubTimer / 1.05)),
+        tone: 'safe',
+      };
+    }
+    if (st === 'ink_wave_second') {
+      return {
+        title: '二段墨浪 · 安全区已旋转！',
+        progress: Math.max(0, Math.min(1, 1 - boss.aiSubTimer / 0.55)),
+        tone: 'safe',
+      };
+    }
+    if (st === 'ink_burst_windup') {
+      return {
+        title: boss.aiSubTimer <= 0.28 ? '墨弹三连 · 锁定！快侧移' : '墨弹三连 · 蓄力瞄准',
+        progress: Math.max(0, Math.min(1, 1 - boss.aiSubTimer / 0.85)),
+        tone: 'danger',
+      };
+    }
+    if (st === 'catalog_ink_windup') {
+      return {
+        title: '高能墨弹 · 避开射线',
+        progress: Math.max(0, Math.min(1, 1 - boss.aiSubTimer / 0.85)),
+        tone: 'danger',
+      };
+    }
+    if (st === 'whirlwind_windup') {
+      return {
+        title: '纸页旋风 · 360° 弹幕爆发',
+        progress: Math.max(0, Math.min(1, 1 - boss.aiSubTimer / 0.85)),
+        tone: 'danger',
+      };
+    }
+    if (st === 'strike_windup') {
+      return {
+        title: '目录重击 · 离开红圈',
+        progress: Math.max(0, Math.min(1, 1 - boss.aiSubTimer / 0.85)),
+        tone: 'danger',
+      };
+    }
+    if (st === 'summon_windup') {
+      return {
+        title: '召唤仪式 · 即将唤出随从',
+        progress: Math.max(0, Math.min(1, 1 - boss.aiSubTimer / 0.9)),
+        tone: 'summon',
+      };
+    }
+    // Page-Blade falling zones spawned while Grimoire is in idle
+    const bladeZone = sim.zones.find((z) => z.kind === 'enemy_bomb' && z.source?.includes('书页刀刃'));
+    if (bladeZone) {
+      return {
+        title: '书页刀刃 · 躲避落点红圈',
+        progress: Math.max(0, Math.min(1, 1 - bladeZone.life / Math.max(0.05, bladeZone.maxLife))),
+        tone: 'danger',
+      };
+    }
+    return null;
+  }
+
   dispose(): void {
     this.clearWorld();
     this.particles.dispose();
@@ -1010,7 +1557,14 @@ export class VoxelVfxSystem {
     for (const mesh of this.telegraphPool) mesh.material.dispose();
     this.telegraphPool.length = 0;
     this.safeSectorGeo.dispose();
+    this.dangerSectorGeo.dispose();
     this.telegraphRingGeo.dispose();
+    this.telegraphThickRingGeo.dispose();
     this.telegraphFillGeo.dispose();
+    this.telegraphDecalGeo.dispose();
+    this.telegraphLaneGeo.dispose();
+    this.telegraphPillarGeo.dispose();
+    this.dangerLaneTex.dispose();
+    this.safeLaneTex.dispose();
   }
 }

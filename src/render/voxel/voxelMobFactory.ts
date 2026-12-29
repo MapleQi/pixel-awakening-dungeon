@@ -7,7 +7,12 @@ import npcMentorSkinUrl from '../../assets/skins/npc_mentor.png';
 import npcMerchantSkinUrl from '../../assets/skins/npc_merchant.png';
 import { loadImageFromUrl, MinecraftSkinBundle, parseMinecraftSkin } from './mcSkinLoader';
 import { buildMergedSculpt, SculptPart } from './voxelOpt';
-import { createBookshelfMaterial, createCrateMaterial, makeMaterialFromGrid } from './voxelTextures';
+import {
+  createBookshelfMaterial,
+  createCrateMaterial,
+  createNetherVortexTexture,
+  makeMaterialFromGrid,
+} from './voxelTextures';
 
 /**
  * Exhaustive manifest of all 3D Voxel Entity Keys implemented by this factory.
@@ -390,44 +395,276 @@ function buildHumanoidNpc(opts: {
 
 function buildPortalDungeon(): VoxelRigHandle {
   const root = new THREE.Group();
-  const arch = buildMergedSculpt([
-    { geo: new THREE.BoxGeometry(2.6, 0.24, 1.3), mat: MATS.stone, pos: [0, 0.12, 0] },
-    { geo: new THREE.BoxGeometry(0.42, 2.45, 0.52), mat: MATS.darkStone, pos: [-1.05, 1.35, 0] },
-    { geo: new THREE.BoxGeometry(0.42, 2.45, 0.52), mat: MATS.darkStone, pos: [1.05, 1.35, 0] },
-    { geo: new THREE.BoxGeometry(2.75, 0.44, 0.62), mat: MATS.stone, pos: [0, 2.62, 0] },
-    { geo: new THREE.BoxGeometry(2.9, 0.16, 0.68), mat: MATS.gold, pos: [0, 2.86, 0] },
-    { geo: new THREE.OctahedronGeometry(0.22, 0), mat: MATS.cyanGlow, pos: [0, 3.12, 0] },
-  ]);
-  root.add(arch);
 
-  const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.06, 6, 20), MATS.cyanGlow);
-  ringA.position.set(0, 1.45, 0);
-  const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 16), MATS.violetGlow);
-  ringB.position.set(0, 1.45, 0);
-  const core = new THREE.Mesh(
-    new THREE.CircleGeometry(0.72, 20),
+  // Deluxe Royal Alabaster, Lapis & Burnished Gold Portal Frame (Minecraft Nether Portal silhouette, ZERO dark/black frame!)
+  const ivory = 0xf4ead2;
+  const sandstone = 0xdec89f;
+  const lapis = 0x2d4882;
+  const lapisHi = 0x4163ad;
+  const brass = 0xc88d32;
+  const gold = 0xf2c657;
+  const goldHi = 0xffe48c;
+  const crimson = 0x8b2434;
+  const amethyst = 0xc084fc;
+  const orchid = 0xe879f9;
+  const starCyan = 0x7dd3fc;
+
+  const frame = part('portal_dungeon.frame', (b) => {
+    // 1. Grand 3-tier ceremonial marble & lapis stepped dais
+    b.box(ivory, 0, 0.07, 0.04, 3.92, 0.14, 1.78)
+      .box(gold, 0, 0.145, 0.04, 3.98, 0.032, 1.84)
+      .box(lapis, 0, 0.22, 0.0, 3.44, 0.14, 1.34)
+      .box(gold, 0, 0.295, 0.0, 3.5, 0.03, 1.4)
+      .box(ivory, 0, 0.34, 0.0, 2.98, 0.09, 1.02)
+      // Front ceremonial landing step connecting to crimson runner
+      .box(ivory, 0, 0.055, 1.06, 2.28, 0.11, 0.44)
+      .box(crimson, 0, 0.115, 1.04, 1.72, 0.025, 0.38)
+      .box(gold, 0, 0.118, 1.24, 1.86, 0.03, 0.05);
+
+    for (const s of [-1, 1]) {
+      // Corner dais plinth caps
+      b.box(sandstone, s * 1.82, 0.22, 0.72, 0.34, 0.28, 0.34)
+        .box(gold, s * 1.82, 0.37, 0.72, 0.4, 0.06, 0.4)
+        .box(lapisHi, s * 1.82, 0.45, 0.72, 0.2, 0.12, 0.2);
+
+      // 2. Twin ornate marble, lapis & gold filigree columns (x = ±1.30)
+      const px = s * 1.3;
+      // Stepped column base
+      b.box(ivory, px, 0.52, 0, 0.68, 0.36, 0.76)
+        .box(gold, px, 0.71, 0, 0.74, 0.07, 0.82)
+        .box(brass, px, 0.38, 0.39, 0.36, 0.18, 0.08);
+      // Fluted ivory main shaft with royal lapis inlay panels
+      b.box(ivory, px, 1.86, 0, 0.52, 2.24, 0.58)
+        .box(lapis, px, 1.86, 0.285, 0.28, 2.02, 0.05)
+        .box(lapis, px, 1.86, -0.285, 0.28, 2.02, 0.05)
+        .box(sandstone, px + s * 0.26, 1.86, 0, 0.08, 2.12, 0.36);
+      // 3 ornate horizontal brass/gold filigree collar bands
+      for (const y of [1.14, 1.86, 2.58]) {
+        b.box(gold, px, y, 0, 0.62, 0.08, 0.68)
+          .box(brass, px, y - 0.06, 0, 0.58, 0.04, 0.64);
+      }
+      // Sculpted flaring golden capital
+      b.box(ivory, px, 3.04, 0, 0.68, 0.24, 0.74)
+        .box(gold, px, 3.17, 0, 0.78, 0.08, 0.84)
+        .box(goldHi, px + s * 0.38, 3.24, 0, 0.18, 0.22, 0.42, -s * 0.24);
+
+      // Cantilevered gilded side sconce brackets (cradling floating crystals)
+      b.box(brass, s * 1.66, 1.54, 0.06, 0.34, 0.1, 0.16)
+        .box(gold, s * 1.78, 1.64, 0.06, 0.24, 0.12, 0.24)
+        .box(brass, s * 1.6, 1.42, 0.06, 0.18, 0.22, 0.12, s * 0.45);
+
+      // Upturned gilded crown wing-scrolls atop outer corners
+      b.box(gold, s * 1.66, 3.58, 0, 0.26, 0.46, 0.32, -s * 0.22)
+        .box(goldHi, s * 1.76, 3.84, 0, 0.16, 0.24, 0.22, -s * 0.34);
+    }
+
+    // 3. Grand Royal Entablature / Crown Architrave (y = 3.20..3.64)
+    b.box(ivory, 0, 3.34, 0, 3.38, 0.28, 0.7)
+      .box(lapis, 0, 3.34, 0.345, 2.64, 0.17, 0.05)
+      .box(lapis, 0, 3.34, -0.345, 2.64, 0.17, 0.05)
+      .box(gold, 0, 3.51, 0, 3.56, 0.09, 0.78)
+      .box(ivory, 0, 3.63, 0, 2.74, 0.16, 0.56)
+      .box(goldHi, 0, 3.73, 0, 2.86, 0.06, 0.62);
+
+    // Gilded dentil blocks across the frieze
+    for (let i = -5; i <= 5; i++) {
+      b.box(i % 2 === 0 ? goldHi : brass, i * 0.26, 3.22, 0.36, 0.11, 0.09, 0.07);
+    }
+
+    // Central Royal Keystone Crest & Twin Golden Crown Wings
+    b.box(gold, 0, 3.38, 0.39, 0.54, 0.54, 0.14, Math.PI * 0.25)
+      .box(lapisHi, 0, 3.38, 0.45, 0.34, 0.34, 0.08, Math.PI * 0.25);
+    for (const s of [-1, 1]) {
+      b.box(gold, s * 0.62, 3.86, 0, 0.56, 0.12, 0.16, s * 0.28)
+        .box(goldHi, s * 0.94, 4.02, 0, 0.38, 0.09, 0.14, s * 0.48);
+    }
+  });
+
+  // Glowing inlaid runes & crystal accents baked cleanly into one unlit mesh
+  const runes = part(
+    'portal_dungeon.runes',
+    (b) => {
+      // Threshold sill glowing rune line
+      b.box(amethyst, 0, 0.395, 0.36, 2.08, 0.03, 0.08);
+      for (const s of [-1, 1]) {
+        // Luminous amethyst-starlight vertical rune channels lining inner faces of pillars
+        b.box(amethyst, s * 1.03, 1.76, 0, 0.05, 2.58, 0.16);
+        for (const y of [0.85, 1.48, 2.12, 2.72]) {
+          b.box(starCyan, s * 1.3, y, 0.32, 0.13, 0.13, 0.05, Math.PI * 0.25);
+        }
+        // Dais corner amethyst studs
+        b.box(orchid, s * 1.82, 0.56, 0.72, 0.12, 0.12, 0.12, Math.PI * 0.25);
+      }
+      // Upper arch inner glow strip + keystone star jewel
+      b.box(orchid, 0, 3.17, 0, 2.12, 0.05, 0.16)
+        .box(starCyan, 0, 3.38, 0.5, 0.18, 0.18, 0.06, Math.PI * 0.25);
+    },
+    true
+  );
+  root.add(frame, runes);
+
+  // 4. Multi-Layer Minecraft Nether Portal Swirling Translucent Energy Curtain (w=2.14, h=2.76)
+  const coreTex = createNetherVortexTexture('core');
+  coreTex.repeat.set(1.25, 1.65);
+  const shimmerTexA = createNetherVortexTexture('shimmer');
+  shimmerTexA.repeat.set(1.15, 1.5);
+  const shimmerTexB = createNetherVortexTexture('shimmer');
+  shimmerTexB.repeat.set(1.4, 1.85);
+
+  const curtainGeo = new THREE.PlaneGeometry(2.14, 2.76);
+  const coreMat = new THREE.MeshBasicMaterial({
+    map: coreTex,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const shimmerMatA = new THREE.MeshBasicMaterial({
+    map: shimmerTexA,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const shimmerMatB = new THREE.MeshBasicMaterial({
+    map: shimmerTexB,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+
+  const curtainCore = new THREE.Mesh(curtainGeo, coreMat);
+  curtainCore.position.set(0, 1.76, 0);
+  const curtainFront = new THREE.Mesh(curtainGeo, shimmerMatA);
+  curtainFront.position.set(0, 1.76, 0.09);
+  curtainFront.userData.sharedGeo = true;
+  const curtainBack = new THREE.Mesh(curtainGeo, shimmerMatB);
+  curtainBack.position.set(0, 1.76, -0.09);
+  curtainBack.userData.sharedGeo = true;
+  root.add(curtainCore, curtainFront, curtainBack);
+
+  // 5. Levitating Apex Crown Crystal + Rotating Gilded Astrolabe Halo
+  const crownCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), MATS.violetGlow);
+  crownCrystal.position.set(0, 4.02, 0);
+  const crownHalo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.038, 6, 24), MATS.gold);
+  crownHalo.position.set(0, 4.02, 0);
+  root.add(crownCrystal, crownHalo);
+
+  // 6. Twin Floating Side Crystal Braziers (x = ±1.78, y = 2.02)
+  const sideCrystals: THREE.Mesh[] = [];
+  const sideRings: THREE.Mesh[] = [];
+  for (const s of [-1, 1]) {
+    const sc = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), s < 0 ? MATS.cyanGlow : MATS.violetGlow);
+    sc.position.set(s * 1.78, 2.02, 0.06);
+    const sr = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.024, 6, 16), MATS.gold);
+    sr.position.set(s * 1.78, 2.02, 0.06);
+    sr.rotation.x = Math.PI * 0.42;
+    root.add(sc, sr);
+    sideCrystals.push(sc);
+    sideRings.push(sr);
+  }
+
+  // 7. 20 Authentic Minecraft-Style Drifting Voxel Portal Particles!
+  const pColors = [0xe879f9, 0xa855f7, 0xf5d0fe, 0x7dd3fc, 0xfde68a];
+  const pMats = pColors.map(
+    (hex) =>
+      new THREE.MeshBasicMaterial({
+        color: hex,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      })
+  );
+  const particleGeo = new THREE.BoxGeometry(0.085, 0.085, 0.085);
+  const portalParticles: Array<{
+    mesh: THREE.Mesh;
+    seedX: number;
+    seedY: number;
+    seedZ: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  for (let i = 0; i < 20; i++) {
+    const m = new THREE.Mesh(particleGeo, pMats[i % pMats.length]);
+    m.userData.sharedGeo = true;
+    root.add(m);
+    portalParticles.push({
+      mesh: m,
+      seedX: ((i * 37) % 100) / 100 - 0.5,
+      seedY: ((i * 53) % 100) / 100,
+      seedZ: i % 2 === 0 ? 1 : -1,
+      speed: 0.34 + (i % 5) * 0.09,
+      phase: i * 0.71,
+    });
+  }
+
+  // 8. Soft Violet-Magenta Energy Glow Spill on the Front Marble Steps
+  const floorSpill = new THREE.Mesh(
+    new THREE.CircleGeometry(1.45, 24),
     new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xc084fc,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.24,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
-  core.position.set(0, 1.45, 0);
-  root.add(ringA, ringB, core);
+  floorSpill.rotation.x = -Math.PI * 0.5;
+  floorSpill.position.set(0, 0.16, 0.58);
+  root.add(floorSpill);
 
   return {
     root,
-    shatterColors: [0x38bdf8, 0xc084fc],
-    height: 3.3,
+    shatterColors: [0xc084fc, 0xf2c657, 0xf4ead2, 0x7dd3fc],
+    height: 4.35,
     update: (_dt, time) => {
-      ringA.rotation.z = time * 1.4;
-      ringB.rotation.z = -time * 2.1;
-      ringB.rotation.y = Math.sin(time * 1.6) * 0.4;
-      const sc = 0.94 + Math.sin(time * 3.8) * 0.06;
-      core.scale.set(sc, sc, 1);
+      // Counter-scrolling Minecraft Nether Portal vortex curtains!
+      coreTex.offset.set(time * 0.065, -time * 0.14);
+      shimmerTexA.offset.set(-time * 0.11, time * 0.19);
+      shimmerTexB.offset.set(time * 0.09, time * 0.12);
+      shimmerMatA.opacity = 0.5 + Math.sin(time * 3.4) * 0.14;
+      shimmerMatB.opacity = 0.36 + Math.cos(time * 2.7) * 0.12;
+
+      // Apex crown crystal & astrolabe halo
+      crownCrystal.position.y = 4.02 + Math.sin(time * 2.8) * 0.08;
+      crownCrystal.rotation.y = time * 1.4;
+      crownHalo.position.y = crownCrystal.position.y;
+      crownHalo.rotation.y = -time * 1.1;
+      crownHalo.rotation.x = Math.sin(time * 1.5) * 0.32;
+
+      // Twin floating side crystals
+      for (let i = 0; i < sideCrystals.length; i++) {
+        const dir = i === 0 ? 1 : -1;
+        sideCrystals[i].position.y = 2.02 + Math.sin(time * 3.2 + i * Math.PI) * 0.07;
+        sideCrystals[i].rotation.y = time * 2.0 * dir;
+        sideRings[i].position.y = sideCrystals[i].position.y;
+        sideRings[i].rotation.z = time * 1.8 * dir;
+      }
+
+      // Drifting Minecraft Nether Portal voxel motes
+      for (const pp of portalParticles) {
+        const cycle = (time * pp.speed + pp.seedY) % 1;
+        const arc = Math.sin(cycle * Math.PI);
+        const x = pp.seedX * 1.92 + Math.sin(time * 2.1 + pp.phase) * 0.18;
+        const y = 0.48 + cycle * 2.55;
+        const z = pp.seedZ * (0.12 + arc * 0.68);
+        pp.mesh.position.set(x, y, z);
+        pp.mesh.rotation.set(time * 2 + pp.phase, time * 2.5, 0);
+        const sc = Math.max(0.01, arc * (0.75 + 0.35 * Math.sin(time * 6 + pp.phase)));
+        pp.mesh.scale.setScalar(sc);
+      }
+
+      const spillScale = 0.94 + Math.sin(time * 3.2) * 0.07;
+      floorSpill.scale.set(spillScale, spillScale * 0.72, 1);
     },
   };
 }

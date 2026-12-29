@@ -140,7 +140,9 @@ export function stepZones(ctx: SimContext, dt: number): void {
     z.life -= dt;
     if (z.life <= 0) {
       if (z.kind === 'enemy_bomb') {
-        ctx.emit({ type: 'ring', x: z.x, y: z.y, radius: z.radius, color: 0xf43f5e, life: 0.25 });
+        ctx.emit({ type: 'ring', x: z.x, y: z.y, radius: z.radius, color: 0xf43f5e, life: 0.28 });
+        ctx.emit({ type: 'burst', x: z.x, y: z.y, color: 0xff6b4a, count: 16, speed: 175 });
+        ctx.emit({ type: 'shake', mag: 4.2 });
         ctx.emit({ type: 'sfx', name: 'explosion' });
         if (dist(z.x, z.y, ctx.player.x, ctx.player.y) <= z.radius + ctx.player.radius * 0.55) {
           damagePlayer(ctx, z.damage, z.source);

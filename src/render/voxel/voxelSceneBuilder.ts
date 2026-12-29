@@ -226,9 +226,8 @@ export function buildTownVoxelWorld(town: GeneratedTown): BuiltVoxelWorld {
   for (const prop of town.def.decorProps) {
     const h = createVoxelEntityRig(prop.spriteKey);
     h.root.position.set(prop.tileX, 0, prop.tileY);
-    if (prop.spriteKey === 'prop_forge_hearth') h.root.rotation.y = Math.PI * 0.45;
-    else if (prop.spriteKey === 'prop_stall') h.root.rotation.y = -Math.PI * 0.45;
-    else if (prop.spriteKey === 'prop_weapon_rack' && prop.tileX > 22) h.root.rotation.y = -Math.PI * 0.5;
+    if (prop.spriteKey === 'prop_forge_hearth') h.root.rotation.y = Math.PI * 0.5;
+    else if (prop.spriteKey === 'prop_stall') h.root.rotation.y = -Math.PI * 0.5;
     root.add(h.root);
     animatedHandles.push(h);
   }
@@ -237,16 +236,17 @@ export function buildTownVoxelWorld(town: GeneratedTown): BuiltVoxelWorld {
   for (const npc of town.npcs) {
     const h = createVoxelEntityRig(npc.spriteKey);
     h.root.position.set(npc.tileX, 0, npc.tileY);
-    // Face cleanly toward the center plaza
-    if (npc.tileX < 10) h.root.rotation.y = 0.65;
-    else if (npc.tileX > 18) h.root.rotation.y = -0.65;
-    else if (npc.tileY > 12) h.root.rotation.y = Math.PI;
+    // Face cleanly toward the center plaza symmetrically
+    if (npc.id === 'portal_dungeon') h.root.rotation.y = 0;
+    else if (npc.id === 'portal_tower') h.root.rotation.y = Math.PI;
+    else if (npc.tileX < 12) h.root.rotation.y = 0.5;
+    else if (npc.tileX > 16) h.root.rotation.y = -0.5;
     root.add(h.root);
     animatedHandles.push(h);
 
-    const ringRadius = npc.id.startsWith('portal') ? 1.45 : 0.92;
+    const ringRadius = npc.id === 'portal_dungeon' ? 1.95 : npc.id.startsWith('portal') ? 1.55 : 0.96;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(ringRadius - 0.1, ringRadius, 24),
+      new THREE.RingGeometry(ringRadius - 0.1, ringRadius, 28),
       new THREE.MeshBasicMaterial({
         color: npc.glowColor,
         transparent: true,

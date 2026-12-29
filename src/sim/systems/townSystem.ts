@@ -37,12 +37,13 @@ export function stepTown(ctx: SimContext, dt: number, input: InputState): void {
   stepPet(ctx, dt);
 
   let closest: TownNpcDef | null = null;
-  let bestD = 92;
+  let bestD = Infinity;
   for (const npc of ctx.town.npcs) {
-    const nx = (npc.tileX + 0.5) * TILE_SIZE;
-    const ny = (npc.tileY + 0.5) * TILE_SIZE;
+    const nx = npc.tileX * TILE_SIZE;
+    const ny = npc.tileY * TILE_SIZE;
+    const reach = npc.id.startsWith('portal') ? 116 : 92;
     const d = dist(p.x, p.y, nx, ny);
-    if (d < bestD) {
+    if (d < reach && d < bestD) {
       bestD = d;
       closest = npc;
     }

@@ -23,14 +23,22 @@ export function addGalleryWall(root: THREE.Group, grid: TileGrid, academy: boole
       const p: Site = [x+0.5,0,z+0.5];
       if (surface(x,z+1)) {
         capitals.push(p);
-        if (run%5 === 0) pilasters.push(p);
-        if (run%5 === 2 && surface(x+1,z+1) && grid.get(x+1,z) === TileType.WALL) windows.push(p);
+        if (!academy) {
+          if (run%5 === 0) pilasters.push(p);
+          if (run%5 === 2 && surface(x+1,z+1) && grid.get(x+1,z) === TileType.WALL) windows.push(p);
+        }
         run++;
       } else {
         if (grid.get(x,z-1) === TileType.FLOOR) low.push(p);
         run = 0;
       }
     }
+  }
+  if (academy) {
+    // Perfectly symmetric north wall pilasters & stained-glass lancets around hall centerline (cols / 2 = 14.0)
+    const wallZ = 1.5;
+    for (const px of [2.5, 7.5, 11.15, 16.85, 20.5, 25.5]) pilasters.push([px, 0, wallZ]);
+    for (const wx of [4.3, 9.3, 18.7, 23.7]) windows.push([wx, 0, wallZ]);
   }
   repeatDetail(root, new Inlay().box(walnut,0,2.26,0,1,0.28,1.08)
     .box(brass,0,2.32,0,1,0.034,1.117).box(cedar,0,2.464,0,1,0.142,1.2)

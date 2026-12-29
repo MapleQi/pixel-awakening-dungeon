@@ -797,11 +797,18 @@ export class GameSimulation implements AIHost, SimContext {
   }
 
   spawnEnemyBombZone(x: number, y: number, radius: number, delaySec: number, damage: number, source?: string): void {
-    this.zones.push({ kind: 'enemy_bomb', source, x, y, radius, life: delaySec, maxLife: delaySec, damage });
+    this.zones.push({ kind: 'enemy_bomb', style: 'impact', source, x, y, radius, life: delaySec, maxLife: delaySec, damage });
   }
 
-  spawnBossTelegraphZone(x: number, y: number, radius: number, delaySec: number): void {
-    this.zones.push({ kind: 'boss_telegraph', x, y, radius, life: delaySec, maxLife: delaySec, damage: 0 });
+  spawnBossTelegraphZone(
+    x: number,
+    y: number,
+    radius: number,
+    delaySec: number,
+    style: 'impact' | 'summon' | 'whirlwind' | 'aim_burst' | 'ink_wave' = 'impact',
+    angle?: number
+  ): void {
+    this.zones.push({ kind: 'boss_telegraph', style, angle, x, y, radius, life: delaySec, maxLife: delaySec, damage: 0 });
   }
 
   spawnMinionNear(roomId: number, defId: string, anchorX: number, anchorY: number): void {

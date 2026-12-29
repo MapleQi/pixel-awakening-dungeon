@@ -482,6 +482,327 @@ export function createCrateMaterial(): THREE.MeshStandardMaterial {
 }
 
 /**
+ * Seamless tiling 32x32 pixel-art Minecraft Nether Portal swirling vortex texture.
+ * Quantized spiral whorls wrap cleanly across UV boundaries so scrolling has zero seams.
+ */
+export function createNetherVortexTexture(variant: 'core' | 'shimmer'): THREE.CanvasTexture {
+  const cacheKey = `nether_vortex_${variant}_v1`;
+  const existing = textureCache.get(cacheKey);
+  if (existing) {
+    const clone = existing.clone();
+    clone.needsUpdate = true;
+    return clone;
+  }
+
+  const size = 32;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  // Authentic Minecraft Nether Portal purple/magenta palette + royal starlight accents
+  const coreStops: Array<[number, number, number, number]> = [
+    [54, 14, 108, 218],   // deep indigo-violet
+    [88, 28, 152, 224],   // royal nether purple
+    [134, 42, 204, 232],  // vivid amethyst
+    [182, 58, 238, 240],  // luminous orchid-magenta
+    [224, 118, 255, 246], // bright vortex filament
+    [248, 214, 255, 252], // glowing starlight core
+  ];
+
+  const TAU = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      // Domain-warped periodic swirling field (100% seamless tiling!)
+      const warpX = Math.sin(TAU * (u * 2 + v)) * 0.22 + Math.cos(TAU * (v * 2 - u)) * 0.14;
+      const warpY = Math.cos(TAU * (v * 2 + u)) * 0.22 - Math.sin(TAU * (u * 2 - v)) * 0.14;
+      const wu = u + warpX;
+      const wv = v + warpY;
+
+      const swirl1 = Math.sin(TAU * (wu * 2 + wv * 2)) * 0.5 + 0.5;
+      const swirl2 = Math.cos(TAU * (wu * 3 - wv * 2 + swirl1 * 0.65)) * 0.5 + 0.5;
+      const ripple = Math.sin(TAU * (wu - wv * 3 + swirl2 * 0.5)) * 0.5 + 0.5;
+      const val = swirl1 * 0.44 + swirl2 * 0.36 + ripple * 0.2;
+
+      const hash = ((x * 73856093) ^ (y * 19349663)) & 31;
+      const idx = (y * size + x) * 4;
+
+      if (variant === 'core') {
+        const band = Math.min(coreStops.length - 1, Math.floor(val * coreStops.length));
+        const [r, g, b, a] = coreStops[band];
+        // Subtle twinkling starlight & gold pixel glints inside vortex peaks
+        if (val > 0.84 && hash === 0) {
+          data[idx] = 254;
+          data[idx + 1] = 240;
+          data[idx + 2] = 178;
+          data[idx + 3] = 255;
+        } else if (val > 0.78 && hash === 7) {
+          data[idx] = 165;
+          data[idx + 1] = 243;
+          data[idx + 2] = 252;
+          data[idx + 3] = 250;
+        } else {
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = a;
+        }
+      } else {
+        // Additive shimmer ribbons + sparkling diamond motes
+        if (val > 0.72) {
+          const hot = val > 0.85;
+          data[idx] = hot ? 255 : 226;
+          data[idx + 1] = hot ? 226 : 124;
+          data[idx + 2] = 255;
+          data[idx + 3] = hot ? 235 : 155;
+        } else if (val > 0.56) {
+          data[idx] = 168;
+          data[idx + 1] = 85;
+          data[idx + 2] = 247;
+          data[idx + 3] = 90;
+        } else if (hash === 3 && val > 0.34) {
+          data[idx] = 253;
+          data[idx + 1] = 230;
+          data[idx + 2] = 138;
+          data[idx + 3] = 185;
+        } else {
+          data[idx] = 0;
+          data[idx + 1] = 0;
+          data[idx + 2] = 0;
+          data[idx + 3] = 0;
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  textureCache.set(cacheKey, tex);
+  const clone = tex.clone();
+  clone.needsUpdate = true;
+  return clone;
+}
+
+/**
+ * High-contrast procedural ground reticle textures for Boss & Elite combat telegraphs.
+ */
+export function createTelegraphReticleTexture(kind: 'impact' | 'summon' | 'whirlwind'): THREE.CanvasTexture {
+  const cacheKey = `telegraph_reticle_${kind}_v1`;
+  const existing = textureCache.get(cacheKey);
+  if (existing) return existing;
+
+  const size = 128;
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const rMax = size * 0.47;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  if (kind === 'impact') {
+    // Crimson radial danger body + crisp double border + 16 perimeter caution ticks + 4 cardinal chevrons
+    const grad = ctx.createRadialGradient(cx, cy, rMax * 0.12, cx, cy, rMax);
+    grad.addColorStop(0, 'rgba(255, 68, 56, 0.14)');
+    grad.addColorStop(0.72, 'rgba(235, 38, 42, 0.28)');
+    grad.addColorStop(0.92, 'rgba(255, 110, 74, 0.62)');
+    grad.addColorStop(1, 'rgba(255, 224, 150, 0.95)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMax, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer double ring
+    ctx.strokeStyle = 'rgba(255, 232, 178, 0.96)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMax - 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 72, 62, 0.92)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMax * 0.82, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 16 perimeter hazard ticks
+    ctx.strokeStyle = 'rgba(255, 224, 160, 0.88)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const inner = i % 4 === 0 ? rMax * 0.64 : rMax * 0.82;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      ctx.lineTo(cx + Math.cos(a) * (rMax - 2), cy + Math.sin(a) * (rMax - 2));
+      ctx.stroke();
+    }
+
+    // Center target crosshair diamond
+    ctx.strokeStyle = 'rgba(255, 240, 196, 0.9)';
+    ctx.lineWidth = 2;
+    const d = rMax * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - d);
+    ctx.lineTo(cx + d, cy);
+    ctx.lineTo(cx, cy + d);
+    ctx.lineTo(cx - d, cy);
+    ctx.closePath();
+    ctx.stroke();
+  } else if (kind === 'summon') {
+    // Arcane royal-violet 8-pointed summoning sigil (unmistakably NOT a red damage zone!)
+    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rMax);
+    grad.addColorStop(0, 'rgba(192, 132, 252, 0.42)');
+    grad.addColorStop(0.68, 'rgba(139, 92, 246, 0.22)');
+    grad.addColorStop(1, 'rgba(216, 180, 254, 0.72)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMax, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(233, 213, 255, 0.96)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMax - 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMax * 0.78, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Two rotated inscribed squares forming an 8-point ritual star
+    for (const rot of [0, Math.PI * 0.25]) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      const s = rMax * 0.76 * Math.SQRT1_2;
+      ctx.strokeStyle = 'rgba(245, 208, 254, 0.92)';
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(-s, -s, s * 2, s * 2);
+      ctx.restore();
+    }
+  } else {
+    // Whirlwind 360° barrage sigil: amber-crimson swirling arcs + 14 radial launch spikes
+    const grad = ctx.createRadialGradient(cx, cy, rMax * 0.14, cx, cy, rMax);
+    grad.addColorStop(0, 'rgba(251, 191, 36, 0.12)');
+    grad.addColorStop(0.65, 'rgba(249, 115, 22, 0.28)');
+    grad.addColorStop(1, 'rgba(255, 92, 64, 0.76)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rMax, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Swirling wind rings
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+    ctx.lineWidth = 3;
+    for (let k = 0; k < 4; k++) {
+      const a0 = k * Math.PI * 0.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rMax - 2.5, a0, a0 + Math.PI * 0.36);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rMax * 0.66, a0 + 0.3, a0 + 0.3 + Math.PI * 0.34);
+      ctx.stroke();
+    }
+
+    // 14 outward dart arrows showing 360° projectile burst
+    ctx.fillStyle = 'rgba(255, 238, 178, 0.95)';
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(cx + Math.cos(a) * (rMax * 0.84), cy + Math.sin(a) * (rMax * 0.84));
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(7, 0);
+      ctx.lineTo(-4, -4);
+      ctx.lineTo(-4, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  textureCache.set(cacheKey, tex);
+  return tex;
+}
+
+/**
+ * Scrolling directional chevron lane texture (+U points outward along bullet / safe-corridor vector).
+ */
+export function createTelegraphLaneTexture(variant: 'danger' | 'safe'): THREE.CanvasTexture {
+  const cacheKey = `telegraph_lane_${variant}_v1`;
+  const existing = textureCache.get(cacheKey);
+  if (existing) {
+    const clone = existing.clone();
+    clone.needsUpdate = true;
+    return clone;
+  }
+
+  const w = 128;
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  const isSafe = variant === 'safe';
+  // Soft center body fill
+  const bodyGrad = ctx.createLinearGradient(0, 0, 0, h);
+  if (isSafe) {
+    bodyGrad.addColorStop(0, 'rgba(110, 255, 224, 0.0)');
+    bodyGrad.addColorStop(0.25, 'rgba(45, 212, 191, 0.22)');
+    bodyGrad.addColorStop(0.5, 'rgba(110, 255, 224, 0.36)');
+    bodyGrad.addColorStop(0.75, 'rgba(45, 212, 191, 0.22)');
+    bodyGrad.addColorStop(1, 'rgba(110, 255, 224, 0.0)');
+  } else {
+    bodyGrad.addColorStop(0, 'rgba(255, 232, 166, 0.95)');
+    bodyGrad.addColorStop(0.11, 'rgba(255, 68, 56, 0.56)');
+    bodyGrad.addColorStop(0.5, 'rgba(255, 58, 52, 0.26)');
+    bodyGrad.addColorStop(0.89, 'rgba(255, 68, 56, 0.56)');
+    bodyGrad.addColorStop(1, 'rgba(255, 232, 166, 0.95)');
+  }
+  ctx.fillStyle = bodyGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Forward-pointing repeating chevrons (>>> along +X)
+  ctx.strokeStyle = isSafe ? 'rgba(220, 255, 246, 0.96)' : 'rgba(255, 236, 178, 0.94)';
+  ctx.lineWidth = isSafe ? 5 : 4;
+  ctx.lineCap = 'square';
+  for (const ox of [24, 88]) {
+    ctx.beginPath();
+    ctx.moveTo(ox - 16, h * 0.22);
+    ctx.lineTo(ox + 10, h * 0.5);
+    ctx.lineTo(ox - 16, h * 0.78);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  textureCache.set(cacheKey, tex);
+  const clone = tex.clone();
+  clone.needsUpdate = true;
+  return clone;
+}
+
+/**
  * Local-space (`vLocalPos`) animated Minecraft Dungeons enchantment glint shader!
  * Because it samples weapon-local geometry coords, running/dashing NEVER speeds up the glint!
  */

@@ -55,9 +55,13 @@ export interface EnemyProjectile extends Poolable {
   life: number;
 }
 
+export type TelegraphStyle = 'impact' | 'summon' | 'whirlwind' | 'aim_burst' | 'ink_wave';
+
 export interface ZoneEntity {
   source?: string;
   kind: 'enemy_bomb' | 'boss_telegraph';
+  style?: TelegraphStyle;
+  angle?: number;
   x: number;
   y: number;
   radius: number;
