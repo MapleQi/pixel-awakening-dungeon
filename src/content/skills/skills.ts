@@ -2,11 +2,11 @@ import { ActiveSkillDef, FixedSkillId, RpgSaveProfile, UltimateSkillDef, Ultimat
 import { isChapterCleared } from '../../sim/rpg/conditionEngine';
 
 /**
- * Chapter Skill Damage Scaling: ×1.8 per chapter (Ch.1 = 1.0x, Ch.2 = 1.8x, Ch.3 = 3.24x ...).
+ * Chapter Skill Damage Scaling: ×2.2 per chapter (Ch.1 = 1.0x, Ch.2 = 2.2x, Ch.3 = 4.84x ...).
  * Cooldowns NEVER change with chapter scaling.
  */
 export function getSkillChapterMultiplier(chapterIndex: number): number {
-  return Math.pow(1.8, Math.max(0, Math.floor(chapterIndex) - 1));
+  return Math.pow(2.2, Math.max(0, Math.floor(chapterIndex) - 1));
 }
 
 export const FIXED_SKILLS: Record<FixedSkillId, ActiveSkillDef> = {
@@ -21,7 +21,7 @@ export const FIXED_SKILLS: Record<FixedSkillId, ActiveSkillDef> = {
     cooldown: 8,
     wardBreak: 35,
     unlockHint: '击败第一章第 4 层小 Boss【目录管理员】解锁',
-    desc: '以自身为中心爆发半径 3 米星辉冲击波，造成 80 点基础伤害（随章节 ×1.8 成长）并击退非 Boss 敌人 2 米；冷却 8 秒。',
+    desc: '以自身为中心爆发半径 3 米星辉冲击波，造成 80 点基础伤害（随章节 ×2.2 成长）并击退非 Boss 敌人 2 米；冷却 8 秒。',
   },
   gravity_trap: {
     id: 'gravity_trap',
@@ -33,8 +33,8 @@ export const FIXED_SKILLS: Record<FixedSkillId, ActiveSkillDef> = {
     accentColor: 0xa855f7,
     cooldown: 12,
     wardBreak: 24,
-    unlockHint: '通关第二章解锁',
-    desc: '在前方 4 米处布设持续 3 秒的引力陷阱，持续将周围怪物吸入中心并每秒造成 20 点伤害（随章节 ×1.8 成长）；冷却 12 秒。',
+    unlockHint: '首次进入第二章解锁',
+    desc: '在前方 4 米处布设持续 3 秒的引力陷阱，持续将周围怪物吸入中心并每秒造成 20 点伤害（随章节 ×2.2 成长）；冷却 12 秒。',
   },
   starlight_frenzy: {
     id: 'starlight_frenzy',
@@ -61,7 +61,7 @@ export const ULTIMATE_SKILLS: Record<UltimateSkillId, UltimateSkillDef> = {
     cooldown: 45,
     wardBreak: 75,
     unlockHint: '击败第一章第 8 层大 Boss【未完结古籍魔导书】解锁',
-    desc: '冷却制大招（不攒能量）：召唤星穹光柱降临全屏所有敌人，造成 300 点基础伤害（随章节 ×1.8 成长）；冷却 45 秒。',
+    desc: '冷却制大招（不攒能量）：召唤星穹光柱降临全屏所有敌人，造成 300 点基础伤害（随章节 ×2.2 成长）；冷却 45 秒。',
   },
   meteor_wrath: {
     id: 'meteor_wrath',
@@ -72,7 +72,7 @@ export const ULTIMATE_SKILLS: Record<UltimateSkillId, UltimateSkillDef> = {
     cooldown: 45,
     wardBreak: 85,
     unlockHint: '通关第四章解锁',
-    desc: '冷却制大招（与星穹审判二选一装备）：召唤巨型星陨轰击目标区域，造成 500 点高额范围伤害（随章节 ×1.8 成长）并留下燃烧地面 3 秒；冷却 45 秒。',
+    desc: '冷却制大招（与星穹审判二选一装备）：召唤巨型星陨轰击目标区域，造成 500 点高额范围伤害（随章节 ×2.2 成长）并留下燃烧地面 3 秒；冷却 45 秒。',
   },
 };
 
@@ -92,10 +92,10 @@ export function isFixedSkillUnlocked(profile: RpgSaveProfile, id: FixedSkillId):
     return (profile.stats.miniBossKills ?? 0) > 0 || (profile.ch1MaxClearedFloor ?? 0) >= 4;
   }
   if (id === 'gravity_trap') {
-    return isChapterCleared(profile, 2);
+    return profile.enteredCh2;
   }
   if (id === 'starlight_frenzy') {
-    return isChapterCleared(profile, 4);
+    return false;
   }
   return false;
 }
@@ -105,7 +105,7 @@ export function isUltimateSkillUnlocked(profile: RpgSaveProfile, id: UltimateSki
     return (profile.stats.bossKills ?? 0) > 0 || (profile.ch1MaxClearedFloor ?? 0) >= 8 || isChapterCleared(profile, 1);
   }
   if (id === 'meteor_wrath') {
-    return isChapterCleared(profile, 4);
+    return false;
   }
   return false;
 }

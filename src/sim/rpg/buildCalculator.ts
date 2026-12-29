@@ -35,7 +35,7 @@ function resolveHeroVisualLoadout(profile: RpgSaveProfile, weaponArchetype: Weap
   const wpnTpl = wpnItem ? getItemTemplate(wpnItem.templateId) : null;
   const bodyTpl = bodyItem ? getItemTemplate(bodyItem.templateId) : null;
 
-  const paletteId: HeroPaletteId = (bodyTpl?.tier ?? 1) >= 2 ? 'librarian' : 'academy_default';
+  const paletteId: HeroPaletteId = (bodyTpl?.tier ?? 1) >= 3 ? 'alchemist' : (bodyTpl?.tier ?? 1) >= 2 ? 'librarian' : 'academy_default';
   const weaponTier = wpnTpl?.tier ?? 1;
   const weaponEnhance = wpnItem?.enhanceLevel ?? 0;
   const weaponAccentColor = ARCHETYPE_COLORS[weaponArchetype];
@@ -68,34 +68,27 @@ function resolveHeroVisualLoadout(profile: RpgSaveProfile, weaponArchetype: Weap
  *   - Enhancement (+5%/level) scales BOTH dual stats together cleanly
  *   - 3 dual-stat gems (red / blue / green), 1 socket per gear (6 total)
  */
-export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
+export function computeCharacterBuild(profile: RpgSaveProfile, enemyTier = profile.enteredCh2 ? 2 : 1): BuildSummary {
   const pipe = new StatPipeline({ ...BASE_HERO.baseStats });
-
-  // 1. Modest level scaling (Lv.1 adds 0 so baseline is exact!)
-  const lvlBonus = Math.max(0, profile.level - 1);
-  if (lvlBonus > 0) {
-    pipe.addModifier({ id: 'lvl_hp', sourceId: 'level', stat: 'maxHp', kind: 'flat', value: lvlBonus * 5 });
-    pipe.addModifier({ id: 'lvl_arm', sourceId: 'level', stat: 'armor', kind: 'flat', value: lvlBonus * 1 });
-  }
 
   // 2. Allocated attribute points (4 pts per level up; starts at 0 so Lv.1 baseline is exact!)
   const { log, foc, vit, ins } = profile.allocated;
   if (log > 0) {
-    pipe.addModifier({ id: 'attr_log_dmg', sourceId: 'attr', stat: 'damage', kind: 'pct', value: log * 0.01 });
-    pipe.addModifier({ id: 'attr_log_cm', sourceId: 'attr', stat: 'critMult', kind: 'flat', value: log * 0.005 });
+    pipe.addModifier({ id: 'attr_log_dmg', sourceId: 'attr', stat: 'damage', kind: 'pct', value: log * 0.0003 });
+    pipe.addModifier({ id: 'attr_log_cm', sourceId: 'attr', stat: 'critMult', kind: 'flat', value: log * 0.0001 });
   }
   if (foc > 0) {
-    pipe.addModifier({ id: 'attr_foc_as', sourceId: 'attr', stat: 'attackSpeed', kind: 'pct', value: foc * 0.006 });
-    pipe.addModifier({ id: 'attr_foc_cc', sourceId: 'attr', stat: 'critChance', kind: 'flat', value: foc * 0.003 });
-    pipe.addModifier({ id: 'attr_foc_ms', sourceId: 'attr', stat: 'moveSpeed', kind: 'flat', value: foc * 0.8 });
+    pipe.addModifier({ id: 'attr_foc_as', sourceId: 'attr', stat: 'attackSpeed', kind: 'pct', value: foc * 0.00015 });
+    pipe.addModifier({ id: 'attr_foc_cc', sourceId: 'attr', stat: 'critChance', kind: 'flat', value: foc * 0.00008 });
+    pipe.addModifier({ id: 'attr_foc_ms', sourceId: 'attr', stat: 'moveSpeed', kind: 'flat', value: foc * 0.04 });
   }
   if (vit > 0) {
-    pipe.addModifier({ id: 'attr_vit_hp', sourceId: 'attr', stat: 'maxHp', kind: 'flat', value: vit * 8 });
-    pipe.addModifier({ id: 'attr_vit_arm', sourceId: 'attr', stat: 'armor', kind: 'flat', value: vit * 1.5 });
+    pipe.addModifier({ id: 'attr_vit_hp', sourceId: 'attr', stat: 'maxHp', kind: 'flat', value: vit * 0.1 });
+    pipe.addModifier({ id: 'attr_vit_arm', sourceId: 'attr', stat: 'armor', kind: 'flat', value: vit * 0.015 });
   }
   if (ins > 0) {
-    pipe.addModifier({ id: 'attr_ins_dmg', sourceId: 'attr', stat: 'damage', kind: 'pct', value: ins * 0.006 });
-    pipe.addModifier({ id: 'attr_ins_cm', sourceId: 'attr', stat: 'critMult', kind: 'flat', value: ins * 0.005 });
+    pipe.addModifier({ id: 'attr_ins_dmg', sourceId: 'attr', stat: 'damage', kind: 'pct', value: ins * 0.0001 });
+    pipe.addModifier({ id: 'attr_ins_cm', sourceId: 'attr', stat: 'critMult', kind: 'flat', value: ins * 0.00035 });
   }
 
   // 3. 6-Slot Dual-Stat Equipped Gear + +5%/level Enhancement + Dual-Stat Socketed Gems (1 socket/slot)
@@ -146,7 +139,7 @@ export function computeCharacterBuild(profile: RpgSaveProfile): BuildSummary {
   const activeTitle = getTitleDef(profile.activeTitleId);
 
   const stats = pipe.snapshot();
-  const armorDrPreview = computeArmorMitigation(stats.armor, 1);
+  const armorDrPreview = computeArmorMitigation(stats.armor, enemyTier);
   const combatPower = calculateCombatPower(stats, weaponArchetype, armorDrPreview);
   const visualLoadout = resolveHeroVisualLoadout(profile, weaponArchetype);
 

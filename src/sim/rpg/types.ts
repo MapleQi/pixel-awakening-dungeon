@@ -35,10 +35,10 @@ export interface UltimateSkillDef {
 
 export type ConditionExpr =
   | { type: 'always' }
-  | { type: 'clear_floor'; floor: number }
+  | { type: 'clear_floor'; floor: number; chapter?: 1 | 2 }
   | { type: 'clear_chapter'; chapterIndex: number }
   | { type: 'kill_enemies'; count: number }
-  | { type: 'enhance_any'; targetLevel: number }
+  | { type: 'enhance_any'; targetLevel: number; tier?: 2 }
   | { type: 'advance_any'; count: number }
   | { type: 'socket_any'; count: number }
   | { type: 'collect_material'; materialId: string; count: number }
@@ -64,7 +64,7 @@ export interface WeaponAttackDef {
   meleeRadius?: number;
   meleeArc?: number;
   /** Sword flame ignite DOT */
-  burnDmgPerSec?: number;
+  burnRatio?: number;
   burnDurationSec?: number;
   /** Staff windup charge before firing */
   castWindupSec?: number;
@@ -125,7 +125,6 @@ export interface ShopOffer {
   desc: string;
   iconKey: string;
   creditsCost: number;
-  qty?: number;
 }
 
 export interface PetDef {
@@ -169,7 +168,6 @@ export interface QuestDef {
     xp: number;
     petId?: string;
     titleId?: string;
-    potions?: number;
   };
 }
 
@@ -286,6 +284,10 @@ export interface RpgSaveProfile {
   ch1MaxClearedFloor: number;
   /** Unlocked starting floors in Chapter 1: [1], [1,4], [1,4,8] */
   ch1UnlockedStartFloors: number[];
+  ch2MaxClearedFloor: number;
+  ch2UnlockedStartFloors: number[];
+  enteredCh2: boolean;
+  swordArt: 'flame' | 'dual';
   level: number;
   xp: number;
   statPoints: number;
@@ -304,6 +306,7 @@ export interface RpgSaveProfile {
   activeMainQuestId: string;
   completedQuests: string[];
   bountyKills: number;
+  labBountyKills: number;
   clearedChapters: Record<string, boolean>;
   flags?: Record<string, boolean | number>;
   activeUltimateId?: UltimateSkillId;

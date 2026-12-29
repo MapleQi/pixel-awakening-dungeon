@@ -36,7 +36,7 @@ describe('End-to-End Headless Chapter 1 Loop (Starter -> Floors 1..4 -> F4 Extra
 
     sim.startOldLibraryRun(1, 20261228);
     expect(sim.libraryRun?.currentFloor).toBe(1);
-    expect(sim.build.stats.maxHp).toBe(200);
+    expect(sim.build.stats.maxHp).toBe(110);
 
     const clearCurrentFloor = () => {
       const floor = sim.floor!;

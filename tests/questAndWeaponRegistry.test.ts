@@ -7,9 +7,9 @@ import { createFreshRpgProfile } from '../src/platform/saveManager';
 import { claimMainQuestReward, isMainQuestReadyToClaim } from '../src/sim/rpg/progression';
 
 describe('Chapter 1 Questline, Locked Chapters & 3-Weapon Registry', () => {
-  it('opens ONLY Chapter 1 Old Library and locks Chapters 2-4', () => {
+  it('provides two playable chapters and locks later entries', () => {
     expect(ACT1_CHAPTERS[0].lockedPlaceholder).toBe(false);
-    expect(ACT1_CHAPTERS[1].lockedPlaceholder).toBe(true);
+    expect(ACT1_CHAPTERS[1].lockedPlaceholder).toBe(false);
     expect(ACT1_CHAPTERS[2].lockedPlaceholder).toBe(true);
     expect(ACT1_CHAPTERS[3].lockedPlaceholder).toBe(true);
   });
@@ -41,6 +41,9 @@ describe('Chapter 1 Questline, Locked Chapters & 3-Weapon Registry', () => {
     // Q4: Clear Floor 8 Final Boss
     profile.ch1MaxClearedFloor = 8;
     expect(claimMainQuestReward(profile).ok).toBe(true);
-    expect(profile.completedQuests.length).toBe(MAIN_QUESTS.length);
+    expect(profile.completedQuests.length).toBe(4);
+    expect(profile.activeMainQuestId).toBe(MAIN_QUESTS[4].id);
+    expect(isMainQuestReadyToClaim(profile)).toBe(false);
+    expect(profile.potions).toBe(2);
   });
 });

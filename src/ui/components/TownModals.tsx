@@ -1,5 +1,6 @@
+import { LAB_FLOORS } from '../../content/dungeon/ch2Floors';
 import React, { useState } from 'react';
-import { GEM_SPECS, SHOP_OFFERS } from '../../content/crafting/crafting';
+import { GEM_SPECS, supplyOffers, POTION_LIMIT } from '../../content/crafting/crafting';
 import { CH1_FLOORS, CH1_START_FLOORS } from '../../content/dungeon/ch1Floors';
 import { PETS } from '../../content/pets';
 import { getMainQuest, MAIN_QUESTS } from '../../content/quests/quests';
@@ -32,7 +33,7 @@ export const ShopModal: React.FC<Props> = ({ bridge }) => {
               </span>
               <span className="inline-pair">
                 <PxIcon bridge={bridge} name="icon_potion" size="xs" />
-                活力剂 <b className="num-font">×{p.potions}</b>
+                治疗药水 <b className="num-font">×{p.potions}</b>
               </span>
             </span>
           </div>
@@ -42,11 +43,11 @@ export const ShopModal: React.FC<Props> = ({ bridge }) => {
         </div>
         <div className="modal-single-scroll">
           <div className="rule-note" style={{ marginBottom: 12 }}>
-            莉娜仅供应旧书库探险所需的星辉活力剂（店内不售宝石与强化材料）。三色双属性宝石由怪物与 Boss 掉落，强化材料与碎片图纸均需亲赴旧书库获取！
+            莉娜只出售治疗药水。第一章通关前每瓶 40 学分币，通关后每瓶 80 学分币。
           </div>
           <div className="recipe-grid">
-            {SHOP_OFFERS.map((o) => {
-              const afford = p.credits >= o.creditsCost;
+            {supplyOffers(p.ch1MaxClearedFloor >= 8).map((o) => {
+              const afford = p.credits >= o.creditsCost && p.potions < POTION_LIMIT;
               return (
                 <div key={o.id} className="recipe-card">
                   <div className="rc-top">
@@ -64,7 +65,7 @@ export const ShopModal: React.FC<Props> = ({ bridge }) => {
                     onClick={() => bridge.buyOffer(o.id)}
                   >
                     <PxIcon bridge={bridge} name="icon_credits" size="xs" />
-                    <span>{o.creditsCost} 学分币购买</span>
+                    <span>{p.potions >= POTION_LIMIT ? '已达携带上限' : o.creditsCost + ' 学分币购买'}</span>
                   </button>
                 </div>
               );
@@ -91,7 +92,7 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
         <div className="modal-head">
           <div className="mh-title">
             <PxIcon bridge={bridge} name="icon_ui_scroll" size="md" />
-            <span>导师艾尔文 · 第一章主线卷宗</span>
+            <span>导师艾尔文 · 学院主线卷宗</span>
             <span className="mh-sub">
               已完成 <b className="num-font">{p.completedQuests.length} / {MAIN_QUESTS.length}</b>
             </span>
@@ -106,7 +107,7 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
               <div className="quest-hero-card">
                 <div className="qh-badge">
                   <PxIcon bridge={bridge} name={ready ? 'icon_ui_wax_seal' : 'icon_ui_scroll'} size="xs" />
-                  <span>{ready ? '目标已达成，可盖印领奖！' : '进行中的第一章委托'}</span>
+                  <span>{ready ? '目标已达成，可盖印领奖！' : '进行中的主线委托'}</span>
                 </div>
                 <h3>{activeQ.title}</h3>
                 <p className="qh-sum">{activeQ.summary}</p>
@@ -147,7 +148,7 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
                 ) : (
                   <button className="act-btn primary" onClick={() => bridge.openModal('portal')}>
                     <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
-                    <span>前往旧书库入口</span>
+                    <span>前往章节入口</span>
                   </button>
                 )}
               </div>
@@ -155,11 +156,11 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
               <div className="quest-hero-card grad">
                 <div className="qh-badge">
                   <PxIcon bridge={bridge} name="icon_ui_crest" size="sm" />
-                  <span>第一章·旧书库主线已全部完成！</span>
+                  <span>两章主线均已完成！</span>
                 </div>
-                <h3>【旧书库征服者】</h3>
+                <h3>旧书库与炼金实验楼</h3>
                 <p className="qh-sum">
-                  你已彻底打通旧书库 8 层并解锁第 4 / 8 层直达存档点与全套第一章技能。继续收集强化碎片、进阶图纸与双属性宝石，把六部位与三把武器逐一强化满 +20 并找巴伦进阶二阶吧！
+                  两章均可从已解锁的第 4 或第 8 层再次出发，收集对应阶的材料、碎片和图纸。
                 </p>
               </div>
             )}
@@ -167,30 +168,23 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
 
           <div className="modal-pane right-pane">
             <div className="sec-label">循环外勤悬赏（仅产出少量学分币）</div>
-            <div className="bounty-card">
-              <div className="bc-title">
-                <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
-                <span>清剿旧书库异象魔物</span>
-              </div>
-              <div className="bc-desc">累计在旧书库击败 30 只怪物可领取 60 学分币与 50 经验。</div>
-              <div className="pity-track">
-                <div className="pity-fill" style={{ width: `${Math.min(100, (p.bountyKills / 30) * 100)}%` }} />
-              </div>
-              <div className="row-between">
-                <span>
-                  悬赏进度：<b className="num-font">{p.bountyKills} / 30</b>
-                </span>
-                <button
-                  className={`mini-btn ${p.bountyKills >= 30 ? 'accent' : ''}`}
-                  disabled={p.bountyKills < 30}
-                  onClick={() => bridge.claimBounty()}
-                >
-                  领取报酬
-                </button>
-              </div>
-            </div>
+            {([1,2] as const).map(chapter => {
+              const kills = chapter === 1 ? p.bountyKills : p.labBountyKills;
+              return <div key={chapter} className="bounty-card">
+                <div className="bc-title">
+                  <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
+                  <span>{chapter === 1 ? '旧书库' : '炼金实验楼'} · 清剿异象</span>
+                </div>
+                <div className="bc-desc">每击败 30 只怪物可领取 {60*chapter} 学分币和 50 经验。</div>
+                <div className="pity-track"><div className="pity-fill" style={{ width: Math.min(100,kills/30*100)+'%' }} /></div>
+                <div className="row-between">
+                  <b className="num-font">{kills} / 30</b>
+                  <button className="mini-btn accent" disabled={kills < 30} onClick={() => bridge.claimBounty(chapter)}>领取报酬</button>
+                </div>
+              </div>;
+            })}
 
-            <div className="sec-label">第一章主线进度</div>
+            <div className="sec-label">主线进度</div>
             <div className="quest-timeline">
               {MAIN_QUESTS.map((q) => {
                 const done = p.completedQuests.includes(q.id);
@@ -216,22 +210,18 @@ export const QuestModal: React.FC<Props> = ({ bridge }) => {
   );
 };
 
-// ==================== 3. OLD LIBRARY PORTAL (CH.1 ONLY + 1/4/8 CHECKPOINT SELECTOR) ====================
-const START_FLOOR_UNLOCK_LABELS: Record<number, string> = {
-  1: '默认解锁 · 入口走廊',
-  4: '打通第 4 层解锁 · 目录大厅（小Boss/存档点）',
-  8: '打通第 8 层解锁 · 古籍密室（大Boss/存档点）',
-};
-
 export const PortalModal: React.FC<Props> = ({ bridge }) => {
   const { sim, renderer } = bridge;
   const p = sim.profile;
-  const unlockedStarts = p.ch1UnlockedStartFloors ?? [1];
-  const [selectedStart, setSelectedStart] = useState<number>(unlockedStarts[unlockedStarts.length - 1] ?? 1);
-
+  const [chapter, setChapter] = useState(p.enteredCh2 ? 2 : 1);
+  const lab = chapter === 2;
+  const unlockedStarts = lab ? p.ch2UnlockedStartFloors : p.ch1UnlockedStartFloors;
+  const best = lab ? p.ch2MaxClearedFloor : p.ch1MaxClearedFloor;
+  const [selectedStart, setSelectedStart] = useState<number>(unlockedStarts[unlockedStarts.length-1]);
+  const floors = lab ? LAB_FLOORS : CH1_FLOORS;
   const actDef = getActDef(p.act);
   const chapters = getChaptersForAct(p.act);
-  const ch1 = chapters[0];
+  const current = chapters[chapter-1];
 
   return (
     <div className="modal-backdrop" onClick={() => bridge.closeModal()}>
@@ -239,15 +229,15 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
         <div className="modal-head">
           <div className="mh-title">
             <PxIcon bridge={bridge} name="icon_ui_portal" size="md" />
-            <span>旧书库入口阵 · {actDef.name}</span>
+            <span>章节入口阵 · {actDef.name}</span>
             <span className="mh-sub">
               <span className="inline-pair">
                 <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
-                最高通关 <b className="num-font">第 {p.ch1MaxClearedFloor} / 8 层</b>
+                最高通关 <b className="num-font">第 {best} / 8 层</b>
               </span>
               <span className="inline-pair">
                 <PxIcon bridge={bridge} name="icon_potion" size="xs" />
-                活力剂 <b className="num-font">×{p.potions}</b>
+                治疗药水 <b className="num-font">×{p.potions}</b>
               </span>
             </span>
           </div>
@@ -257,38 +247,28 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
         </div>
 
         <div className="modal-cols">
-          {/* Left Pane: Chapter List (ONLY Ch.1 Open; Ch.2-4 Locked!) */}
           <div className="modal-pane left-pane">
-            <div className="sec-label">章节列表（全八章八阶 · 本期开放第一章旧书库）</div>
-            <div className="gear-list">
-              {chapters.map((c) => {
-                const locked = Boolean(c.lockedPlaceholder);
-                return (
-                  <div key={c.id} className={`chapter-btn ${!locked ? 'selected' : 'locked'}`}>
-                    <div className="rc-icon-well">
-                      <img src={renderer.assets.getIconUrl(c.bossId)} alt="" className="item-px-icon" />
-                    </div>
-                    <div className="ch-meta">
-                      <b>
-                        {locked && <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />}
-                        <span>{c.name}</span>
-                      </b>
-                      <small>{c.subtitle}</small>
-                    </div>
-                    <span className="ch-clear-badge num-font">
-                      {locked ? '未开放' : `${p.ch1MaxClearedFloor}/8层`}
-                    </span>
+            <div className="sec-label">选择章节 · 第一幕</div>
+            <div className="chapter-index">
+              {chapters.slice(0,2).map(c => {
+                const locked = c.index === 2 && p.ch1MaxClearedFloor < 8;
+                return <button key={c.id} disabled={locked}
+                  className={'chapter-btn ' + (locked ? 'locked' : c.index === chapter ? 'selected' : '')}
+                  onClick={() => { setChapter(c.index); setSelectedStart(1); }}>
+                  <div className="rc-icon-well">
+                    <PxIcon bridge={bridge} name={locked ? 'icon_ui_lock' : c.index === 1 ? 'icon_ui_scroll' : 'icon_potion'} size="md" />
                   </div>
-                );
+                  <div className="ch-meta"><b>{c.name}</b><small>{locked ? '击败古籍魔导书后开放' : c.subtitle}</small></div>
+                  <span className="ch-clear-badge num-font">{locked ? '锁定' : (c.index === 1 ? p.ch1MaxClearedFloor : p.ch2MaxClearedFloor) + '/8层'}</span>
+                </button>;
               })}
             </div>
-
-            <div className="sec-label" style={{ marginTop: 12 }}>
-              旧书库 8 层排布速览
-            </div>
+            <div className="sealed-chapters">{[3,4,5,6,7,8].map(n =>
+              <button key={n} disabled className="mini-btn">第 {n} 章 · 未开放</button>)}</div>
+            <div className="sec-label" style={{ marginTop: 12 }}>楼层一览</div>
             <div className="floor-guide-list">
-              {CH1_FLOORS.map((fl) => (
-                <div key={fl.floor} className={`fgl-row ${fl.floor <= p.ch1MaxClearedFloor ? 'cleared' : ''}`}>
+              {floors.map((fl) => (
+                <div key={fl.floor} className={`fgl-row ${fl.floor <= best ? 'cleared' : ''}`}>
                   <b className="num-font">F{fl.floor}</b>
                   <span>{fl.name.split('·')[1]?.trim() ?? fl.name}</span>
                   <small>
@@ -303,20 +283,19 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
             </div>
           </div>
 
-          {/* Right Pane: Ch.1 Starting Floor Selector (1 / 3 / 5 / 7) & Enter */}
           <div className="modal-pane right-pane">
             <div className="portal-detail">
               <div className="pd-top">
                 <div className="forge-icon-aura">
-                  <img src={renderer.assets.getIconUrl(ch1.bossId)} alt="" className="item-px-icon xl" />
+                  <PxIcon bridge={bridge} name={lab ? 'icon_potion' : 'icon_ui_scroll'} size="lg" />
                 </div>
                 <div>
-                  <h3>{ch1.name}（8 层线性走廊）</h3>
+                  <h3>{current.name}</h3>
                   <div className="pd-boss inline-pair">
                     <PxIcon bridge={bridge} name="icon_ui_crown" size="xs" />
-                    <span>第 4 层：{ch1.miniBossName} ｜ 第 8 层：{ch1.bossName}</span>
+                    <span>第 4 层：{current.miniBossName} ｜ 第 8 层：{current.bossName}</span>
                   </div>
-                  <div className="pd-quote">{ch1.bossIntroLine}</div>
+                  <div className="pd-quote">{current.bossIntroLine}</div>
                 </div>
               </div>
 
@@ -336,16 +315,16 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
                         {!unlocked && <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />}
                         <b className="num-font">第 {sf} 层起点</b>
                       </div>
-                      <small>{START_FLOOR_UNLOCK_LABELS[sf]}</small>
+                      <small>{floors[sf-1].name.split('·')[1]}{unlocked ? '' : ' · 通关解锁'}</small>
                     </button>
                   );
                 })}
               </div>
 
               <div className="drop-info-box">
-                <b>旧书库存档点与撤离规则：</b>
+                <b>存档点与撤离规则</b>
                 <ul>
-                  <li>线性推进 8 层走廊与书架隔间，每层清完全部怪后从右侧尽头楼梯进入下一层。</li>
+                  <li>{current.dropSummary}。直达首领掉落与正常推进相同。</li>
                   <li>存档点与撤离点设在【第 4 层】与【第 8 层】：打通后可安全撤离带走 100% 收获，回大厅后可直达第 4 层或第 8 层。</li>
                   <li>途中阵亡将损失本趟一半（50%）收获（含学分币、材料、碎片图纸与掉落宝石）。</li>
                 </ul>
@@ -353,11 +332,11 @@ export const PortalModal: React.FC<Props> = ({ bridge }) => {
 
               <button
                 className="act-btn primary big-forge sheen-btn"
-                onClick={() => bridge.startOldLibrary(selectedStart)}
+                onClick={() => bridge.startOldLibrary(selectedStart, chapter)}
               >
                 <span className="btn-sheen" />
                 <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
-                <span>从第 {selectedStart} 层踏入旧书库</span>
+                <span>从第 {selectedStart} 层进入{lab ? '炼金实验楼' : '旧书库'}</span>
               </button>
             </div>
           </div>
@@ -505,7 +484,7 @@ export const TowerPreviewModal: React.FC<Props> = ({ bridge }) => {
             <span>暂未开放</span>
           </h3>
           <p>
-            当前版本为【第一章 · 旧书库标杆版】。第二章及后续区域入口已封印锁定，请先专注挑战旧书库 8 层、强化突破与满级进阶二阶装备！
+            第三至第八章尚未开放。前往北方入口可选择旧书库和炼金实验楼。
           </p>
           <button className="act-btn primary" onClick={() => bridge.closeModal()}>
             返回学院广场
@@ -535,7 +514,7 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `starlight_ch1_F${save.profile.ch1MaxClearedFloor}.json`;
+    a.download = `starlight_v7_${save.profile.ch1MaxClearedFloor}_${save.profile.ch2MaxClearedFloor}.json`;
     a.click();
     URL.revokeObjectURL(url);
     bridge.showToast('已下载本地 JSON 存档备份！', true);
@@ -647,7 +626,7 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
             </div>
           </div>
 
-          <div className="sec-label">跨设备存档备份（v6 存档）</div>
+          <div className="sec-label">跨设备存档备份（v7 存档）</div>
           <div className="btn-row">
             <button className="act-btn primary" onClick={copyCode}>
               <PxIcon bridge={bridge} name="icon_ui_scroll" size="xs" />
@@ -661,7 +640,7 @@ export const SaveSettingsModal: React.FC<Props> = ({ bridge }) => {
           <textarea
             className="save-textarea"
             rows={3}
-            placeholder="粘贴 SLAC6: 存档码或 JSON 内容后点击导入..."
+            placeholder="粘贴 SLAC7: 存档码或 JSON 内容后点击导入..."
             value={importTxt}
             onChange={(e) => setImportTxt(e.target.value)}
           />
@@ -732,7 +711,7 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
           />
           <span>
             {isWin
-              ? '第一章通关！未完结古籍魔导书已击破'
+              ? (loot.chapterIndex === 2 ? '第二章通关！母液核心已击破' : '第一章通关！炼金实验楼已开放')
               : isExtract
                 ? '安全撤离成功！100% 收获已带回'
                 : '重伤撤退 · 损失本趟一半（50%）收获'}
@@ -823,7 +802,7 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
 
           {outcome === 'defeat' && (
             <div className="rule-note">
-              旧书库严苛法则：阵亡将损失本趟收获的一半（50%）学分币、材料、碎片图纸与宝石。建议先找霍克强化镶嵌、在第 4 / 8 层存档撤离点见好就收！
+              阵亡将损失本趟收获的一半（50%）学分币、材料、碎片图纸与宝石。建议先找霍克强化镶嵌、在第 4 / 8 层存档撤离点见好就收！
             </div>
           )}
 
@@ -832,7 +811,7 @@ export const SettlementOverlay: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_ui_crest" size="sm" />
               <span>返回学院整备强化</span>
             </button>
-            <button className="act-btn" onClick={() => bridge.startOldLibrary(loot.startFloor)}>
+            <button className="act-btn" onClick={() => bridge.startOldLibrary(loot.startFloor, loot.chapterIndex)}>
               <PxIcon bridge={bridge} name="icon_ui_sword" size="sm" />
               <span>从第 {loot.startFloor} 层再探</span>
             </button>

@@ -1,4 +1,4 @@
-import { ENHANCE_TABLE, GEM_SPECS, MAX_ENHANCE_LEVEL } from '../../content/crafting/crafting';
+import { ENHANCE_TABLE, tierEconomy, GEM_SPECS, MAX_ENHANCE_LEVEL } from '../../content/crafting/crafting';
 import { getItemTemplate, getShardMaterialForCategory } from '../../content/items/items';
 import { getMaterialDef } from '../../content/registry/actRegistry';
 import { createGemInstance } from './itemFactory';
@@ -23,6 +23,7 @@ export interface EnhanceCostInfo {
   reason?: string;
   nextLevel: number;
   creditsCost: number;
+  materialId: string;
   materialCost: number;
   shardId: string | null;
   shardName: string | null;
@@ -32,10 +33,11 @@ export interface EnhanceCostInfo {
 
 export function getEnhanceCostInfo(profile: RpgSaveProfile, item: ItemInstance): EnhanceCostInfo {
   const tpl = getItemTemplate(item.templateId);
-  if (tpl.tier > 1 || item.enhanceLevel >= MAX_ENHANCE_LEVEL) {
+  if (tpl.tier >= 3 || item.enhanceLevel >= MAX_ENHANCE_LEVEL) {
     return {
       canEnhance: false,
-      reason: tpl.tier > 1 ? '二阶强化将在第二章开放' : `已达强化上限 +${MAX_ENHANCE_LEVEL}（可前往巴伦处进阶）`,
+      materialId: '',
+      reason: tpl.tier >= 3 ? '三阶强化尚未开放' : `已达强化上限 +${MAX_ENHANCE_LEVEL}（可前往巴伦处进阶）`,
       nextLevel: item.enhanceLevel,
       creditsCost: 0,
       materialCost: 0,
@@ -46,11 +48,13 @@ export function getEnhanceCostInfo(profile: RpgSaveProfile, item: ItemInstance):
     };
   }
 
-  const rule = ENHANCE_TABLE[item.enhanceLevel];
-  const shardId = rule.shardCost > 0 ? getShardMaterialForCategory(tpl.category) : null;
+  const prices = tierEconomy(tpl.tier);
+  const base = ENHANCE_TABLE[item.enhanceLevel];
+  const rule = { ...base, creditsCost: base.creditsCost * prices.costScale, shardCost: base.shardCost ? prices.shards : 0 };
+  const shardId = rule.shardCost > 0 ? getShardMaterialForCategory(tpl.category, tpl.tier) : null;
   const shardName = shardId ? (getMaterialDef(shardId)?.name ?? shardId) : null;
   const haveCredits = profile.credits;
-  const haveMat = profile.materials.mat_enhance ?? 0;
+  const haveMat = profile.materials[prices.material] ?? 0;
   const haveShard = shardId ? (profile.materials[shardId] ?? 0) : 0;
 
   let canEnhance = true;
@@ -71,6 +75,7 @@ export function getEnhanceCostInfo(profile: RpgSaveProfile, item: ItemInstance):
     reason,
     nextLevel: rule.nextLevel,
     creditsCost: rule.creditsCost,
+    materialId: prices.material,
     materialCost: rule.materialCost,
     shardId,
     shardName,
@@ -79,13 +84,6 @@ export function getEnhanceCostInfo(profile: RpgSaveProfile, item: ItemInstance):
   };
 }
 
-/**
- * Hawk's Forge — Deterministic 100% Success Enhancement (+1 ~ +20):
- * - +1..+10: 10 credits + 1 mat_enhance
- * - +11..+20: 25 credits + 2 mat_enhance
- * - Breakthroughs (+10->+11 and +15->+16): +5 matching-category shards
- * - NO crafting, NO random affixes, NO reforging!
- */
 export function enhanceEquipment(profile: RpgSaveProfile, itemUid: string): ForgeActionResult {
   const item = findItemAnywhere(profile, itemUid);
   if (!item) return { ok: false, message: '未找到目标装备' };
@@ -96,7 +94,7 @@ export function enhanceEquipment(profile: RpgSaveProfile, itemUid: string): Forg
   }
 
   profile.credits -= info.creditsCost;
-  profile.materials.mat_enhance = Math.max(0, (profile.materials.mat_enhance ?? 0) - info.materialCost);
+  profile.materials[info.materialId] = Math.max(0, (profile.materials[info.materialId] ?? 0) - info.materialCost);
   if (info.shardId && info.shardCost > 0) {
     profile.materials[info.shardId] = Math.max(0, (profile.materials[info.shardId] ?? 0) - info.shardCost);
   }

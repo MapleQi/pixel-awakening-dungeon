@@ -1,8 +1,8 @@
 import { WeaponArchetype } from '../../sim/core/types';
 import { createItemInstance } from '../../sim/rpg/itemFactory';
 import { ItemInstance, RpgSaveProfile } from '../../sim/rpg/types';
-import { ADVANCE_BLUEPRINT_COST, ADVANCE_CREDITS_COST, MAX_ENHANCE_LEVEL } from '../crafting/crafting';
-import { getBlueprintMaterialForCategory, getItemTemplate } from '../items/items';
+import { tierEconomy, MAX_ENHANCE_LEVEL } from '../crafting/crafting';
+import { getBlueprintMaterialForCategory, getItemTemplate, getTierLabel } from '../items/items';
 
 export interface StarterWeaponOffer {
   archetype: WeaponArchetype;
@@ -26,7 +26,7 @@ export const STARTER_WEAPON_OFFERS: StarterWeaponOffer[] = [
     name: '见习烈焰剑',
     creditsCost: 150,
     summary: '每刀 20 · 攻速 1.8/秒 · 扇形左右大弧斩',
-    mechanicTag: '火焰附加：点燃 5/秒 持续 3 秒 · 附带攻速小幅',
+    mechanicTag: '火焰附加：每秒点燃 25% 攻击，持续 3 秒 · 附带攻速小幅',
   },
   {
     archetype: 'gun',
@@ -45,6 +45,23 @@ export const STARTER_WEAPON_OFFERS: StarterWeaponOffer[] = [
     mechanicTag: '上举蓄球爆发（无耗蓝）· 附带攻速小幅',
   },
 ];
+
+export const BASE_GEAR = [
+  ['head_t1', 100], ['body_t1', 140], ['legs_t1', 120], ['feet_t1', 100], ['acc_t1', 140],
+] as const;
+
+export function buyBaseGear(profile: RpgSaveProfile, id: string) {
+  const offer = BASE_GEAR.find(([key]) => key === id);
+  if (!offer) return { ok: false, message: '没有该商品' };
+  const { slot, name } = getItemTemplate(id);
+  if (profile.equipped[slot] || profile.inventory.some(item => item.slot === slot)) {
+    return { ok: false, message: '已拥有该部位装备' };
+  }
+  if (profile.credits < offer[1]) return { ok: false, message: '学分币不足' };
+  profile.credits -= offer[1];
+  profile.equipped[slot] = createItemInstance(id);
+  return { ok: true, message: '已购入并穿戴【' + name + '】' };
+}
 
 export function hasWeaponLine(profile: RpgSaveProfile, archetype: WeaponArchetype): boolean {
   const all: ItemInstance[] = [];
@@ -83,13 +100,14 @@ export function getAdvanceRequirement(item: ItemInstance): {
   requiresEnhanceLevel: number;
 } {
   const tpl = getItemTemplate(item.templateId);
-  const blueprintId = getBlueprintMaterialForCategory(tpl.category);
+  const cost = tpl.nextTemplateId ? tierEconomy(tpl.tier) : null;
+  const blueprintId = cost ? getBlueprintMaterialForCategory(tpl.category, tpl.tier) : '';
   return {
     canAdvanceTemplate: Boolean(tpl.nextTemplateId),
     nextTemplateId: tpl.nextTemplateId,
     blueprintId,
-    blueprintCost: ADVANCE_BLUEPRINT_COST,
-    creditsCost: ADVANCE_CREDITS_COST,
+    blueprintCost: cost?.plans ?? 0,
+    creditsCost: cost?.advance ?? 0,
     requiresEnhanceLevel: MAX_ENHANCE_LEVEL,
   };
 }
@@ -100,7 +118,7 @@ export function checkCanAdvanceItem(
 ): { ok: boolean; reason?: string } {
   const req = getAdvanceRequirement(item);
   if (!req.canAdvanceTemplate || !req.nextTemplateId) {
-    return { ok: false, reason: '全八阶中本期开放至二阶（后续章节解锁三至八阶）' };
+    return { ok: false, reason: '三阶装备已达本期上限' };
   }
   if (item.enhanceLevel < req.requiresEnhanceLevel) {
     return { ok: false, reason: `需先强化至满级 +${req.requiresEnhanceLevel}（当前 +${item.enhanceLevel}）` };
@@ -175,6 +193,6 @@ export function advanceItemAtBaron(
   return {
     ok: true,
     newItem: nextItem,
-    message: `进阶成功！【${target.name} +20】已蜕变为二阶【${nextItem.name} +0】${gemNote}！`,
+    message: `进阶成功！【${target.name} +20】已进阶为${getTierLabel(nextItem.tier)}【${nextItem.name} +0】${gemNote}！${nextItem.templateId === 'wpn_sword_t2' ? '已解锁双刃剑舞，可在大厅角色页装备。' : ''}`,
   };
 }

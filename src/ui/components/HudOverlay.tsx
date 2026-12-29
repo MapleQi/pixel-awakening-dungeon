@@ -44,6 +44,15 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const bossCast = (() => {
     if (!boss || boss.staggerTimer > 0) return null;
     const st = boss.aiState;
+    const labCasts: Record<string,string> = {
+      drink: '狂暴药剂 · 星辉冲击可打断', ring_bell: '摇铃召唤 · 留意侧门',
+      throw_green: '绿瓶 · 避开酸液', throw_purple: '紫瓶 · 爆裂药剂瓶', throw_red: '红瓶 · 强化实验体',
+      tentacle: '触手拍击 · 离开扇形', reactor_grid: '爆炸格 · 寻找安全空隙', reactor_rain: '酸液弹幕 · 移出绿圈',
+    };
+    if (boss.aiSubTimer > 0 && labCasts[st]) {
+      const duration = st === 'drink' ? 3 : st.startsWith('throw') ? 0.95 : 1;
+      return { label: labCasts[st], remain: boss.aiSubTimer, pct: 100*(1-boss.aiSubTimer/duration), tone: 'danger' as const };
+    }
     if (st === 'ink_wave_windup') {
       return {
         label: '全屏墨浪 · 立即进入青色安全扇区！',
@@ -118,7 +127,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
   const wpnType = b.weaponArchetype;
   const isTouchUi = bridge.showTouchControls();
   const tutorialHintText = run?.tutorialHint
-    ? isTouchUi
+    ? isTouchUi && sim.currentChapter.index === 1 && run.currentFloor === 1
       ? '教学：左侧摇杆移动 · 右下攻击/拖瞄 · 击败纸页小鬼拾取学分币与材料，推进至尽头楼梯！'
       : run.tutorialHint
     : null;
@@ -161,7 +170,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             {inDungeon && (
               <div className="wpn-resource-row">
                 {wpnType === 'sword' && (
-                  <span className="wpn-res-badge flame">烈焰剑：扇形大弧斩 · 点燃 5/秒×3秒</span>
+                  <span className="wpn-res-badge flame">{p.swordArt === 'dual' ? '双刃剑舞 · 70% × 快挥' : '火焰附加 · 点燃 25%/秒 × 3 秒'}</span>
                 )}
                 {wpnType === 'gun' && (
                   <span className="wpn-res-badge gun-tag">魔导手铳：高频连射 · 不穿透（无换弹）</span>
@@ -183,7 +192,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
               </span>
               {inDungeon && sim.runLoot && (
                 <span className="pouch-pill">
-                  袋内 +{sim.runLoot.creditsCollected}币 · +{sim.runLoot.materialsCollected.mat_enhance ?? 0}材
+                  袋内 +{sim.runLoot.creditsCollected}币 · +{sim.runLoot.materialsCollected[sim.currentChapter.index === 2 ? 'mat_alchemy' : 'mat_enhance'] ?? 0}材
                   {sim.runLoot.gemsCollected.length > 0 ? ` · +${sim.runLoot.gemsCollected.length}宝` : ''}
                 </span>
               )}
@@ -227,7 +236,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             <div className="shp-top">
               <span className="shp-loc">
                 <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
-                <span>第一章 · 旧书库</span>
+                <span>{sim.currentChapter.name}</span>
               </span>
               <span className="shp-mult num-font">
                 {run.floorCleared
@@ -279,7 +288,9 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
                 <span className="phase-badge stagger">破韧易伤 +45% ({boss.staggerTimer.toFixed(1)}s)</span>
               ) : (
                 <span className="phase-badge">
-                  {boss.aiState === 'ink_wave_windup' || boss.aiState === 'ink_wave_second'
+                  {boss.brain === 'boss_reactor' ? (boss.phase === 3 ? '核心暴露 +30%' : boss.phase === 2 ? '酸液涨潮' : '触手与酸液')
+                    : boss.brain === 'lab_supervisor' ? (boss.lab?.enraged ? '狂暴' : '实验主管')
+                    : boss.aiState === 'ink_wave_windup' || boss.aiState === 'ink_wave_second'
                     ? '墨浪 · 躲入青色扇区'
                     : boss.isMiniBoss
                     ? boss.phase >= 2
@@ -382,7 +393,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
             </button>
             <button className="qnav-btn primary" onClick={() => bridge.openModal('portal')}>
               <PxIcon bridge={bridge} name="icon_ui_portal" size="sm" />
-              <span>旧书库</span>
+              <span>章节</span>
             </button>
             <button className="qnav-icon" onClick={() => bridge.openModal('save_settings')} title="卷宗存档与设置">
               <PxIcon bridge={bridge} name="icon_ui_gear" size="sm" />
@@ -527,7 +538,7 @@ export const HudOverlay: React.FC<Props> = ({ bridge }) => {
 
       {!bridge.showTouchControls() && inTown && (
         <div className="town-hint-pill">
-          <kbd>WASD</kbd> 漫步学院广场 · 走近 NPC 按 <kbd>E</kbd> 交谈 · 北方入口进入第一章·旧书库 · <kbd>C</kbd> 行囊与技能
+          <kbd>WASD</kbd> 漫步学院广场 · 走近 NPC 按 <kbd>E</kbd> 交谈 · 北方入口选择章节 · <kbd>C</kbd> 行囊与技能
         </div>
       )}
 

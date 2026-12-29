@@ -184,7 +184,14 @@ export function damageEnemy(
   const effCritChance = Math.min(0.8, ctx.build.stats.critChance);
   const isCrit = canCrit && !isDot && ctx.rng.chance(effCritChance);
   const staggerMult = e.staggerTimer > 0 && !isDot ? 1.45 : 1.0;
-  const dmg = Math.max(1, Math.round(rawDmg * (isCrit ? ctx.build.stats.critMult : 1) * staggerMult));
+  const exposed = e.brain === 'boss_reactor' && e.hp <= e.maxHp * 0.4 ? 1.3 : 1;
+  const dmg = Math.max(1, isDot ? rawDmg * exposed : Math.round(rawDmg * (isCrit ? ctx.build.stats.critMult : 1) * staggerMult * exposed));
+  if (e.brain === 'lab_supervisor' && e.aiState === 'drink' && effectCtx.sourceId === 'skill_starlight_shock') {
+    e.aiState = 'idle';
+    e.aiSubTimer = 0;
+    if (e.lab) e.lab.enraged = false;
+    ctx.emit({ type: 'notice', text: '星辉冲击打断了狂暴药剂！', kind: 'boss' });
+  }
 
   e.hp -= dmg;
   e.hitFlash = isDot ? 0.04 : 0.1;
@@ -212,7 +219,7 @@ export function damageEnemy(
     type: 'text',
     x: e.x + ctx.rng.range(-8, 8),
     y: e.y - e.radius - 6,
-    text: isDot ? `灼烧${dmg}` : isCrit ? `${dmg}!` : `${dmg}`,
+    text: isDot ? `灼烧${Number(dmg.toFixed(1))}` : isCrit ? `${dmg}!` : `${dmg}`,
     color: isDot ? '#fb923c' : e.staggerTimer > 0 ? '#f6dc8d' : isCrit ? '#fde047' : '#f8fafc',
     size: isCrit ? 21 : isDot ? 13 : 15,
   });
@@ -240,7 +247,7 @@ export function damagePlayer(ctx: SimContext, rawDmg: number, source = '异象�
   const p = ctx.player;
   if (p.invulnTimer > 0 || ctx.state !== 'dungeon_playing') return;
 
-  const armorDr = computeArmorMitigation(ctx.build.stats.armor, 1);
+  const armorDr = computeArmorMitigation(ctx.build.stats.armor, ctx.currentChapter.index);
   const afterArmor = Math.max(1, rawDmg * (1 - armorDr));
   let absorbed = 0;
   let finalDmg = afterArmor;

@@ -1,3 +1,6 @@
+import { equippedSwordArt } from '../content/weapons/swordArts';
+import { stepLab } from './systems/labSystem';
+import { POTION_COOLDOWN, POTION_HEAL } from '../content/crafting/crafting';
 import { getActDef, getBiomeTheme, getChapterDefForAct } from '../content/registry/actRegistry';
 import { getUltimateSkill } from '../content/skills/skills';
 import { AIHost, EnemyEntity } from './ai/brains';
@@ -73,7 +76,7 @@ import {
 } from './systems/simContext';
 import { performFixedSkill, performUltimateSkill, stepActiveSkills } from './systems/skillSystem';
 import { stepTown } from './systems/townSystem';
-import { performWeaponAttack, stepStaffCharge } from './systems/weaponSystem';
+import { performWeaponAttack, stepStaffCharge, stepHeavySlam } from './systems/weaponSystem';
 import { DungeonRoom, GeneratedFloor, generateLibraryFloor } from './world/dungeonGen';
 import { GeneratedTown, generateTownFromDef } from './world/townGen';
 
@@ -280,7 +283,7 @@ export class GameSimulation implements AIHost, SimContext {
     const wasDead = this.state === 'dungeon_defeat' || this.player.hp <= 0;
     const ratio = preserveHpRatio ? clamp(this.player.hp / oldMax, 0, 1) : 1;
 
-    this.build = computeCharacterBuild(this.profile);
+    this.build = computeCharacterBuild(this.profile, this.sceneMode === 'dungeon' ? this.currentChapter.index : undefined);
     this.stats = new StatPipeline({ ...this.build.stats });
     this.player.hp =
       preserveHpRatio && wasDead
@@ -344,23 +347,33 @@ export class GameSimulation implements AIHost, SimContext {
     this.emit({ type: 'bgm', mode: 'town' });
   }
 
-  /**
-   * Starts a Chapter 1 Old Library run from an unlocked starting floor (1 / 4 / 8).
-   */
   startOldLibraryRun(startFloor = 1, seed?: number): boolean {
-    const unlocked = this.profile.ch1UnlockedStartFloors ?? [1];
-    const safeStart = (startFloor === 4 || startFloor === 8) && startFloor <= this.profile.ch1MaxClearedFloor && unlocked.includes(startFloor) ? startFloor : 1;
+    return this.startChapter(1, startFloor, seed);
+  }
+
+  startChapter(chapter: number, startFloor = 1, seed?: number): boolean {
+    if (chapter !== 1 && chapter !== 2) return false;
+    const lab = chapter === 2;
+    if (lab && this.profile.ch1MaxClearedFloor < 8) return false;
+    const unlocked = lab ? this.profile.ch2UnlockedStartFloors : this.profile.ch1UnlockedStartFloors;
+    const high = lab ? this.profile.ch2MaxClearedFloor : this.profile.ch1MaxClearedFloor;
+    const safeStart = (startFloor === 4 || startFloor === 8) && startFloor <= high && unlocked.includes(startFloor) ? startFloor : 1;
+    const newTrap = lab && !this.profile.enteredCh2;
+    if (newTrap) {
+      this.profile.enteredCh2 = true;
+      this.onProfileMutated?.();
+    }
 
     this.clearCombatEntities();
     this.town = null;
-    this.currentChapter = getChapterDefForAct(this.profile.act, 1);
-    this.currentBiome = getBiomeTheme('library_cellar', this.profile.act);
+    this.currentChapter = getChapterDefForAct(this.profile.act, chapter);
+    this.currentBiome = getBiomeTheme(this.currentChapter.biomeId, this.profile.act);
     this.sceneMode = 'dungeon';
     this.state = 'dungeon_playing';
 
     const runSeed = seed ?? ((Date.now() ^ Math.imul(safeStart * 17, 0x9e3779b1)) >>> 0);
     this.rng = new SeededRNG(runSeed);
-    this.floor = generateLibraryFloor(safeStart, runSeed);
+    this.floor = generateLibraryFloor(safeStart, runSeed, chapter);
     this.libraryRun = createLibraryRunState(this.floor, safeStart);
     this.syncBuildFromProfile(false);
 
@@ -384,7 +397,7 @@ export class GameSimulation implements AIHost, SimContext {
     this.player.potionCd = 0;
 
     this.runLoot = {
-      chapterIndex: 1,
+      chapterIndex: chapter,
       startFloor: safeStart,
       reachedFloor: safeStart,
       xpGained: 0,
@@ -416,7 +429,7 @@ export class GameSimulation implements AIHost, SimContext {
     });
     this.emit({
       type: 'notice',
-      text: `${this.libraryRun.floorName}：${this.libraryRun.floorSubtitle}`,
+      text: newTrap ? '已解锁引力陷阱 · 前方聚怪 3 秒' : `${this.libraryRun.floorName}：${this.libraryRun.floorSubtitle}`,
       kind: 'wave',
     });
     return true;
@@ -444,7 +457,7 @@ export class GameSimulation implements AIHost, SimContext {
     const nextNum = this.libraryRun.currentFloor + 1;
     this.clearCombatEntities();
     const nextSeed = (this.floor.seed ^ Math.imul(nextNum, 0x27d4eb2d)) >>> 0;
-    this.floor = generateLibraryFloor(nextNum, nextSeed);
+    this.floor = generateLibraryFloor(nextNum, nextSeed, this.currentChapter.index);
     resetRunStateForNextFloor(this.libraryRun, this.floor);
     this.placePlayerAtFloorSpawn(this.floor);
     this.player.staffChargePending = false;
@@ -472,6 +485,7 @@ export class GameSimulation implements AIHost, SimContext {
   }
 
   private clearCombatEntities(): void {
+    this.player.slam = undefined;
     this.enemies.length = 0;
     this.enemyGrid.clear();
     this.playerProjs.releaseAll();
@@ -504,7 +518,8 @@ export class GameSimulation implements AIHost, SimContext {
       return false;
     }
     const run = this.libraryRun;
-    if (run.extractPos && dist(this.player.x, this.player.y, run.extractPos.x, run.extractPos.y) < 110) {
+    if (run.extractPos && dist(this.player.x, this.player.y, run.extractPos.x, run.extractPos.y) <
+      Math.min(110, dist(this.player.x, this.player.y, run.stairsPos.x, run.stairsPos.y))) {
       this.setInteractCooldown(0.3);
       return this.extractFromDungeon();
     }
@@ -521,8 +536,8 @@ export class GameSimulation implements AIHost, SimContext {
     if (this.player.hp >= this.build.stats.maxHp - 1) return false;
 
     this.profile.potions -= 1;
-    this.player.potionCd = 5.0;
-    this.healPlayer(this.build.stats.maxHp * 0.45, false);
+    this.player.potionCd = POTION_COOLDOWN;
+    this.healPlayer(this.build.stats.maxHp * POTION_HEAL, false);
     this.emit({ type: 'sfx', name: 'heal' });
     this.emit({ type: 'burst', x: this.player.x, y: this.player.y, color: 0x4ade80, count: 16, speed: 150 });
     this.onProfileMutated?.();
@@ -556,6 +571,8 @@ export class GameSimulation implements AIHost, SimContext {
     stepRoomProgression(this, dt, input);
     if (this.state !== 'dungeon_playing') return;
     stepSpawnPortals(this, dt);
+    if (this.floor.lab) stepLab(this, dt);
+    if (this.state !== 'dungeon_playing') return;
     stepEnemies(this, dt, this);
     if (this.state !== 'dungeon_playing') return;
     stepPlayerProjectiles(this, dt);
@@ -604,6 +621,8 @@ export class GameSimulation implements AIHost, SimContext {
     if (input.skill3Pressed) performFixedSkill(this, 2);
     if (input.ultPressed) performUltimateSkill(this);
 
+    const spinning = this.build.weaponArchetype === 'sword' && equippedSwordArt(this.profile) === 'spin'
+      && (input.fireHeld || input.autoFire && this.enemies.length > 0);
     // Dash (冲刺, NOT roll): along movement direction, 0.3s invuln, 3.0s cooldown, silhouette afterimage trail!
     if (input.dashPressed && p.dashCd <= 0 && p.dashTime <= 0) {
       const mag = Math.hypot(input.moveX, input.moveY);
@@ -653,7 +672,7 @@ export class GameSimulation implements AIHost, SimContext {
     } else {
       const mag = Math.hypot(input.moveX, input.moveY);
       if (mag > 0.05) {
-        const spd = this.build.stats.moveSpeed;
+        const spd = this.build.stats.moveSpeed * (spinning ? 0.75 : 1);
         dx = (input.moveX / mag) * spd * dt;
         dy = (input.moveY / mag) * spd * dt;
         p.animTimer += dt * 7.5;
@@ -681,10 +700,12 @@ export class GameSimulation implements AIHost, SimContext {
 
     // Complete Staff raise-and-charge orb release when windup finishes
     stepStaffCharge(this, dt);
+    stepHeavySlam(this, dt);
 
     const wantsFire = input.fireHeld || (input.autoFire && this.enemies.length > 0);
     if (!wantsFire && p.attackCd < 0) p.attackCd = 0;
-    if (wantsFire && p.attackCd <= 1e-9 && !p.staffChargePending) {
+    if (spinning && p.dashTime > 0) p.attackSwingTimer = 0;
+    if (wantsFire && !(spinning && p.dashTime > 0) && p.attackCd <= 1e-9 && !p.staffChargePending) {
       performWeaponAttack(this);
     }
   }
@@ -692,12 +713,13 @@ export class GameSimulation implements AIHost, SimContext {
   getNearbyDungeonInteractLabel(): string | null {
     if (this.sceneMode !== 'dungeon' || !this.libraryRun?.floorCleared) return null;
     const run = this.libraryRun;
-    if (run.extractPos && dist(this.player.x, this.player.y, run.extractPos.x, run.extractPos.y) < 110) {
+    if (run.extractPos && dist(this.player.x, this.player.y, run.extractPos.x, run.extractPos.y) <
+      Math.min(110, dist(this.player.x, this.player.y, run.stairsPos.x, run.stairsPos.y))) {
       return `星辉撤离阵 · 100% 带走收获`;
     }
     if (dist(this.player.x, this.player.y, run.stairsPos.x, run.stairsPos.y) < 110) {
       return run.currentFloor >= run.maxFloors
-        ? '凯旋阶梯 · 完成第一章结算'
+        ? '凯旋阶梯 · 完成本章结算'
         : `下行楼梯 · 进入第 ${run.currentFloor + 1} 层`;
     }
     return null;

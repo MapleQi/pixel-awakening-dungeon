@@ -1,3 +1,4 @@
+import { ART_NAMES, swordTier } from '../../content/weapons/swordArts';
 import React, { useRef, useState } from 'react';
 import { formatGemAllBonuses, GEM_SPECS, MAX_ENHANCE_LEVEL } from '../../content/crafting/crafting';
 import { BASE_HERO } from '../../content/hero';
@@ -21,10 +22,10 @@ interface Props {
 }
 
 const ATTRS: Array<{ key: AttributeKey; name: string; desc: string }> = [
-  { key: 'log', name: '逻辑 LOG', desc: '+攻% / 暴伤' },
-  { key: 'foc', name: '专注 FOC', desc: '+攻速 / 暴击 / 移速' },
-  { key: 'vit', name: '体力 VIT', desc: '+生命 / 防御力' },
-  { key: 'ins', name: '灵感 INS', desc: '+攻% / 暴伤' },
+  { key: 'log', name: '逻辑 LOG', desc: '攻击 +0.03% · 暴伤 +0.01%' },
+  { key: 'foc', name: '专注 FOC', desc: '攻速 +0.015% · 暴击 +0.008% · 移速 +0.04' },
+  { key: 'vit', name: '体力 VIT', desc: '生命 +0.1 · 防御 +0.015' },
+  { key: 'ins', name: '灵感 INS', desc: '攻击 +0.01% · 暴伤 +0.035%' },
 ];
 
 export const CharacterModal: React.FC<Props> = ({ bridge }) => {
@@ -211,7 +212,21 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
               ))}
             </div>
 
-            <div className="sec-label">固定技能（随进度解锁 · 章节伤害×1.8）与冷却制大招 [T]</div>
+            <div className="sec-label">剑特技 · 仅在大厅切换</div>
+            <div className="sword-art-grid">
+              {ART_NAMES.map((name,i) => {
+                const locked = i >= 2 || swordTier(p) < i + 1;
+                const art = i === 1 ? 'dual' : 'flame';
+                return <button key={name} className={'mini-btn ' + (!locked && p.swordArt === art ? 'accent' : '')}
+                  disabled={locked || sim.state !== 'town' || art === p.swordArt}
+                  onClick={() => bridge.equipArt(art)}>
+                  {locked && <PxIcon bridge={bridge} name="icon_ui_lock" size="xs" />}
+                  {name} {locked ? '· 未解锁' : p.swordArt === art ? '· 已装备' : '· 装备'}
+                </button>;
+              })}
+            </div>
+            <div className="rule-note">火焰附加 · 120° / 2.4 米，每秒点燃 25% 攻击，持续 3 秒。双刃剑舞 · 90° / 2 米，每击 70% 攻击，出手速度 +60%。进阶二阶剑解锁。</div>
+            <div className="sec-label">固定技能 · 章节伤害 ×2.2 与冷却制大招</div>
             <div className="skill-loadout-box">
               <div className="skill-prog-list">
                 {FIXED_SKILL_LIST.map((sk) => {
@@ -260,7 +275,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
               <span>攻击 {b.stats.damage.toFixed(1)}</span>
               <span>生命 {Math.round(b.stats.maxHp)}</span>
               <span>
-                攻速 {(wpnDef.attacksPerSec * b.stats.attackSpeed).toFixed(2)}/秒 (+{asBonusPct}%/上限50%)
+                攻速 {(wpnDef.attacksPerSec * b.stats.attackSpeed * (b.weaponArchetype === 'sword' && p.swordArt === 'dual' ? 1.6 : 1)).toFixed(2)}/秒 (装备 +{asBonusPct}%/上限50%)
               </span>
               <span>
                 暴击 {Math.round(b.stats.critChance * 100)}% (上限80%)
@@ -329,7 +344,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                 <div className="rc-desc">{getItemTemplate(selectedItem.templateId).desc}</div>
 
                 <div className="btn-row">
-                  {!isSelectedEquipped && (
+                  {!isSelectedEquipped && sim.sceneMode === 'town' && (
                     <button className="act-btn primary" onClick={() => bridge.equipItem(selectedItem.uid)}>
                       <PxIcon bridge={bridge} name="icon_ui_sword" size="xs" />
                       <span>切换装备</span>
@@ -344,7 +359,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
                       {selectedItem.enhanceLevel >= MAX_ENHANCE_LEVEL && (
                         <button className="act-btn primary" onClick={() => bridge.openModal('gear_shop')}>
                           <PxIcon bridge={bridge} name="icon_ui_crown" size="xs" />
-                          <span>找巴伦进阶二阶</span>
+                          <span>找巴伦进阶</span>
                         </button>
                       )}
                     </>
@@ -388,7 +403,7 @@ export const CharacterModal: React.FC<Props> = ({ bridge }) => {
             )}
 
             <div className="sec-label" style={{ marginTop: 12 }}>
-              第一章强化材料 · 强化碎片 · 进阶图纸库存
+              分阶强化材料 · 强化碎片 · 进阶图纸库存
             </div>
             <div className="mat-wallet-bar">
               {Object.values(allMaterials).map((m) => (

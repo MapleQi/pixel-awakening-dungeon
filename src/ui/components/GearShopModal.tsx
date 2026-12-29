@@ -5,7 +5,7 @@ import {
   checkCanAdvanceItem,
   getAdvanceRequirement,
   hasWeaponLine,
-  STARTER_WEAPON_OFFERS,
+  BASE_GEAR, STARTER_WEAPON_OFFERS,
 } from '../../content/shop/gearShop';
 import { formatItemSummaryStats } from '../../sim/rpg/buildCalculator';
 import { createItemInstance } from '../../sim/rpg/itemFactory';
@@ -17,16 +17,10 @@ interface Props {
   bridge: GameBridge;
 }
 
-/**
- * Baron the Advancement & Weapon Line Merchant (装备商 · 巴伦):
- * - NO random shelf, NO random gear drops/sales!
- * - Tab 1: Full +20 Equipment Advancement (+5 blueprints + 200 credits -> T2 +0, strictly stronger, inherits gems!)
- * - Tab 2: Purchase the other two T1 starter weapon lines (150 credits each, independent 3-line growth)
- */
 export const GearShopModal: React.FC<Props> = ({ bridge }) => {
   const { sim, renderer } = bridge;
   const p = sim.profile;
-  const [tab, setTab] = useState<'advance' | 'weapons'>('advance');
+  const [tab, setTab] = useState<'advance' | 'weapons'>('weapons');
 
   const allGear: Array<{ item: ItemInstance; equipped: boolean }> = [
     ...Object.values(p.equipped)
@@ -38,6 +32,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
   const [selectedUid, setSelectedUid] = useState<string>(allGear[0]?.item.uid ?? '');
   const activeItem = allGear.find((g) => g.item.uid === selectedUid)?.item ?? allGear[0]?.item ?? null;
 
+  const tier = activeItem?.tier === 2 ? 2 : 1;
   return (
     <div className="modal-backdrop" onClick={() => bridge.closeModal()}>
       <div className="modal-box wide-modal" onClick={(e) => e.stopPropagation()}>
@@ -52,27 +47,27 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                 <span>币</span>
               </span>
               <span className="mh-chip">
-                <span>图纸</span>
+                <span>{tier} 阶图纸</span>
                 <span>
-                  武<b className="num-font">{p.materials.blueprint_weapon_t1 ?? 0}</b>
+                  武<b className="num-font">{p.materials['blueprint_weapon_t' + tier] ?? 0}</b>
                 </span>
                 <span className="mh-sep">/</span>
                 <span>
-                  防<b className="num-font">{p.materials.blueprint_armor_t1 ?? 0}</b>
+                  防<b className="num-font">{p.materials['blueprint_armor_t' + tier] ?? 0}</b>
                 </span>
                 <span className="mh-sep">/</span>
                 <span>
-                  饰<b className="num-font">{p.materials.blueprint_accessory_t1 ?? 0}</b>
+                  饰<b className="num-font">{p.materials['blueprint_accessory_t' + tier] ?? 0}</b>
                 </span>
               </span>
             </span>
           </div>
           <div className="tab-strip">
             <button className={`tab-pill ${tab === 'advance' ? 'on' : ''}`} onClick={() => setTab('advance')}>
-              满级进阶换装 (+20 → 二阶)
+              满级进阶
             </button>
             <button className={`tab-pill ${tab === 'weapons' ? 'on' : ''}`} onClick={() => setTab('weapons')}>
-              初级武器补购 (三线独立)
+              基础装备
             </button>
           </div>
           <button className="close-btn" onClick={() => bridge.closeModal()} aria-label="关闭">
@@ -84,7 +79,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
         {tab === 'advance' && (
           <div className="modal-cols">
             <div className="modal-pane left-pane">
-              <div className="sec-label">选择要进阶换装的装备（满 +20 + 5 张图纸 + 200 币）</div>
+              <div className="sec-label">选择装备 · 一阶 5 张和 200 币，二阶 6 张和 400 币</div>
               <div className="gear-list">
                 {allGear.map(({ item, equipped }) => {
                   const tpl = getItemTemplate(item.templateId);
@@ -107,7 +102,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                           {item.name}
                         </span>
                         <small>
-                          {SLOT_LABELS[item.slot]} · {check.ok ? '可进阶二阶！' : `+${item.enhanceLevel}/20`}
+                          {SLOT_LABELS[item.slot]} · {item.tier === 3 ? '本期上限' : check.ok ? '可进阶' : `+${item.enhanceLevel}/20`}
                         </small>
                       </div>
                       <span className="gr-enh num-font">+{item.enhanceLevel}</span>
@@ -137,10 +132,10 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                         <div>
                           <div className="fs-name">
                             {activeItem.name} <b className="num-font">+{activeItem.enhanceLevel}</b>
-                            {nextTpl ? ` ⟶ ${nextTpl.name} +0` : '（已是二阶装备）'}
+                            {nextTpl ? ` ⟶ ${nextTpl.name} +0` : '（本期上限）'}
                           </div>
                           <div className="fs-sub">
-                            武器与装备共八章八阶（每章一阶）；进阶后强化清零，二阶基础双属性均高于一阶 +20，原镶嵌宝石完整继承！
+                            进阶后强化清零，继承原有宝石。三阶基础装备本期暂不开放强化。
                           </div>
                         </div>
                       </div>
@@ -161,7 +156,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
 
                         {nextPreview && (
                           <div className="ac-box next">
-                            <div className="ac-title">进阶后：{nextPreview.name} +0（二阶）</div>
+                            <div className="ac-title">进阶后：{nextPreview.name} +0（{getTierLabel(nextPreview.tier)}）</div>
                             <div className="idc-stats">
                               {formatItemSummaryStats(nextPreview).map((s, i) => (
                                 <span key={i} className="base-st">
@@ -194,7 +189,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                           </div>
 
                           <div className="rule-note">
-                            进阶图纸由第一章第 8 层大 Boss【未完结古籍魔导书】掉落（武器 5 张 / 防具每件 5 张共 20 张 / 饰品 5 张）。
+                            {tier === 1 ? '旧书库 · 未完结古籍魔导书' : '炼金实验楼 · 母液核心'} 掉落对应图纸，每件消耗 {req.blueprintCost} 张。
                           </div>
 
                           <button
@@ -208,7 +203,7 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
                           </button>
                         </>
                       ) : (
-                        <div className="empty-hint">该装备已完成第一章进阶至二阶（全八章八阶，三至八阶随后续章节开放）。</div>
+                        <div className="empty-hint">已达本期进阶上限 · 三阶 +0。</div>
                       )}
                     </div>
                   );
@@ -224,8 +219,22 @@ export const GearShopModal: React.FC<Props> = ({ bridge }) => {
         {tab === 'weapons' && (
           <div className="modal-single-scroll">
             <div className="rule-note" style={{ marginBottom: 12 }}>
-              巴伦不再随机贩卖散装成品；此处仅提供开局未选的另外两种一阶初级武器，供体验剑 / 枪 / 法杖三线独立成长。
+              每个部位限购一次，购入后直接穿戴。三条武器线独立成长，可在大厅切换。
             </div>
+            <div className="baron-shelf">
+              {BASE_GEAR.map(([id,price]) => {
+                const tpl = getItemTemplate(id);
+                const owned = !!p.equipped[tpl.slot] || p.inventory.some(i => i.slot === tpl.slot);
+                return <div className="baron-item" key={id}>
+                  <span className="rc-icon-well"><img src={renderer.assets.getIconUrl(tpl.iconKey)} className="item-px-icon" alt="" /></span>
+                  <b>{SLOT_LABELS[tpl.slot]}</b>
+                  <small>{formatItemSummaryStats(createItemInstance(id)).map(r => r.label + r.valueText).join(' · ')}</small>
+                  <button className="mini-btn accent" disabled={owned || p.credits < price}
+                    onClick={() => bridge.buyArmor(id)}>{owned ? '已穿戴' : price + ' 币购买'}</button>
+                </div>;
+              })}
+            </div>
+            <div className="sec-label">一阶武器 · 每条武器线限购一次</div>
             <div className="starter-weapon-grid">
               {STARTER_WEAPON_OFFERS.map((offer) => {
                 const tpl = getItemTemplate(offer.templateId);

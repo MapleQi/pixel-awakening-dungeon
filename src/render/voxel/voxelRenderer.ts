@@ -620,6 +620,7 @@ export class VoxelRenderer {
       let rig = this.enemyRigs.get(e.id);
       if (!rig) {
         rig = createVoxelEntityRig(e.spriteKey);
+        if (e.lab?.small) rig.root.scale.setScalar(0.68);
         if (e.elite && !e.isBoss) {
           rig.root.scale.setScalar(1.22);
         }
@@ -631,8 +632,10 @@ export class VoxelRenderer {
       rig.root.position.set(ex, 0, ez);
 
       // Face player smoothly
-      const angToP = Math.atan2(sim.player.y - e.y, sim.player.x - e.x);
-      const targetYaw = Math.PI * 0.5 - angToP;
+      const locked = (e.aiState === 'tentacle' || e.aiState === 'charge' || e.aiState === 'charge_ready' || e.aiState === 'spray') && e.aiSubTimer > 0;
+      const angToP = locked ? e.aimAngle : Math.atan2(sim.player.y - e.y, sim.player.x - e.x);
+      // Keep the fixed vessel bolted down. Its eye follows the target within the visible face.
+      const targetYaw = e.brain === 'boss_reactor' ? 0 : Math.PI * 0.5 - angToP;
       const yDiff = Math.atan2(
         Math.sin(targetYaw - rig.root.rotation.y),
         Math.cos(targetYaw - rig.root.rotation.y)
@@ -641,7 +644,7 @@ export class VoxelRenderer {
 
       rig.setHitFlash?.(e.hitFlash > 0.01);
       rig.update(dt, this.elapsedTime + e.id * 0.37, {
-        staggered: e.staggerTimer > 0, phase: e.phase, action: e.aiState,
+        aim: Math.PI * 0.5 - angToP, staggered: e.staggerTimer > 0, phase: e.phase, action: e.aiState,
         timer: e.aiState === 'aiming' ? e.aiTimer : e.aiSubTimer,
         moving: Math.abs(e.x - e.prevX) + Math.abs(e.y - e.prevY) > 0.1,
       });
@@ -817,6 +820,7 @@ export class VoxelRenderer {
 
     // Animate static world handles (NPCs, portals, astrolabe, torches)
     if (this.builtWorld) {
+      this.builtWorld.labView?.update(sim, this.elapsedTime);
       for (const h of this.builtWorld.animatedHandles) {
         h.update(clampedDt, this.elapsedTime);
       }

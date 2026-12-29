@@ -3,7 +3,8 @@ export type EnemyBrainType =
   | 'ink_spitter'
   | 'bookshelf_guard'
   | 'mini_boss_catalog'
-  | 'boss_grimoire';
+  | 'boss_grimoire'
+  | 'acid_slime' | 'lab_apprentice' | 'volatile_flask' | 'lab_buffer' | 'alchemy_golem' | 'lab_supervisor' | 'boss_reactor';
 
 export interface EnemyDef {
   id: string;
@@ -20,8 +21,8 @@ export interface EnemyDef {
   fireRate?: number;
   radius: number;
   xp: number;
-  credits: number;
-  enhanceMaterials?: number;
+  /** Inclusive credit range, material chance, minimum and maximum quantity. */
+  loot: readonly [number, number, number, number, number];
   scale: number;
   isElite?: boolean;
   isMiniBoss?: boolean;
@@ -48,7 +49,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     damage: 20,
     radius: 16,
     xp: 12,
-    credits: 8,
+    loot: [6, 9, 0.4, 1, 1],
     scale: 1.45,
   },
   ink_spitter: {
@@ -62,7 +63,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     fireRate: 2.0,
     radius: 17,
     xp: 16,
-    credits: 10,
+    loot: [8, 11, 0.5, 1, 1],
     scale: 1.5,
     bulletColor: 0x4f46e5,
   },
@@ -77,14 +78,14 @@ export const ENEMIES: Record<string, EnemyDef> = {
     skillDamage: 50,
     radius: 23,
     xp: 35,
-    credits: 18,
+    loot: [45, 60, 1, 3, 4],
     scale: 1.75,
     isElite: true,
     bulletColor: 0xf97316,
   },
   mini_boss_catalog: {
     id: 'mini_boss_catalog',
-    name: '目录管理员',
+    name: '失控的目录管理员',
     spriteKey: 'mini_boss_catalog',
     brain: 'mini_boss_catalog',
     hp: 1200,
@@ -94,8 +95,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     skillDamage: 12,
     radius: 34,
     xp: 120,
-    credits: 90,
-    enhanceMaterials: 7,
+    loot: [90, 90, 1, 5, 5],
     scale: 1.85,
     isMiniBoss: true,
     isBoss: true,
@@ -113,10 +113,37 @@ export const ENEMIES: Record<string, EnemyDef> = {
     skillDamage: 18,
     radius: 42,
     xp: 260,
-    credits: 145,
-    enhanceMaterials: 10,
+    loot: [150, 150, 1, 6, 6],
     scale: 2.0,
     isBoss: true,
     bulletColor: 0x6366f1,
+  },
+  acid_slime: {
+    id: 'acid_slime', brain: 'acid_slime', spriteKey: 'acid_slime', name: '酸液史莱姆',
+    hp: 130, damage: 45, speed: 120, radius: 16, scale: 1.45, xp: 12, loot: [12,18,0.4,1,1],
+  },
+  lab_apprentice: {
+    id: 'lab_apprentice', brain: 'lab_apprentice', spriteKey: 'lab_apprentice', name: '失控药剂学徒',
+    hp: 100, damage: 45, speed: 100, radius: 16, scale: 1.55, xp: 16, loot: [16,22,0.5,1,1],
+  },
+  volatile_flask: {
+    id: 'volatile_flask', brain: 'volatile_flask', spriteKey: 'volatile_flask', name: '爆裂药剂瓶',
+    hp: 80, damage: 110, speed: 174, radius: 14, scale: 1.25, xp: 12, loot: [14,20,0.5,1,1],
+  },
+  lab_buffer: {
+    id: 'lab_buffer', brain: 'lab_buffer', spriteKey: 'lab_buffer', name: '强化药剂师',
+    hp: 90, damage: 0, speed: 98, radius: 16, scale: 1.55, xp: 16, loot: [22,28,1,1,1],
+  },
+  alchemy_golem: {
+    id: 'alchemy_golem', brain: 'alchemy_golem', spriteKey: 'alchemy_golem', name: '炼金傀儡',
+    hp: 660, damage: 110, skillDamage: 55, speed: 84, radius: 23, scale: 1.95, xp: 35, isElite: true, loot: [90,120,1,3,4],
+  },
+  lab_supervisor: {
+    id: 'lab_supervisor', brain: 'lab_supervisor', spriteKey: 'lab_supervisor', name: '失控的实验主管',
+    hp: 2600, damage: 45, speed: 115, radius: 25, scale: 1.9, xp: 120, isBoss: true, isMiniBoss: true, loot: [180,180,1,5,5],
+  },
+  boss_reactor: {
+    id: 'boss_reactor', brain: 'boss_reactor', spriteKey: 'boss_reactor', name: '母液核心',
+    hp: 5500, damage: 110, skillDamage: 45, speed: 0, radius: 67, scale: 3, xp: 260, isBoss: true, loot: [300,300,1,6,6],
   },
 };

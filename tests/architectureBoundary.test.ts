@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import uiAtlas from '../src/assets/ui_atlas.json';
-import { SHOP_OFFERS } from '../src/content/crafting/crafting';
+import { LAB_FLOORS } from '../src/content/dungeon/ch2Floors';
+import { supplyOffers } from '../src/content/crafting/crafting';
 import { CH1_FLOORS } from '../src/content/dungeon/ch1Floors';
 import { ENEMIES } from '../src/content/enemies';
 import { ALL_EQUIP_SLOTS, ITEM_TEMPLATES } from '../src/content/items/items';
@@ -75,7 +76,7 @@ describe('Architecture Boundary & Content Integrity (Chapter 1 Benchmark)', () =
     }
 
     // 4. All 8 Old Library floors reference valid enemies with 3D rigs
-    for (const fl of CH1_FLOORS) {
+    for (const fl of [...CH1_FLOORS, ...LAB_FLOORS]) {
       for (const seg of fl.segments) {
         for (const sp of seg.spawns) {
           const def = ENEMIES[sp.defId];
@@ -97,6 +98,7 @@ describe('Architecture Boundary & Content Integrity (Chapter 1 Benchmark)', () =
     for (const mat of Object.values(allMaterials)) {
       if (!uiKeys.has(mat.iconKey)) errors.push(`Material ${mat.id} missing UI iconKey: ${mat.iconKey}`);
     }
+    const SHOP_OFFERS = [...supplyOffers(false), ...supplyOffers(true)];
     for (const offer of SHOP_OFFERS) {
       if (!uiKeys.has(offer.iconKey)) errors.push(`ShopOffer ${offer.id} missing UI iconKey: ${offer.iconKey}`);
     }

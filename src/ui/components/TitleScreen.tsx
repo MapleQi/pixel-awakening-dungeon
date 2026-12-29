@@ -40,7 +40,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
             <PxIcon bridge={bridge} name="icon_ui_crest" size="crest" alt="星辉魔导学院纹章" />
             <div className="title-act-ribbon">
               <PxIcon bridge={bridge} name="icon_ui_star" size="xs" />
-              <span>第一章　·　旧书库地窖</span>
+              <span>旧书库地窖　·　炼金实验楼</span>
             </div>
           </div>
 
@@ -72,7 +72,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="md" />
               {hasProgress ? (
                 <span>
-                  继续探索 · 旧书库最高 <b className="num-font">第 {p.ch1MaxClearedFloor} 层</b>（战力{' '}
+                  继续探索 · {p.enteredCh2 ? '炼金实验楼' : '旧书库'} <b className="num-font">第 {p.enteredCh2 ? p.ch2MaxClearedFloor : p.ch1MaxClearedFloor} 层</b>（战力{' '}
                   <b className="num-font">{sim.build.combatPower}</b>）
                 </span>
               ) : (

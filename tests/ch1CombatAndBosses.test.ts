@@ -120,7 +120,7 @@ describe('Chapter 1 Combat, 3 Weapons, Dash, Skills, Boss AI & Drop Tables', () 
     expect(afterimgs.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('enforces exact progressive skill unlocks, cooldown ultimates (45s), chapter ×1.8 scaling, and exact skill numbers', () => {
+  it('enforces exact progressive skill unlocks, cooldown ultimates (45s), chapter ×2.2 scaling, and exact skill numbers', () => {
     const profile = createFreshRpgProfile('sword', true);
     const sim = new GameSimulation(profile, 380);
     sim.startOldLibraryRun(1, 380);
@@ -135,10 +135,10 @@ describe('Chapter 1 Combat, 3 Weapons, Dash, Skills, Boss AI & Drop Tables', () 
     expect(performFixedSkill(sim, 0)).toBe(false);
     expect(performUltimateSkill(sim)).toBe(false);
 
-    // Chapter scaling factor ×1.8 per chapter
+    // Chapter scaling factor ×2.2 per chapter
     expect(getSkillChapterMultiplier(1)).toBeCloseTo(1.0, 5);
-    expect(getSkillChapterMultiplier(2)).toBeCloseTo(1.8, 5);
-    expect(getSkillChapterMultiplier(3)).toBeCloseTo(3.24, 5);
+    expect(getSkillChapterMultiplier(2)).toBeCloseTo(2.2, 5);
+    expect(getSkillChapterMultiplier(3)).toBeCloseTo(4.84, 5);
 
     // Unlock Skill 1 (Ch.1 Mini-Boss) -> radius 3m (120px), 80 dmg, knockback ~2m (80px), CD 8s
     profile.stats.miniBossKills = 1;
@@ -165,13 +165,11 @@ describe('Chapter 1 Combat, 3 Weapons, Dash, Skills, Boss AI & Drop Tables', () 
     expect(sim.player.ultCd).toBe(45);
     expect(farBoss.hp).toBe(900); // 1200 - 300 = 900 full-screen hit!
 
-    // Unlock Ch.4 -> Skill 3 (5s frenzy, CD 20s) + Ultimate 2 (Meteor Wrath 500 dmg + 3s burning ground, CD 45s)
+    // No future chapter can be activated by a legacy flag.
     profile.clearedChapters.ch4 = true;
-    expect(isFixedSkillUnlocked(profile, 'starlight_frenzy')).toBe(true);
-    expect(isUltimateSkillUnlocked(profile, 'meteor_wrath')).toBe(true);
-    expect(performFixedSkill(sim, 2)).toBe(true);
-    expect(sim.player.frenzyTimer).toBe(5);
-    expect(sim.player.skillCds[2]).toBe(20);
+    expect(isFixedSkillUnlocked(profile, 'starlight_frenzy')).toBe(false);
+    expect(isUltimateSkillUnlocked(profile, 'meteor_wrath')).toBe(false);
+    expect(performFixedSkill(sim, 2)).toBe(false);
   });
 
   it('verifies exact monster damages (20 / 35 / 50), Boss 3 phases + >=0.8s telegraphs, drop tables, and 50% death loss', () => {

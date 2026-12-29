@@ -22,7 +22,7 @@ const STARTER_CHOICES: Array<{
     subtitle: '近战大弧斩 · 火焰点燃',
     iconKey: 'icon_wpn_pen',
     stats: ['每刀伤害：20', '攻击速度：1.8 次/秒（附攻速+3%）', '特性：扇形左右交替挥砍'],
-    trait: '火焰附加：命中点燃敌人，每秒 5 点伤害，持续 3 秒',
+    trait: '火焰附加：命中点燃敌人，每秒造成攻击力 25% 的伤害，持续 3 秒',
     desc: '左右交替宽弧挥砍伴随剑光拖尾与小前步，清群手感扎实凌厉。',
   },
   {
@@ -62,8 +62,7 @@ export const StarterWeaponModal: React.FC<Props> = ({ bridge }) => {
 
         <div className="modal-single-scroll starter-modal-body">
           <div className="rule-note starter-rule-note">
-            选定初始武器后，学院将配发全套一阶双属性防具与饰品（六部位全双属性，初始生命 200，每件 1 宝石孔共 6 孔）。
-            另外两把初级武器随时可在大厅【装备商 · 巴伦】处用学分币购买！
+            开局领取一把武器和 2 瓶治疗药水，初始生命 110。另两把武器各 150 币，防具与饰品共 600 币，可向巴伦购买。
           </div>
 
           <div className="starter-weapon-grid">

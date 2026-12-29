@@ -9,7 +9,7 @@ const timber = 0x754229, oak = 0xbf7140, iron = 0x38405c, jade = 0x217472;
 const flash = new THREE.MeshBasicMaterial({ color: 0xffffff });
 type Motion = VoxelRigHandle['update'];
 
-function actor(root: THREE.Group, height: number, shatterColors: number[], update: Motion): VoxelRigHandle {
+export function actor(root: THREE.Group, height: number, shatterColors: number[], update: Motion): VoxelRigHandle {
   const materials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   root.traverse(o => { if (o instanceof THREE.Mesh) materials.set(o, o.material); });
   let white = false;

@@ -39,16 +39,12 @@ export function getSlotCategory(slot: EquipSlot): GearCategory {
   return 'armor';
 }
 
-export function getShardMaterialForCategory(category: GearCategory): string {
-  if (category === 'weapon') return 'shard_weapon_t1';
-  if (category === 'accessory') return 'shard_accessory_t1';
-  return 'shard_armor_t1';
+export function getShardMaterialForCategory(category: GearCategory, tier = 1): string {
+  return 'shard_' + category + '_t' + tier;
 }
 
-export function getBlueprintMaterialForCategory(category: GearCategory): string {
-  if (category === 'weapon') return 'blueprint_weapon_t1';
-  if (category === 'accessory') return 'blueprint_accessory_t1';
-  return 'blueprint_armor_t1';
+export function getBlueprintMaterialForCategory(category: GearCategory, tier = 1): string {
+  return 'blueprint_' + category + '_t' + tier;
 }
 
 /**
@@ -81,7 +77,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
       { stat: 'damage', kind: 'flat', value: 20 },
       { stat: 'attackSpeed', kind: 'pct', value: 0.03 },
     ],
-    desc: '一阶武器（全八阶）· 扇形大弧线左右交替斩击（基础 20 伤 / 1.8 攻速），命中附带火焰点燃 5/秒 持续 3 秒。',
+    desc: '一阶武器（全八阶）· 扇形大弧线左右交替斩击（基础 20 伤 / 1.8 攻速），火焰附加每秒造成攻击力 25% 的点燃伤害，持续 3 秒。',
   },
   {
     id: 'wpn_sword_t2',
@@ -330,6 +326,22 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     desc: '二阶饰品 · 双属性高于一阶 +20，完整继承已镶嵌宝石。',
   },
 ];
+
+// Third-tier base equipment is the current ceiling.
+const thirdTier: Record<string, [string, number, number]> = {
+  wpn_sword_t2: ['三阶剑', 97, 0.15], wpn_gun_t2: ['三阶枪', 40, 0.15], wpn_staff_t2: ['三阶法杖', 172, 0.15],
+  head_t2: ['三阶头盔', 0.26, 101], body_t2: ['三阶胸甲', 220, 22], legs_t2: ['三阶护腿', 44, 123],
+  feet_t2: ['三阶靴子', 0.26, 26], acc_t2: ['三阶饰品', 0.53, 0.22],
+};
+for (const item of ITEM_TEMPLATES.filter(t => t.tier === 2)) {
+  const [name, primary, secondary] = thirdTier[item.id];
+  const id = item.id.replace('_t2', '_t3');
+  ITEM_TEMPLATES.push({ ...item, id, name, tier: 3, rarity: 'epic',
+    desc: '三阶基础装备 · 强化尚未开放，仍可自由镶嵌。',
+    baseStats: item.baseStats.map((s, i) => ({ ...s, value: i === 0 ? primary : secondary })),
+  });
+  item.nextTemplateId = id;
+}
 
 const TEMPLATE_MAP = new Map<string, ItemTemplate>(ITEM_TEMPLATES.map((t) => [t.id, t]));
 

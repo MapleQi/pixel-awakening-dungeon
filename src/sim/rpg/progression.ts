@@ -1,4 +1,4 @@
-import { SHOP_OFFERS } from '../../content/crafting/crafting';
+import { supplyOffers, POTION_LIMIT } from '../../content/crafting/crafting';
 import { getUnlockedStartFloorsForMaxCleared } from '../../content/dungeon/ch1Floors';
 import { getPetDef, PETS } from '../../content/pets';
 import { getMainQuest, getNextMainQuest } from '../../content/quests/quests';
@@ -32,21 +32,16 @@ export function selectStarterWeapon(profile: RpgSaveProfile, weapon: WeaponArche
   profile.starterWeaponChosen = true;
 }
 
-/**
- * Updates unlocked Chapter 1 starting floors strictly per directive:
- * - Floor 1 default
- * - Clearing Floor 4 unlocks Floor 4 start (checkpoint/extraction)
- * - Clearing Floor 8 unlocks Floor 8 start (checkpoint/extraction)
- */
-export function applyFloorClearUnlocks(profile: RpgSaveProfile, highestFloorClearedInRun: number): number[] {
-  const prevUnlocked = new Set(profile.ch1UnlockedStartFloors ?? [1]);
-  profile.ch1MaxClearedFloor = Math.max(profile.ch1MaxClearedFloor ?? 0, highestFloorClearedInRun);
-  const nextUnlocked = getUnlockedStartFloorsForMaxCleared(profile.ch1MaxClearedFloor);
-  profile.ch1UnlockedStartFloors = nextUnlocked;
-  if (profile.ch1MaxClearedFloor >= 8) {
-    profile.clearedChapters.ch1 = true;
-  }
-  return nextUnlocked.filter((f) => !prevUnlocked.has(f));
+export function applyFloorClearUnlocks(profile: RpgSaveProfile, floor: number, chapter = 1): number[] {
+  if (chapter !== 1 && chapter !== 2) return [];
+  if (chapter === 2 && !isChapterCleared(profile, 1)) return [];
+  const high = chapter === 1 ? 'ch1MaxClearedFloor' : 'ch2MaxClearedFloor';
+  const starts = chapter === 1 ? 'ch1UnlockedStartFloors' : 'ch2UnlockedStartFloors';
+  const previous = profile[starts];
+  profile[high] = Math.max(profile[high], Math.min(8, floor));
+  profile[starts] = getUnlockedStartFloorsForMaxCleared(profile[high]);
+  if (profile[high] === 8) profile.clearedChapters['ch' + chapter] = true;
+  return profile[starts].filter(f => !previous.includes(f));
 }
 
 export function allocateAttribute(profile: RpgSaveProfile, attr: AttributeKey, points = 1): boolean {
@@ -80,18 +75,16 @@ export function equipInventoryItem(profile: RpgSaveProfile, itemUid: string): { 
 }
 
 export function buyShopOffer(profile: RpgSaveProfile, offerId: string): { ok: boolean; message: string } {
-  const offer = SHOP_OFFERS.find((o) => o.id === offerId);
+  const offer = supplyOffers(isChapterCleared(profile, 1)).find((o) => o.id === offerId);
   if (!offer) return { ok: false, message: '商品不存在' };
   if (profile.credits < offer.creditsCost) {
     return { ok: false, message: `学分币不足（需要 ${offer.creditsCost}）` };
   }
 
+  if (profile.potions >= POTION_LIMIT) return { ok: false, message: '最多携带 5 瓶药水' };
   profile.credits -= offer.creditsCost;
-  if (offer.kind === 'potion') {
-    profile.potions += offer.qty ?? 1;
-    return { ok: true, message: `购买成功！活力剂 +${offer.qty ?? 1}` };
-  }
-  return { ok: false, message: '无效商品' };
+  profile.potions++;
+  return { ok: true, message: '已购买治疗药水 ×1' };
 }
 
 export function adoptShopPet(profile: RpgSaveProfile, petId: string): { ok: boolean; message: string } {
@@ -127,7 +120,6 @@ export function claimMainQuestReward(profile: RpgSaveProfile): {
   profile.completedQuests.push(q.id);
   profile.credits += q.rewards.credits;
   grantProfileXp(profile, q.rewards.xp);
-  if (q.rewards.potions) profile.potions += q.rewards.potions;
   if (q.rewards.petId && !profile.unlockedPets.includes(q.rewards.petId)) {
     profile.unlockedPets.push(q.rewards.petId);
     if (!profile.activePetId) profile.activePetId = q.rewards.petId;
@@ -152,15 +144,17 @@ export function claimMainQuestReward(profile: RpgSaveProfile): {
 /**
  * Modest credit-only bounty (30 kills -> 60 credits + 50 XP, ZERO free materials/shards/blueprints!)
  */
-export function claimBountyReward(profile: RpgSaveProfile): { ok: boolean; message: string } {
+export function claimBountyReward(profile: RpgSaveProfile, chapter: 1 | 2 = 1): { ok: boolean; message: string } {
   const target = 30;
-  if (profile.bountyKills < target) {
-    return { ok: false, message: `还需击败 ${target - profile.bountyKills} 只异象怪物` };
+  const key = chapter === 2 ? 'labBountyKills' : 'bountyKills';
+  const credits = chapter === 2 ? 120 : 60;
+  if (profile[key] < target) {
+    return { ok: false, message: `还需击败 ${target - profile[key]} 只异象怪物` };
   }
-  profile.bountyKills -= target;
-  profile.credits += 60;
+  profile[key] -= target;
+  profile.credits += credits;
   grantProfileXp(profile, 50);
-  return { ok: true, message: '外勤悬赏交付成功！+60 学分币，+50 经验' };
+  return { ok: true, message: '悬赏已交付！+' + credits + ' 学分币，+50 经验' };
 }
 
 export function syncAchievementTitles(profile: RpgSaveProfile): string[] {

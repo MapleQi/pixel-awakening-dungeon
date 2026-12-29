@@ -34,7 +34,7 @@ export type DamageTag =
   | 'proc';
 
 export type ProjectileShape = 'bullet' | 'star_orb' | 'enemy_orb' | 'page_blade';
-export type PickupKind = 'xp' | 'credits' | 'material' | 'heart' | 'gem';
+export type PickupKind = 'xp' | 'credits' | 'material' | 'gem';
 
 export interface EffectContext {
   chainDepth: number;

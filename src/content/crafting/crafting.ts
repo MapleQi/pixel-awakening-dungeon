@@ -135,28 +135,20 @@ export const ENHANCE_TABLE: EnhanceStepRule[] = Array.from({ length: MAX_ENHANCE
   };
 });
 
-/**
- * Lina's Academy Supply Station:
- * Strictly potions ONLY — NO gems, NO enhancement materials, NO gear shortcuts!
- * (Gems strictly drop from monsters & Bosses in the Old Library.)
- */
-export const SHOP_OFFERS: ShopOffer[] = [
-  {
-    id: 'shop_potion',
-    kind: 'potion',
-    name: '星辉活力剂',
-    desc: '探索旧书库时按 Q（或点击药瓶）立即回复 45% 最大生命值。',
-    iconKey: 'icon_potion',
-    creditsCost: 40,
-    qty: 1,
-  },
-  {
-    id: 'shop_potion_pack',
-    kind: 'potion',
-    name: '活力剂便携箱 ×3',
-    desc: '一次补足 3 瓶活力剂，连续冲击第 4 层与第 8 层首领更从容。',
-    iconKey: 'icon_potion',
-    creditsCost: 110,
-    qty: 3,
-  },
-];
+export const POTION_LIMIT = 5;
+export const POTION_COOLDOWN = 30;
+export const POTION_HEAL = 0.3;
+
+export function supplyOffers(secondChapter: boolean): ShopOffer[] {
+  return [{
+    id: 'shop_potion', kind: 'potion', name: '治疗药水', iconKey: 'icon_potion',
+    desc: '回复最大生命的 30% · 冷却 30 秒 · 最多携带 5 瓶',
+    creditsCost: secondChapter ? 80 : 40,
+  }];
+}
+
+export function tierEconomy(tier: number) {
+  if (tier === 1) return { material: 'mat_enhance', costScale: 1, shards: BREAKTHROUGH_SHARD_COST, plans: ADVANCE_BLUEPRINT_COST, advance: ADVANCE_CREDITS_COST };
+  if (tier === 2) return { material: 'mat_alchemy', costScale: 2, shards: 6, plans: 6, advance: 400 };
+  throw new RangeError('尚未开放的装备阶数');
+}

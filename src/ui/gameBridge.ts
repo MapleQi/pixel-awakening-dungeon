@@ -1,5 +1,6 @@
 import { AudioEngine } from '../audio/audioEngine';
-import { advanceItemAtBaron, buyStarterWeaponFromBaron } from '../content/shop/gearShop';
+import { swordTier } from '../content/weapons/swordArts';
+import { advanceItemAtBaron, buyBaseGear, buyStarterWeaponFromBaron } from '../content/shop/gearShop';
 import { getUltimateSkill, isUltimateSkillUnlocked } from '../content/skills/skills';
 import { InputManager } from '../platform/inputManager';
 import { SaveManager } from '../platform/saveManager';
@@ -219,15 +220,15 @@ export class GameBridge {
     });
     this.modal = 'none';
     const label = weapon === 'sword' ? '见习烈焰剑' : weapon === 'gun' ? '见习魔导手铳' : '见习爆裂法杖';
-    this.showToast(`已领取初始武器【${label}】与全套一阶防具饰品！前往北方入口踏入旧书库吧。`, true);
+    this.showToast(`已领取初始武器【${label}】和 2 瓶药水。防具与饰品可向巴伦购买。`, true);
     this.notify();
   }
 
-  startOldLibrary(startFloor = 1): void {
+  startOldLibrary(startFloor = 1, chapter = 1): void {
     this.audio.init();
     this.settlement = null;
     this.modal = 'none';
-    this.sim.startOldLibraryRun(startFloor);
+    if (!this.sim.startChapter(chapter, startFloor)) this.showToast('章节尚未解锁', false);
     this.notify();
   }
 
@@ -247,6 +248,20 @@ export class GameBridge {
   }
 
   // ==================== BARON (ADVANCEMENT & STARTER WEAPONS) ====================
+  equipArt(art: 'dual' | 'flame'): void {
+    const p = this.sim.profile;
+    if (this.sim.state !== 'town' || !['dual','flame'].includes(art) || swordTier(p) < (art === 'dual' ? 2 : 1)) return;
+    this.withCpCheck(() => { p.swordArt = art; });
+    this.showToast(art === 'dual' ? '已装备双刃剑舞' : '已装备火焰附加');
+  }
+
+  buyArmor(id: string): void {
+    if (this.sim.state !== 'town') return;
+    const result = buyBaseGear(this.sim.profile,id);
+    if (result.ok) this.withCpCheck(() => this.audio.play('forge'));
+    this.showToast(result.message,result.ok);
+  }
+
   buyStarterWeapon(archetype: WeaponArchetype, autoEquip = false): void {
     let res: { ok: boolean; item?: { uid: string }; message: string } = { ok: false, message: '' };
     this.withCpCheck(() => {
@@ -412,6 +427,7 @@ export class GameBridge {
   }
 
   equipItem(uid: string): void {
+    if (this.sim.state !== 'town') return;
     let res = { ok: false, message: '' };
     this.withCpCheck(() => {
       res = equipInventoryItem(this.sim.profile, uid);
@@ -442,10 +458,10 @@ export class GameBridge {
     this.showToast(msg, ok);
   }
 
-  claimBounty(): void {
+  claimBounty(chapter: 1 | 2 = 1): void {
     let res = { ok: false, message: '' };
     this.withCpCheck(() => {
-      res = claimBountyReward(this.sim.profile);
+      res = claimBountyReward(this.sim.profile,chapter);
       if (res.ok) this.audio.play('levelup');
     });
     this.showToast(res.message, res.ok);

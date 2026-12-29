@@ -1,3 +1,4 @@
+import { BASE_GEAR, buyBaseGear } from '../src/content/shop/gearShop';
 import { describe, expect, it } from 'vitest';
 import { BASE_HERO } from '../src/content/hero';
 import { ALL_EQUIP_SLOTS, getItemTemplate, ITEM_TEMPLATES } from '../src/content/items/items';
@@ -13,7 +14,7 @@ import { createGemInstance } from '../src/sim/rpg/itemFactory';
 import { applyFloorClearUnlocks, equipInventoryItem, selectStarterWeapon } from '../src/sim/rpg/progression';
 
 describe('Chapter 1 Dual-Stat 6-Slot Gear, Stat Caps, Gems, Enhancement (+20), Advancement & 4/8 Checkpoints', () => {
-  it('guarantees exact Lv.1 HP=200, all 6 slots strictly dual-stat, 1 socket per piece, and hard percentage caps', () => {
+  it('guarantees exact starting HP=110 and equipped HP=200, all 6 slots strictly dual-stat, 1 socket per piece, and hard percentage caps', () => {
     // Every equipment template has EXACTLY 2 base stats and EXACTLY 1 socket!
     for (const tpl of ITEM_TEMPLATES) {
       expect(tpl.baseStats.length).toBe(2);
@@ -33,23 +34,28 @@ describe('Chapter 1 Dual-Stat 6-Slot Gear, Stat Caps, Gems, Enhancement (+20), A
     // Exact HP = 200 across all 3 starter weapons at Lv.1 T1 +0
     const pSword = createFreshRpgProfile('sword', true);
     const bSword = computeCharacterBuild(pSword);
-    expect(bSword.stats.maxHp).toBe(200);
-    expect(bSword.stats.damage).toBeCloseTo(20 * 1.04, 5); // 20 base * (1 + 4% accessory)
+    expect(bSword.stats.maxHp).toBe(110);
+    expect(bSword.stats.damage).toBeCloseTo(20, 5); // 20 base * (1 + 4% accessory)
     expect(bSword.stats.attackSpeed).toBeCloseTo(1.03, 5);
 
     const pGun = createFreshRpgProfile('gun', true);
     const bGun = computeCharacterBuild(pGun);
-    expect(bGun.stats.maxHp).toBe(200);
-    expect(bGun.stats.damage).toBeCloseTo(8 * 1.04, 5);
+    expect(bGun.stats.maxHp).toBe(110);
+    expect(bGun.stats.damage).toBeCloseTo(8, 5);
 
     const pStaff = createFreshRpgProfile('staff', true);
     const bStaff = computeCharacterBuild(pStaff);
-    expect(bStaff.stats.maxHp).toBe(200);
-    expect(bStaff.stats.damage).toBeCloseTo(36 * 1.04, 5);
+    expect(bStaff.stats.maxHp).toBe(110);
+    expect(bStaff.stats.damage).toBeCloseTo(36, 5);
 
     // Hard percentage stat caps: attackSpeed <= 1.50 (+50%), critChance <= 0.80 (80%), moveSpeed <= 390 (+50%)
     const capProfile = createFreshRpgProfile('sword', true);
-    capProfile.allocated.foc = 400; // Push attackSpeed, critChance, moveSpeed far beyond ceilings
+    capProfile.credits = 600;
+    for (const [id] of BASE_GEAR) expect(buyBaseGear(capProfile, id).ok).toBe(true);
+    expect(computeCharacterBuild(capProfile).stats.maxHp).toBe(200);
+    expect(computeCharacterBuild(capProfile).stats.armor).toBe(18);
+    expect(capProfile.credits).toBe(0);
+    capProfile.allocated.foc = 4000; // Push attackSpeed, critChance, moveSpeed far beyond ceilings
     for (const slot of ALL_EQUIP_SLOTS) {
       const g = createGemInstance('green', 5);
       capProfile.gems.push(g);
@@ -75,7 +81,7 @@ describe('Chapter 1 Dual-Stat 6-Slot Gear, Stat Caps, Gems, Enhancement (+20), A
     expect(profile.credits).toBe(900);
     expect(profile.materials.mat_enhance).toBe(40);
     // Both weapon stats scaled +50% (+10): dmg 20->30 (*1.04 acc = 31.2), attackSpeed +3% -> +4.5% (1.045)
-    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(30 * 1.04, 5);
+    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(30, 5);
     expect(computeCharacterBuild(profile).stats.attackSpeed).toBeCloseTo(1.045, 5);
 
     // +10 -> +11 blocked without 5 shards
@@ -93,7 +99,7 @@ describe('Chapter 1 Dual-Stat 6-Slot Gear, Stat Caps, Gems, Enhancement (+20), A
     expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
     for (let i = 0; i < 4; i++) expect(enhanceEquipment(profile, weapon.uid).ok).toBe(true);
     expect(weapon.enhanceLevel).toBe(20);
-    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(40 * 1.04, 5);
+    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(40, 5);
     expect(computeCharacterBuild(profile).stats.attackSpeed).toBeCloseTo(1.06, 5);
     expect(enhanceEquipment(profile, weapon.uid).ok).toBe(false);
   });
@@ -142,7 +148,7 @@ describe('Chapter 1 Dual-Stat 6-Slot Gear, Stat Caps, Gems, Enhancement (+20), A
 
     expect(equipInventoryItem(profile, gunBuy.item!.uid).ok).toBe(true);
     expect(computeCharacterBuild(profile).weaponArchetype).toBe('gun');
-    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(8 * 1.04, 5);
+    expect(computeCharacterBuild(profile).stats.damage).toBeCloseTo(8, 5);
   });
 
   it('unlocks checkpoints strictly per 1 / 4 / 8 rules (no 3/5/7 unlocks)', () => {

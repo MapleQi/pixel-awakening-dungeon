@@ -1,3 +1,5 @@
+import { part } from './inlay';
+import { equippedSwordArt, type SwordArt } from '../../content/weapons/swordArts';
 import * as THREE from 'three';
 import { WeaponArchetype } from '../../sim/core/types';
 import { GameSimulation } from '../../sim/simulation';
@@ -25,6 +27,7 @@ export type VoxelArmorSetId = 'none' | VoxelOutfitId;
 export interface VoxelHeroConfig {
   armorId: VoxelArmorSetId;
   weaponId: VoxelWeaponId;
+  swordArt?: SwordArt;
   headgearId: VoxelHeadgearId;
   enchantTier: 0 | 1 | 2;
   accentColor: number;
@@ -63,6 +66,7 @@ export function resolveHeroVoxelConfig(sim: GameSimulation, skinPrefs: McSkinPre
   return {
     armorId,
     weaponId: sim.build.weaponArchetype,
+    swordArt: equippedSwordArt(sim.profile),
     headgearId,
     enchantTier: vis.auraTier,
     accentColor: vis.weaponAccentColor,
@@ -95,6 +99,21 @@ export class VoxelHeroRig {
   private readonly leftArmPivot = new THREE.Group();
   private readonly leftElbowPivot = new THREE.Group();
   private readonly weaponGripPivot = new THREE.Group();
+  private readonly heavySword = part('academy.heavy', b => b
+    .box(0x4a3025,0,0,0,0.09,0.09,0.44).box(0xc78928,0,0,0.17,0.15,0.57,0.13)
+    .box(0x576a76,0,0,0.81,0.12,0.39,1.2).box(0xc5d5db,0,-0.19,0.84,0.11,0.065,1.13)
+    .box(0xfcc964,0,0,0.76,0.15,0.061,1.14).box(0xc5d5db,0,0,1.47,0.105,0.28,0.13));
+  private readonly windSword = part('academy.wind', b => b
+    .box(0x503221,0,0,0,0.08,0.08,0.37).box(0x68bda2,0,0,0.12,0.09,0.42,0.075)
+    .box(0xd2f9e2,0,0,0.7,0.06,0.135,1.08).box(0x338571,0,0,0.69,0.08,0.055,1.03)
+    .box(0xd2f9e2,0,0,1.27,0.05,0.075,0.13));
+  private readonly offGrip = new THREE.Group();
+  private readonly daggers = [-1,1].map(side => part('academy.dagger'+side, b => {
+    b.box(0x542331,0,0,-0.025,0.084,0.084,0.31).box(0xe7a446,0,0,0.1,0.096,0.35,0.08)
+      .box(0xffdd79,0,0,-0.186,0.106,0.106,0.08).box(0xc8f8ff,0,0,0.4,0.065,0.15,0.55)
+      .box(0x357c9b,0,0,0.39,0.084,0.061,0.5).box(0xe3fffc,0,0,0.718,0.055,0.079,0.12)
+      .box(side===1 ? 0x227693 : 0xa74639,0,0,0.118,0.127,0.142,0.12,0.785);
+  }));
 
   private readonly rightLegPivot = new THREE.Group();
   private readonly rightKneePivot = new THREE.Group();
@@ -169,7 +188,7 @@ export class VoxelHeroRig {
   attackTimer = 0;
   attackDuration = 0.25;
   swingDir: 1 | -1 = 1;
-  comboStep: 0 | 1 | 2 = 0;
+  comboStep: 0 | 1 | 2 | 3 = 0;
   recoil = 0;
   muzzleFlash = 0;
   staffChargeProg = 0; // 0 = idle, 0.01..1.0 = raising & condensing orb!
@@ -320,7 +339,14 @@ export class VoxelHeroRig {
     this.torsoPivot.add(this.capeSeg1Pivot);
 
     // 6. Sculpted Merged 3D Weapons & Floating Grimoire + Gun Muzzle Flash & Staff Charge Orb
+    this.offGrip.position.copy(this.weaponGripPivot.position);
+    this.leftElbowPivot.add(this.offGrip);
+    this.weaponGripPivot.add(this.daggers[0],this.heavySword,this.windSword);
+    this.offGrip.add(this.daggers[1]);
     this.weapons = buildAllSculptedWeapons(this.enchantMat);
+    this.weapons.sword.root.add(part('sword.ember.inlay', b => {
+      for (let i=0;i<6;i++) b.box(i%2 ? 0x931e22 : 0x6d1824,0,i%2 ? 0.027 : -0.027,0.24+i*0.075,0.079,0.042,0.095, i%2 ? 0.47 : -0.47);
+    }));
     for (const [id, w] of Object.entries(this.weapons)) {
       w.root.visible = id === this.currentWeapon;
       this.weaponGripPivot.add(w.root);
@@ -586,8 +612,11 @@ export class VoxelHeroRig {
       this.currentWeapon = cfg.weaponId;
     }
     for (const [id, w] of Object.entries(this.weapons)) {
-      w.root.visible = id === cfg.weaponId;
+      w.root.visible = id === cfg.weaponId && !(id === 'sword' && cfg.swordArt && cfg.swordArt !== 'flame');
     }
+    this.heavySword.visible = cfg.weaponId === 'sword' && cfg.swordArt === 'heavy';
+    this.windSword.visible = cfg.weaponId === 'sword' && cfg.swordArt === 'spin';
+    for (const blade of this.daggers) blade.visible = cfg.weaponId === 'sword' && cfg.swordArt === 'dual';
     if (this.currentHeadgear !== cfg.headgearId) {
       this.currentHeadgear = cfg.headgearId;
       for (const [id, m] of Object.entries(this.headgearMeshes)) {
@@ -723,7 +752,24 @@ export class VoxelHeroRig {
     const atkProg = isAttacking ? Math.min(1, Math.max(0, 1 - this.attackTimer / Math.max(0.05, this.attackDuration))) : 0;
 
     if (cfg.weaponId === 'sword') {
-      if (isAttacking) {
+      if (cfg.swordArt === 'spin' && isAttacking) {
+        rArmRoll = -1.4; rElbowBend = -0.14; wpnYaw = -1.48; lArmRoll = 1.1;
+      } else if (cfg.swordArt === 'heavy' && this.comboStep === 3 && isAttacking) {
+        const drop = THREE.MathUtils.smoothstep(atkProg,0.36,0.51);
+        rArmPitch = -2.94+drop*2.16; lArmPitch = rArmPitch;
+        rArmRoll = 0.42; lArmRoll = -0.42; torsoPitch = -0.19+drop*0.55;
+        wpnPitch = 1.45; wpnYaw = 0.3;
+      } else if (cfg.swordArt === 'dual') {
+        const sweep = isAttacking ? Math.sin(Math.PI * atkProg) : 0;
+        const right = this.swingDir === 1 ? sweep : 0;
+        const left = this.swingDir === -1 ? sweep : 0;
+        torsoTwist = (left - right)*0.88;
+        rArmPitch = -0.83 - right*0.92; lArmPitch = -0.83 - left*0.92;
+        rArmRoll = 0.35 - 1.25*right; lArmRoll = -0.35 + 1.25*left;
+        rElbowBend = -0.62 + 0.4*right; lElbowBend = -0.62 + 0.4*left;
+        wpnPitch = 0.94 + right*0.54; wpnRoll = 0.8; wpnYaw = 0.96 - right*1.8;
+        this.offGrip.rotation.set(0.94+left*0.54,-0.96+left*1.8,-0.8);
+      } else if (isAttacking) {
         // Wide alternating left/right sweeping blade arcs!
         if (this.swingDir === 1) {
           if (atkProg < 0.22) {
@@ -855,7 +901,7 @@ export class VoxelHeroRig {
 
     // 4. Apply Transforms
     this.root.position.set(this.x, 0, this.z);
-    this.root.rotation.y = this.yaw;
+    this.root.rotation.y = this.yaw + (cfg.weaponId === 'sword' && cfg.swordArt === 'spin' && isAttacking ? atkProg*Math.PI*2 : 0);
     this.bodyScale.scale.set(this.squashX, this.squashY, this.squashX);
 
     this.hipPivot.position.y = 12 * U + hipBob;

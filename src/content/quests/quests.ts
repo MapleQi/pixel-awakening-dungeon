@@ -1,9 +1,5 @@
 import { QuestDef } from '../../sim/rpg/types';
 
-/**
- * Chapter 1 Benchmark Main Quests (Old Library 8-Floor Linear Progression).
- * Strictly aligned to Chapter 1 — zero Ch.2..4 quests, zero enhancement material shortcuts!
- */
 export const MAIN_QUESTS: QuestDef[] = [
   {
     id: 'q1_library_extract',
@@ -36,7 +32,6 @@ export const MAIN_QUESTS: QuestDef[] = [
       xp: 60,
       petId: 'pet_cat',
       titleId: 'title_early_bird',
-      potions: 1,
     },
   },
   {
@@ -90,7 +85,6 @@ export const MAIN_QUESTS: QuestDef[] = [
     rewards: {
       credits: 160,
       xp: 140,
-      potions: 2,
     },
   },
   {
@@ -121,6 +115,20 @@ export const MAIN_QUESTS: QuestDef[] = [
     },
   },
 ];
+
+const labSteps: Array<[string, string, QuestDef['objective']]> = [
+  ['消毒入口与药剂储藏室', '打通炼金实验楼第 2 层。', { type: 'clear_floor', chapter: 2, floor: 2 }],
+  ['二阶强化', '将任一二阶装备强化至 +5。', { type: 'enhance_any', targetLevel: 5, tier: 2 }],
+  ['失控的实验主管', '打通炼金实验楼第 4 层。', { type: 'clear_floor', chapter: 2, floor: 4 }],
+  ['母液核心', '打通炼金实验楼第 8 层。', { type: 'clear_floor', chapter: 2, floor: 8 }],
+];
+labSteps.forEach(([title, summary, objective], i) => {
+  const base = MAIN_QUESTS[i].rewards;
+  const mentor = { speaker: '导师 · 艾尔文', avatarKey: 'npc_mentor' };
+  MAIN_QUESTS.push({ id: 'lab_' + (i + 1), order: i + 5, kind: 'main', title, summary, objective,
+    introDialogue: [{ ...mentor, text: summary }], completeDialogue: [{ ...mentor, text: '已完成「' + title + '」，请领取报酬。' }],
+    rewards: { credits: base.credits * 2, xp: base.xp } });
+});
 
 export function getMainQuest(id: string): QuestDef | null {
   return MAIN_QUESTS.find((q) => q.id === id) ?? null;

@@ -1,3 +1,5 @@
+import { LAB_FLOORS } from '../../content/dungeon/ch2Floors';
+import { createLabState, type LabState } from '../systems/labState';
 import { CH1_FLOORS, Ch1FloorDef, getCh1FloorDef } from '../../content/dungeon/ch1Floors';
 import { SeededRNG } from '../core/rng';
 import { BiomeId, RoomState, RoomType } from '../core/types';
@@ -56,6 +58,7 @@ export interface GeneratedFloor {
   floorIndex: number; // 1..8
   floorDef: Ch1FloorDef;
   biome: BiomeId;
+  lab?: LabState;
   seed: number;
   grid: TileGrid;
   rooms: DungeonRoom[];
@@ -81,8 +84,9 @@ export interface GeneratedFloor {
  * - Segmented encounter trigger zones West -> East
  * - End staircase (+ Extraction Altar on Floors 4 and 8)
  */
-export function generateLibraryFloor(floorIndex: number, seed = 1337): GeneratedFloor {
-  const def = getCh1FloorDef(floorIndex);
+export function generateLibraryFloor(floorIndex: number, seed = 1337, chapter = 1): GeneratedFloor {
+  const lab = chapter === 2 ? LAB_FLOORS[floorIndex - 1] : undefined;
+  const def = lab ?? getCh1FloorDef(floorIndex);
   const grid = new TileGrid(def.cols, def.rows);
 
   // 1. Carve walkable floor rectangles
@@ -150,7 +154,7 @@ export function generateLibraryFloor(floorIndex: number, seed = 1337): Generated
   }
 
   // For Boss floors (4 & 8), use the Boss chamber rect as the Boss room bounds so AoE drops stay inside the Boss hall!
-  const bossRect = def.isBossFloor || def.isMiniBossFloor ? def.floorRects[1] ?? def.floorRects[0] : null;
+  const bossRect = lab ? null : def.isBossFloor || def.isMiniBossFloor ? def.floorRects[1] ?? def.floorRects[0] : null;
   const bTx0 = bossRect ? bossRect.x0 : minTx;
   const bTy0 = bossRect ? bossRect.y0 : minTy;
   const bTx1 = bossRect ? bossRect.x1 : maxTx;
@@ -207,7 +211,8 @@ export function generateLibraryFloor(floorIndex: number, seed = 1337): Generated
   return {
     floorIndex: def.floor,
     floorDef: def,
-    biome: 'library_cellar',
+    biome: lab ? 'alchemy_lab' : 'library_cellar',
+    lab: lab ? createLabState(lab) : undefined,
     seed,
     grid,
     rooms: [mainRoom],

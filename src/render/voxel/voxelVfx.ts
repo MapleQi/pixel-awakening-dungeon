@@ -1200,7 +1200,6 @@ export class VoxelVfxSystem {
         let hex = 0xf7c954;
         if (pk.kind === 'xp') hex = 0x38bdf8;
         else if (pk.kind === 'credits') hex = 0xf7c954;
-        else if (pk.kind === 'heart') hex = 0x4ade80;
         else if (pk.kind === 'material') hex = 0xf59e0b;
         else if (pk.kind === 'gem') {
           hex = pk.gemColor === 'red' ? 0xf87171 : pk.gemColor === 'blue' ? 0x60a5fa : 0x4ade80;

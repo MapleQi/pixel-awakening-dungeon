@@ -159,6 +159,7 @@ export interface SpawnPortal {
   maxTimer: number;
   isBoss: boolean;
   isSummoned?: boolean;
+  small?: boolean;
   color: number;
 }
 
@@ -191,9 +192,10 @@ export interface PlayerState {
   recoil: number;
   muzzleFlash: number;
   attackSwingTimer: number;
+  slam?: { delay: number; angle: number; damage: number; rate: number };
   attackDuration: number;
   attackSwingDir: 1 | -1;
-  comboStep: 0 | 1 | 2;
+  comboStep: 0 | 1 | 2 | 3;
   comboResetTimer: number;
   lungeVx: number;
   lungeVy: number;

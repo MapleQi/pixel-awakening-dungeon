@@ -254,11 +254,11 @@ export function stepActiveSkills(ctx: SimContext, dt: number): void {
       continue;
     }
 
-    const near = ctx.enemyGrid.queryRadius(gw.x, gw.y, gw.radius + 24);
+    const near = ctx.enemyGrid.queryRadius(gw.x, gw.y, gw.radius + 72);
     for (const e of near) {
       if (e.hp <= 0) continue;
       const d = dist(gw.x, gw.y, e.x, e.y);
-      if (d <= gw.radius + e.radius && d > 14) {
+      if (e.brain !== 'boss_reactor' && d <= gw.radius + e.radius && d > 14) {
         const pullAng = Math.atan2(gw.y - e.y, gw.x - e.x);
         const pullStrength = e.isBoss ? 42 : 175;
         const nextPos = ctx.floor

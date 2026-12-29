@@ -33,7 +33,7 @@ export const ACADEMY_BIOMES: Record<BiomeId, AcademyBiomeTheme> = {
   },
   alchemy_lab: {
     id: 'alchemy_lab',
-    name: '废弃炼金实验楼（未开放）',
+    name: '炼金实验楼',
     floorBase: 0x202e2a,
     floorAlt: 0x273833,
     floorAccent: 0x16211e,
@@ -87,7 +87,7 @@ export const MATERIALS: Record<string, MaterialDef> = {
     name: '星辉强化材料',
     iconKey: 'icon_enhance_stone',
     rarity: 'uncommon',
-    desc: '旧书库怪物掉落的通用强化结晶；+1~+10 每次耗 1 个，+11~+20 每次耗 2 个。',
+    desc: '仅用于一阶装备；+1~+10 每次耗 1 个，+11~+20 每次耗 2 个。',
   },
   shard_weapon_t1: {
     id: 'shard_weapon_t1',
@@ -133,6 +133,17 @@ export const MATERIALS: Record<string, MaterialDef> = {
   },
 };
 
+MATERIALS.mat_alchemy = {
+  id: 'mat_alchemy', name: '炼金强化材料', iconKey: 'icon_enhance_stone', rarity: 'uncommon',
+  desc: '炼金实验楼掉落，仅用于二阶装备强化。',
+};
+for (const item of Object.values(MATERIALS)) {
+  if (!item.id.endsWith('_t1')) continue;
+  const id = item.id.replace('_t1', '_t2');
+  MATERIALS[id] = { ...item, id, name: item.name.replace('一阶', '二阶'),
+    desc: id.startsWith('shard') ? '实验主管掉落。二阶每次突破消耗 6 个。' : '母液核心掉落。二阶进阶需 6 张。' };
+}
+
 export const ACT1_CHAPTERS: ChapterDef[] = [
   {
     index: 1,
@@ -156,19 +167,13 @@ export const ACT1_CHAPTERS: ChapterDef[] = [
     index: 2,
     id: 'ch2',
     actId: 'academy',
-    name: '第二章 · 废弃炼金实验楼',
-    subtitle: '敬请期待（本期仅开放第一章旧书库）',
-    biomeId: 'alchemy_lab',
-    lockedPlaceholder: true,
-    totalFloors: 8,
-    miniBossFloor: 4,
-    bossFloor: 8,
-    miniBossId: 'mini_boss_catalog',
-    miniBossName: '未开放',
-    bossId: 'boss_reactor',
-    bossName: '过载反应釜巨像',
-    bossIntroLine: '“第二章尚未开放。”',
-    dropSummary: '暂未开放',
+    name: '第二章 · 炼金实验楼',
+    subtitle: '实验室与蒸馏管道 · 第 4 层实验主管 · 第 8 层母液核心',
+    biomeId: 'alchemy_lab', lockedPlaceholder: false,
+    totalFloors: 8, miniBossFloor: 4, bossFloor: 8,
+    miniBossId: 'lab_supervisor', miniBossName: '失控的实验主管',
+    bossId: 'boss_reactor', bossName: '母液核心', bossIntroLine: '巨型反应釜室 · 母液核心',
+    dropSummary: '炼金强化材料 / 1–2 级宝石 / 二阶强化碎片与进阶图纸',
   },
   {
     index: 3,

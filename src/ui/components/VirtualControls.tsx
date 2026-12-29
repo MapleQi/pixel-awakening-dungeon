@@ -184,6 +184,14 @@ export const VirtualControls: React.FC<Props> = ({ bridge }) => {
               <small>{!skill1Unlocked ? '4层首领' : skill1Cd > 0 ? `${skill1Cd.toFixed(1)}s` : '冲击'}</small>
             </button>
 
+            {p.enteredCh2 && (
+              <button className={'vctrl-btn vctrl-trap ' + (sim.player.skillCds[1] > 0 ? 'cd' : '')}
+                onPointerDown={e => { e.preventDefault(); e.stopPropagation(); input.triggerVirtualSkill(1); }}>
+                <PxIcon bridge={bridge} name={FIXED_SKILLS.gravity_trap.iconKey} size="md" />
+                <small>{sim.player.skillCds[1] > 0 ? sim.player.skillCds[1].toFixed(1) + 's' : '引力'}</small>
+              </button>
+            )}
+
             <button
               className={`vctrl-btn vctrl-ult ${!ultUnlocked ? 'locked cd' : ultCd <= 0 ? 'ready' : 'cd'}`}
               onPointerDown={(e) => {

@@ -12,12 +12,13 @@ export function evaluateCondition(profile: RpgSaveProfile, cond: ConditionExpr):
     case 'always':
       return true;
     case 'clear_floor':
-      return profile.ch1MaxClearedFloor >= cond.floor;
+      return (cond.chapter === 2 ? profile.ch2MaxClearedFloor : profile.ch1MaxClearedFloor) >= cond.floor;
     case 'clear_chapter':
       return isChapterCleared(profile, cond.chapterIndex);
     case 'kill_enemies':
       return profile.stats.totalKills >= cond.count;
     case 'enhance_any':
+      if (cond.tier === 2) return [...Object.values(profile.equipped), ...profile.inventory].some(item => item && (item.tier > 2 || (item.tier === 2 && item.enhanceLevel >= cond.targetLevel)));
       return profile.stats.maxEnhanceReached >= cond.targetLevel;
     case 'advance_any':
       return profile.stats.advancesDone >= cond.count;

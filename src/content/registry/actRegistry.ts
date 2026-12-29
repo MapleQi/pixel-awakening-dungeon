@@ -24,8 +24,8 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
   npcs: [
     {
       id: 'portal_dungeon',
-      name: '旧书库入口阵',
-      roleTag: '第一章 · 8层旧书库',
+      name: '章节入口阵',
+      roleTag: '旧书库 · 炼金实验楼',
       spriteKey: 'portal_dungeon',
       tileX: 14.0,
       tileY: 3.25,
@@ -43,7 +43,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     {
       id: 'armorer',
       name: '装备商 · 巴伦',
-      roleTag: '初级武器·满级进阶',
+      roleTag: '基础装备·满级进阶',
       spriteKey: 'npc_armorer',
       tileX: 22.0,
       tileY: 6.0,
@@ -61,7 +61,7 @@ export const ACADEMY_TOWN_DEF: TownSceneDef = {
     {
       id: 'merchant',
       name: '补给店主 · 莉娜',
-      roleTag: '活力药水补给',
+      roleTag: '治疗药水补给',
       spriteKey: 'npc_merchant',
       tileX: 22.0,
       tileY: 12.0,

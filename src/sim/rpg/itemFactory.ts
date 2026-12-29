@@ -66,18 +66,9 @@ export function getStarterWeaponTemplateId(archetype: WeaponArchetype): string {
   return 'wpn_sword_t1';
 }
 
-/**
- * Full T1 +0 starter 6-slot loadout granted immediately upon choosing one of the 3 starter weapons!
- * Total HP with BASE_HERO (110) + head, body and legs (20+45+25 = 90) = EXACT 200 HP!
- */
 export function createStarterEquipped(starterWeapon: WeaponArchetype = 'sword'): Partial<Record<EquipSlot, ItemInstance>> {
   return {
     weapon: createItemInstance(getStarterWeaponTemplateId(starterWeapon)),
-    head: createItemInstance('head_t1'),
-    body: createItemInstance('body_t1'),
-    legs: createItemInstance('legs_t1'),
-    feet: createItemInstance('feet_t1'),
-    accessory: createItemInstance('acc_t1'),
   };
 }
 

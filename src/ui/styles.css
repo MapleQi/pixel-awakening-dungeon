@@ -923,6 +923,14 @@ button {
   box-shadow: inset 0 0 0 1.5px var(--emerald-hi), 0 4px 0 rgba(16, 10, 6, 0.75);
 }
 
+.vctrl-trap {
+  right: 89px;
+  bottom: 135px;
+  width: 52px;
+  height: 52px;
+  background: radial-gradient(circle at 35% 30%, #754579, #402747 68%, #21182b);
+}
+.vctrl-right-cluster:has(.vctrl-trap) .vctrl-interact { bottom: 195px; }
 .vctrl-auto {
   right: 2px;
   bottom: 94px;
@@ -4350,4 +4358,38 @@ textarea {
   .in-library .shp-pip { width: 13px; height: 13px; font-size: 8.5px; }
   .in-library .boss-name-left > img { display: none; }
   .in-library .shp-cur-label { font-size: 10px; white-space: nowrap; }
+}
+/* Academy catalogue and chapter index */
+.baron-shelf, .sword-art-grid, .sealed-chapters, .chapter-index {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin: 6px 0 12px;
+}
+.baron-item {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 3px 9px; align-items:center;
+  padding: 9px; background:var(--parch-light); border:1px solid var(--parch-rule);
+  border-left:4px solid var(--wood-mid); color:var(--ink-main); box-shadow:0 2px 0 #5c3b2322;
+}
+.baron-item .rc-icon-well { grid-row:span 2; }
+.baron-item small { grid-column:2; color:var(--ink-muted); font-size:11px; }
+.baron-item button { grid-column:3; grid-row:1/3; }
+.chapter-index { grid-template-columns: 1fr; }
+.chapter-index .chapter-btn { width:100%; cursor:pointer; font:inherit; }
+.sealed-chapters { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.sealed-chapters .mini-btn { padding:5px 0; font-size:11px; }
+.sword-art-grid .mini-btn { display:flex; align-items:center; gap:4px; justify-content:center; }
+.sword-art-grid .mini-btn.accent:disabled { opacity:1; }
+.bounty-card + .bounty-card { margin-top:8px; }
+@media(max-height:460px) and (orientation:landscape) {
+  .baron-item { padding:5px; gap:2px 5px; font-size:12px; }
+  .baron-item small { font-size:10px; }
+  .chapter-index .ch-meta small { display:none; }
+  .chapter-index .ch-meta b { font-size:11px; }
+  .chapter-index .chapter-btn { padding:5px 6px; gap:5px; }
+  .chapter-index .rc-icon-well { width:26px; height:26px; }
+  .sealed-chapters .mini-btn { font-size:10px; }
+  .portal-detail .drop-info-box { order:5; font-size:10px; }
+  .portal-detail .pd-quote { display:none; }
+  .portal-detail { gap:5px; }
+  .portal-detail .start-floor-btn { padding:6px 3px; }
+  .portal-detail .start-floor-grid { gap:4px; }
+  .shp-cur-label { white-space:nowrap; }
 }

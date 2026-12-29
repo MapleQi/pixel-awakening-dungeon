@@ -1,3 +1,4 @@
+import { laboratoryRig } from './labRigs';
 import { paperImp, inkSpitter, shelfGuard, catalogKeeper, grimoire } from './libraryRigs';
 import { part } from './inlay';
 import * as THREE from 'three';
@@ -38,7 +39,7 @@ export const VOXEL_ENTITY_KEYS = new Set<string>([
   'mini_boss_catalog',
   'boss_grimoire',
   // Locked Ch.2-4 Boss Portrait Placeholders
-  'boss_reactor',
+  'acid_slime', 'volatile_flask', 'lab_apprentice', 'lab_buffer', 'alchemy_golem', 'lab_supervisor', 'boss_reactor',
   'boss_coach',
   'boss_clock',
   // 3 Weapons (3D sculpted via voxelEquipment.ts)
@@ -64,7 +65,7 @@ export interface VoxelRigHandle {
   shatterColors: number[];
   height: number;
   setHitFlash?: (active: boolean) => void;
-  update: (dt: number, time: number, opts?: { phase?: number; action?: string; timer?: number; moving?: boolean; speed?: number; staggered?: boolean; opened?: boolean; used?: boolean; active?: boolean }) => void;
+  update: (dt: number, time: number, opts?: { aim?: number; phase?: number; action?: string; timer?: number; moving?: boolean; speed?: number; staggered?: boolean; opened?: boolean; used?: boolean; active?: boolean }) => void;
 }
 
 const U = 0.0625;
@@ -901,48 +902,6 @@ function buildPetPlane(): VoxelRigHandle {
 
 // ==================== 3. ALL 9 DUNGEON MONSTERS ====================
 
-function buildBossReactor(): VoxelRigHandle {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  body.add(
-    buildMergedSculpt([
-      { geo: new THREE.CylinderGeometry(1.05, 1.18, 1.95, 8), mat: MATS.darkIron, pos: [0, 1.75, 0] },
-      { geo: new THREE.CylinderGeometry(0.76, 0.76, 1.55, 8), mat: MATS.greenGlow, pos: [0, 1.75, 0.32] },
-      { geo: new THREE.CylinderGeometry(1.22, 1.22, 0.24, 8), mat: MATS.copper, pos: [0, 2.75, 0] },
-      { geo: new THREE.CylinderGeometry(1.22, 1.22, 0.24, 8), mat: MATS.copper, pos: [0, 0.82, 0] },
-      { geo: new THREE.BoxGeometry(0.86, 0.72, 0.86), mat: MATS.iron, pos: [0, 3.12, 0] },
-      { geo: new THREE.BoxGeometry(0.68, 0.16, 0.12), mat: MATS.greenGlow, pos: [0, 3.16, 0.44] },
-      // Twin smokestacks
-      { geo: new THREE.CylinderGeometry(0.22, 0.28, 0.95, 6), mat: MATS.copper, pos: [-0.85, 3.25, -0.45] },
-      { geo: new THREE.CylinderGeometry(0.22, 0.28, 0.95, 6), mat: MATS.copper, pos: [0.85, 3.25, -0.45] },
-      // Heavy piston legs
-      { geo: new THREE.BoxGeometry(0.55, 0.9, 0.6), mat: MATS.darkIron, pos: [-0.62, 0.45, 0] },
-      { geo: new THREE.BoxGeometry(0.55, 0.9, 0.6), mat: MATS.darkIron, pos: [0.62, 0.45, 0] },
-    ])
-  );
-  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.55, 0.65), MATS.copper);
-  lArm.position.set(1.42, 1.75, 0.15);
-  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.55, 0.65), MATS.copper);
-  rArm.position.set(-1.42, 1.75, 0.15);
-  body.add(lArm, rArm);
-
-  return {
-    root,
-    shatterColors: [0x34d399, 0xc9733c, 0x2a2f3a, 0x4ade80],
-    height: 3.75,
-    setHitFlash: attachHitFlashSupport(body),
-    update: (_dt, time, opts) => {
-      const stag = opts?.staggered ? 1 : 0;
-      body.position.y = Math.abs(Math.sin(time * 4.2)) * (stag ? 0.03 : 0.14);
-      body.rotation.x = stag ? 0.22 : 0;
-      lArm.rotation.x = Math.sin(time * 4.2) * 0.45;
-      rArm.rotation.x = -Math.sin(time * 4.2) * 0.45;
-    },
-  };
-}
-
 function buildBossCoach(): VoxelRigHandle {
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -1437,8 +1396,9 @@ export function createVoxelEntityRig(spriteKey: string): VoxelRigHandle {
     case 'prop_extract_altar':
       return buildExtractAltar();
     case 'boss_grimoire': return grimoire();
-    case 'boss_reactor':
-      return buildBossReactor();
+    case 'acid_slime': case 'volatile_flask': case 'lab_apprentice': case 'lab_buffer':
+    case 'alchemy_golem': case 'lab_supervisor': case 'boss_reactor':
+      return laboratoryRig(spriteKey);
     case 'boss_coach':
       return buildBossCoach();
     case 'boss_clock':

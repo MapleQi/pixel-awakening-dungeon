@@ -41,6 +41,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
   const [forgePulseKey, setForgePulseKey] = useState<number>(0);
 
   const selectedGear = allGear.find((g) => g.item.uid === targetUid)?.item ?? allGear[0]?.item ?? null;
+  const tier = selectedGear?.tier === 2 ? 2 : 1;
   const totalEquippedSocketed = Object.values(p.equipped).filter((it) => Boolean(it?.sockets[0])).length;
 
   const gemStacks: Array<{ color: GemColor; tier: number; count: number; firstUid: string }> = [];
@@ -70,20 +71,20 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
               <span className="mh-chip">
                 <PxIcon bridge={bridge} name="icon_enhance_stone" size="xs" />
                 <span>强化材料</span>
-                <b className="num-font">×{p.materials.mat_enhance ?? 0}</b>
+                <b className="num-font">×{p.materials[tier === 2 ? 'mat_alchemy' : 'mat_enhance'] ?? 0}</b>
               </span>
               <span className="mh-chip">
-                <span>碎片</span>
+                <span>{tier} 阶碎片</span>
                 <span>
-                  武<b className="num-font">{p.materials.shard_weapon_t1 ?? 0}</b>
+                  武<b className="num-font">{p.materials['shard_weapon_t' + tier] ?? 0}</b>
                 </span>
                 <span className="mh-sep">/</span>
                 <span>
-                  防<b className="num-font">{p.materials.shard_armor_t1 ?? 0}</b>
+                  防<b className="num-font">{p.materials['shard_armor_t' + tier] ?? 0}</b>
                 </span>
                 <span className="mh-sep">/</span>
                 <span>
-                  饰<b className="num-font">{p.materials.shard_accessory_t1 ?? 0}</b>
+                  饰<b className="num-font">{p.materials['shard_accessory_t' + tier] ?? 0}</b>
                 </span>
               </span>
             </span>
@@ -159,10 +160,10 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         <div>
                           <div className="fs-name" style={{ color: rMeta.inkColor }}>
                             {selectedGear.name} <b className="num-font">+{selectedGear.enhanceLevel}</b>
-                            {tpl.tier > 1 ? '（二阶）' : !isMax ? ` → +${cost.nextLevel}` : '（已满级）'}
+                            {tpl.tier === 3 ? '（本期上限）' : !isMax ? ` → +${cost.nextLevel}` : '（已满级）'}
                           </div>
                           <div className="fs-sub">
-                            每级双属性同步 +5%；+1~+10 耗 10 币+1 材料，+11~+20 耗 25 币+2 材料。
+                            {tpl.tier === 3 ? '可继承并更换宝石' : '双属性每级 +5% · 前十级 ' + (10*tier) + ' 币和 1 材料，后十级 ' + (25*tier) + ' 币和 2 材料'}
                           </div>
                         </div>
                       </div>
@@ -175,7 +176,7 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         ))}
                       </div>
 
-                      {tpl.tier > 1 ? <div className="fs-sub">{cost.reason}，仍可免费拆换宝石。</div> : !isMax ? (
+                      {tpl.tier === 3 ? <div className="fs-sub">{cost.reason}，仍可免费拆换宝石。</div> : !isMax ? (
                         <>
                           {cost.isBreakthrough && (
                             <div className="breakthrough-alert">
@@ -195,10 +196,10 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                               学分币：{p.credits} / {cost.creditsCost}
                             </span>
                             <span
-                              className={`inline-pair ${(p.materials.mat_enhance ?? 0) >= cost.materialCost ? 'ok-c' : 'bad-c'}`}
+                              className={`inline-pair ${(p.materials[cost.materialId] ?? 0) >= cost.materialCost ? 'ok-c' : 'bad-c'}`}
                             >
                               <PxIcon bridge={bridge} name="icon_enhance_stone" size="xs" />
-                              强化材料：{p.materials.mat_enhance ?? 0} / {cost.materialCost}
+                              {tier === 2 ? '炼金' : '星辉'}强化材料：{p.materials[cost.materialId] ?? 0} / {cost.materialCost}
                             </span>
                             {cost.shardId && (
                               <span className={`inline-pair ${haveShard >= cost.shardCost ? 'ok-c' : 'bad-c'}`}>
@@ -231,8 +232,8 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                         <div className="breakthrough-alert ready">
                           <PxIcon bridge={bridge} name="icon_ui_crown" size="sm" />
                           <div>
-                            <b>已达一阶强化上限 +{MAX_ENHANCE_LEVEL}！</b>
-                            <div>前往【装备商 · 巴伦】消耗 5 张对应进阶图纸 + 200 学分币即可进阶至二阶（保留镶嵌宝石）。</div>
+                            <b>已达本阶强化上限 +{MAX_ENHANCE_LEVEL}！</b>
+                            <div>前往【装备商 · 巴伦】消耗 {tier === 1 ? 5 : 6} 张对应图纸和 {200*tier} 学分币进阶（保留镶嵌宝石）。</div>
                           </div>
                           <button className="mini-btn accent" onClick={() => bridge.openModal('gear_shop')}>
                             前往进阶
@@ -362,12 +363,12 @@ export const ForgeModal: React.FC<Props> = ({ bridge }) => {
                     </div>
 
                     <div className="sec-label" style={{ marginTop: 10 }}>
-                      宝石库（共 {p.gems.length} 颗 · 旧书库怪物概率掉落 · Boss 高概率掉落）
+                      宝石库（共 {p.gems.length} 颗 · 两章怪物概率掉落 · Boss 高概率掉落）
                     </div>
                     {gemStacks.length === 0 ? (
                       <div className="gem-empty-card">
                         <span>
-                          当前宝石库为空。三色双属性宝石（红=攻+暴伤 / 蓝=血+防 / 绿=暴击+移速）仅在旧书库击杀小怪与
+                          当前宝石库为空。三色双属性宝石（红=攻+暴伤 / 蓝=血+防 / 绿=暴击+移速）仅在副本击杀小怪与
                           Boss 掉落！
                         </span>
                       </div>

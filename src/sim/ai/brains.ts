@@ -34,7 +34,6 @@ export interface EnemyEntity {
   damage: number;
   skillDamage: number;
   xp: number;
-  credits: number;
   brain: EnemyBrainType;
   fireRate: number;
   projSpeed: number;
@@ -51,6 +50,10 @@ export interface EnemyEntity {
   animTimer: number;
   facingLeft: boolean;
   statuses: StatusContainer;
+  lab?: {
+    buff: number; drink: number; enraged: boolean; cycle: number; trail: number;
+    small?: boolean; detonated?: boolean; targetX: number; targetY: number;
+  };
   _queryStamp?: number;
 }
 

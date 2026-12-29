@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createFreshRpgProfile, migrateSaveProfile, SAVE_VERSION, SaveManager } from '../src/platform/saveManager';
 import { applyFloorClearUnlocks } from '../src/sim/rpg/progression';
 
-describe('Save Schema v6 Migration & Serialization', () => {
-  it('preserves full v6 Chapter 1 progress including unlocked start floors and materials', () => {
+describe('Save Schema v7 Migration & Serialization', () => {
+  it('preserves full v7 Chapter 1 progress including unlocked start floors and materials', () => {
     const p = createFreshRpgProfile('gun', true);
     p.credits = 420;
     p.materials.mat_enhance = 24;
@@ -22,8 +22,8 @@ describe('Save Schema v6 Migration & Serialization', () => {
     expect(restored.materials.shard_weapon_t1).toBe(7);
   });
 
-  it('cleanly resets incompatible legacy v3..v5 placeholder saves into fresh v6 profiles', () => {
-    const legacyV5 = { version: 5, credits: 999999, abyssBestTier: 20, graduated: true };
+  it('cleanly resets incompatible legacy v3..v6 placeholder saves into fresh v7 profiles', () => {
+    const legacyV5 = { version: 6, credits: 999999, abyssBestTier: 20, graduated: true };
     const migrated = migrateSaveProfile(legacyV5);
     expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.starterWeaponChosen).toBe(false);
@@ -31,14 +31,14 @@ describe('Save Schema v6 Migration & Serialization', () => {
     expect(migrated.ch1UnlockedStartFloors).toEqual([1]);
   });
 
-  it('exports and imports SLAC6 save codes losslessly', () => {
+  it('exports and imports SLAC7 save codes losslessly', () => {
     const sm = new SaveManager();
     sm.profile = createFreshRpgProfile('staff', true);
     sm.profile.credits = 315;
     applyFloorClearUnlocks(sm.profile, 4);
 
     const code = sm.exportCode();
-    expect(code.startsWith('SLAC6:')).toBe(true);
+    expect(code.startsWith('SLAC7:')).toBe(true);
 
     sm.resetSave();
     expect(sm.profile.credits).toBe(0);

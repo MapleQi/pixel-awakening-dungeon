@@ -1,3 +1,5 @@
+import { labDeath } from './labSystem';
+import { tierEconomy } from '../../content/crafting/crafting';
 import { ENEMIES } from '../../content/enemies';
 import { GEM_COLOR_LIST, GEM_SPECS } from '../../content/crafting/crafting';
 import { RARITY_META } from '../../content/items/items';
@@ -27,7 +29,7 @@ export function spawnPickup(ctx: SimContext, kind: PickupKind, x: number, y: num
     vx: Math.cos(ang) * spd,
     vy: Math.sin(ang) * spd,
     value,
-    life: 60,
+    life: Number.POSITIVE_INFINITY,
   });
 }
 
@@ -52,7 +54,7 @@ export function spawnMaterialPickup(ctx: SimContext, x: number, y: number, mater
     materialId,
     rarity: def?.rarity ?? 'common',
     label: def ? `${def.name}×${qty}` : materialId,
-    life: 120,
+    life: Number.POSITIVE_INFINITY,
   });
 }
 
@@ -72,7 +74,7 @@ export function spawnGemPickup(ctx: SimContext, x: number, y: number, color: Gem
     gemTier: tier,
     rarity: tier >= 2 ? 'epic' : 'rare',
     label: `Lv.${tier} ${spec.name}`,
-    life: 120,
+    life: Number.POSITIVE_INFINITY,
   });
 }
 
@@ -87,7 +89,7 @@ export function rollGemDropColor(rng: SeededRNG): GemColor {
  *   - Armor shard: 4 / 6 / 8 with probabilities 50% / 35% / 15%
  *   - Accessory shard: 1 / 2 / 3 with probabilities 50% / 35% / 15%
  */
-export function rollMiniBossShardDrops(rng: SeededRNG): Record<string, number> {
+export function rollMiniBossShardDrops(rng: SeededRNG, tier = 1): Record<string, number> {
   const pick503515 = (a: number, b: number, c: number): number => {
     const r = rng.next();
     if (r < 0.5) return a;
@@ -95,9 +97,9 @@ export function rollMiniBossShardDrops(rng: SeededRNG): Record<string, number> {
     return c;
   };
   return {
-    shard_weapon_t1: pick503515(1, 2, 3),
-    shard_armor_t1: pick503515(4, 6, 8),
-    shard_accessory_t1: pick503515(1, 2, 3),
+    ['shard_weapon_t' + tier]: pick503515(1, 2, 3),
+    ['shard_armor_t' + tier]: pick503515(4, 6, 8),
+    ['shard_accessory_t' + tier]: pick503515(1, 2, 3),
   };
 }
 
@@ -108,20 +110,22 @@ export function rollMiniBossShardDrops(rng: SeededRNG): Record<string, number> {
  *   - Armor blueprint: 4 / 6 with probabilities 70% / 30%
  *   - Accessory blueprint: 1 / 2 with probabilities 80% / 20%
  */
-export function rollFinalBossBlueprintDrops(rng: SeededRNG): Record<string, number> {
+export function rollFinalBossBlueprintDrops(rng: SeededRNG, tier = 1): Record<string, number> {
   const pick8020 = (a: number, b: number): number => (rng.next() < 0.8 ? a : b);
   const pick7030 = (a: number, b: number): number => (rng.next() < 0.7 ? a : b);
   return {
-    blueprint_weapon_t1: pick8020(1, 2),
-    blueprint_armor_t1: pick7030(4, 6),
-    blueprint_accessory_t1: pick8020(1, 2),
+    ['blueprint_weapon_t' + tier]: pick8020(1, 2),
+    ['blueprint_armor_t' + tier]: pick7030(4, 6),
+    ['blueprint_accessory_t' + tier]: pick8020(1, 2),
   };
 }
 
 export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: EffectContext): void {
+  labDeath(ctx, e);
   if (!e.isSummoned) {
     ctx.profile.stats.totalKills += 1;
-    ctx.profile.bountyKills += 1;
+    if (ctx.currentChapter.index === 2) ctx.profile.labBountyKills++;
+    else ctx.profile.bountyKills++;
     if (ctx.runLoot) ctx.runLoot.kills += 1;
     if (ctx.libraryRun) ctx.libraryRun.floorKills += 1;
   }
@@ -151,79 +155,37 @@ export function onEnemyKilled(ctx: SimContext, e: EnemyEntity, effectCtx: Effect
 
   spawnPickup(ctx, 'xp', e.x, e.y, e.xp);
 
-  if (e.isBoss) {
-    spawnCreditOrb(ctx, e.x, e.y, e.credits);
-    spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', ENEMIES[e.defId].enhanceMaterials ?? 0);
+  const tier = ctx.currentChapter.index;
+  const [min, max, probability, low, high] = ENEMIES[e.defId].loot;
+  spawnCreditOrb(ctx, e.x, e.y, ctx.rng.int(min, max));
+  if (ctx.rng.chance(probability)) {
+    spawnMaterialPickup(ctx, e.x, e.y, tierEconomy(tier).material, ctx.rng.int(low, high));
   }
-
-  if (e.isMiniBoss) {
-    // Floor 4 Mini-Boss: 目录管理员 -> Unlocks Skill 1 (星辉冲击) + Drops Shards + High-Chance Gem + Credits/Mats
-    const wasFirstKill = ctx.profile.stats.miniBossKills === 0;
-    ctx.profile.stats.miniBossKills += 1;
-    if (ctx.runLoot) ctx.runLoot.miniBossDefeated = true;
-    ctx.emit({ type: 'shake', mag: 11 });
-    ctx.emit({ type: 'hitstop', sec: 0.06 });
-    ctx.emit({ type: 'sfx', name: 'loot_rare' });
-
-    const shards = rollMiniBossShardDrops(ctx.rng);
-    for (const [mid, qty] of Object.entries(shards)) {
-      spawnMaterialPickup(ctx, e.x, e.y, mid, qty);
+  const gemChance = e.isMiniBoss ? 0.5 : e.isBoss ? 0.8 : e.elite ? 0.3 : 0.03;
+  if (ctx.rng.chance(gemChance)) {
+    const gemTier = tier === 2 && (e.isBoss || (e.elite && ctx.rng.chance(0.3))) ? 2 : 1;
+    spawnGemPickup(ctx, e.x, e.y, rollGemDropColor(ctx.rng), gemTier);
+  }
+  if (e.isBoss) {
+    const mini = e.isMiniBoss;
+    // The kill unlocks the checkpoint even if a surviving summon kills the player.
+    // Exits still require the whole room to be cleared.
+    const checkpoint = mini ? 4 : 8;
+    if (ctx.libraryRun?.currentFloor === checkpoint) {
+      const starts = applyFloorClearUnlocks(ctx.profile, checkpoint, tier);
+      ctx.runLoot?.newlyUnlockedStartFloors.push(...starts);
     }
-    // Mini-Boss high-chance gem drop (75%, with 15% chance of Lv.2!)
-    if (ctx.rng.chance(0.75)) {
-      const tier = ctx.rng.chance(0.15) ? 2 : 1;
-      spawnGemPickup(ctx, e.x, e.y, rollGemDropColor(ctx.rng), tier);
-    }
-
-    ctx.emit({
-      type: 'notice',
-      text: wasFirstKill
-        ? `【技能解锁】击败目录管理员！觉醒主动技 1【星辉冲击】并掉落强化碎片！`
-        : `击败小 Boss【目录管理员】！掉落武器碎片×${shards.shard_weapon_t1}、防具碎片×${shards.shard_armor_t1}、饰品碎片×${shards.shard_accessory_t1}！`,
-      kind: wasFirstKill ? 'levelup' : 'loot',
-    });
-    if (wasFirstKill) ctx.onProfileMutated?.();
-  } else if (e.isBoss) {
-    // Floor 8 Final Boss: 未完结古籍魔导书 -> Unlocks Ultimate 1 (星穹审判) + Drops Blueprints + High-Chance Gem
-    const wasFirstKill = ctx.profile.stats.bossKills === 0;
-    ctx.profile.stats.bossKills += 1;
-    if (ctx.runLoot) ctx.runLoot.bossDefeated = true;
-    ctx.emit({ type: 'shake', mag: 14 });
+    const count = mini ? 'miniBossKills' : 'bossKills';
+    const first = ctx.profile.stats[count]++ === 0;
+    if (ctx.runLoot) ctx.runLoot[mini ? 'miniBossDefeated' : 'bossDefeated'] = true;
+    ctx.emit({ type: 'shake', mag: mini ? 9 : 14 });
     ctx.emit({ type: 'hitstop', sec: 0.08 });
     ctx.emit({ type: 'sfx', name: 'loot_rare' });
-
-    const bps = rollFinalBossBlueprintDrops(ctx.rng);
-    for (const [mid, qty] of Object.entries(bps)) {
-      spawnMaterialPickup(ctx, e.x, e.y, mid, qty);
-    }
-    // Final Boss very high-chance gem drop (90%, with 30% chance of Lv.2!)
-    if (ctx.rng.chance(0.9)) {
-      const tier = ctx.rng.chance(0.3) ? 2 : 1;
-      spawnGemPickup(ctx, e.x, e.y, rollGemDropColor(ctx.rng), tier);
-    }
-
-    ctx.emit({
-      type: 'notice',
-      text: wasFirstKill
-        ? `【大招解锁】斩灭未完结古籍魔导书！觉醒大招【星穹审判】并掉落一阶进阶图纸！`
-        : `斩灭大 Boss【未完结古籍魔导书】！掉落武器图纸×${bps.blueprint_weapon_t1}、防具图纸×${bps.blueprint_armor_t1}、饰品图纸×${bps.blueprint_accessory_t1}！`,
-      kind: 'boss',
-    });
-    if (wasFirstKill) ctx.onProfileMutated?.();
-  } else {
-    // Regular Old Library monster: credits + enhance material + probabilistic gem drop (6% mob / 15% elite)
-    spawnCreditOrb(ctx, e.x, e.y, e.credits);
-    const matChance = e.elite ? 1.0 : 0.6;
-    if (ctx.rng.chance(matChance)) {
-      spawnMaterialPickup(ctx, e.x, e.y, 'mat_enhance', 1);
-    }
-    const gemChance = e.elite ? 0.15 : 0.06;
-    if (ctx.rng.chance(gemChance)) {
-      spawnGemPickup(ctx, e.x, e.y, rollGemDropColor(ctx.rng), 1);
-    }
-    if (ctx.rng.chance(0.08)) {
-      spawnPickup(ctx, 'heart', e.x, e.y, Math.round(ctx.build.stats.maxHp * 0.18));
-    }
+    const rewards = mini ? rollMiniBossShardDrops(ctx.rng, tier) : rollFinalBossBlueprintDrops(ctx.rng, tier);
+    for (const [key, qty] of Object.entries(rewards)) spawnMaterialPickup(ctx, e.x, e.y, key, qty);
+    const unlock = first && tier === 1 ? (mini ? ' · 解锁星辉冲击' : ' · 解锁星穹审判') : '';
+    ctx.emit({ type: 'notice', text: '击败' + e.name + unlock + (mini ? ' · 强化碎片掉落' : ' · 进阶图纸掉落'), kind: 'boss' });
+    ctx.onProfileMutated?.();
   }
 
   ctx.bus.emit('OnKill', {
@@ -315,9 +277,6 @@ function collectPickup(ctx: SimContext, pk: PickupEntity): void {
     const spec = GEM_SPECS[pk.gemColor];
     ctx.emit({ type: 'sfx', name: 'loot_rare' });
     pushLootToast(ctx, `掉落宝石 Lv.${tier} ${spec.name}`, spec.hex);
-  } else if (pk.kind === 'heart') {
-    ctx.healPlayer(pk.value, false);
-    ctx.emit({ type: 'sfx', name: 'heal' });
   }
 }
 
@@ -335,7 +294,7 @@ export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat
   const highestCleared =
     run && run.floorsClearedThisRun.length > 0 ? Math.max(...run.floorsClearedThisRun) : 0;
   if (highestCleared > 0) {
-    loot.newlyUnlockedStartFloors.push(...applyFloorClearUnlocks(ctx.profile, highestCleared));
+    loot.newlyUnlockedStartFloors.push(...applyFloorClearUnlocks(ctx.profile, highestCleared, loot.chapterIndex));
   }
 
   if (outcome === 'victory' || outcome === 'extracted') {
@@ -350,7 +309,7 @@ export function finalizeDungeonRun(ctx: SimContext, outcome: 'victory' | 'defeat
     }
     if (outcome === 'victory') {
       ctx.profile.stats.runsCompleted += 1;
-      ctx.profile.clearedChapters.ch1 = true;
+      ctx.profile.clearedChapters['ch' + loot.chapterIndex] = true;
     } else {
       ctx.profile.stats.runsExtracted += 1;
     }

@@ -1,3 +1,4 @@
+import { stepLabEnemy } from './labSystem';
 import { CH1_TOTAL_FLOORS } from '../../content/dungeon/ch1Floors';
 import { ENEMIES } from '../../content/enemies';
 import { AIHost, EnemyEntity, stepEnemyBrain } from '../ai/brains';
@@ -136,13 +137,17 @@ export function completeCurrentLibraryFloor(ctx: SimContext): void {
     ctx.runLoot.reachedFloor = Math.max(ctx.runLoot.reachedFloor, run.currentFloor);
   }
 
+  if (floor.lab) {
+    floor.lab.areas.length = 0;
+    floor.lab.tide = 0;
+  }
   // Clear residual hazards cleanly
   ctx.enemyProjs.releaseAll();
   ctx.zones.length = 0;
 
   // Persist the checkpoint even if the app closes before the player reaches the exit.
-  if (run.hasExtractionPoint) {
-    const unlocked = applyFloorClearUnlocks(ctx.profile, run.currentFloor);
+  {
+    const unlocked = applyFloorClearUnlocks(ctx.profile, run.currentFloor, ctx.currentChapter.index);
     ctx.runLoot?.newlyUnlockedStartFloors.push(...unlocked);
     ctx.onProfileMutated?.();
   }
@@ -166,7 +171,7 @@ export function completeCurrentLibraryFloor(ctx: SimContext): void {
   if (run.currentFloor >= CH1_TOTAL_FLOORS) {
     ctx.emit({
       type: 'notice',
-      text: '第 8 层【古籍密室】已彻底肃清！可前往尽头【凯旋阶梯】或【星辉撤离阵】按 E 完成结算（已解锁 8 层起点）！',
+      text: ctx.currentChapter.index === 1 ? '古籍密室已肃清 · 已开放炼金实验楼，返回大厅可选择章节。' : '母液核心已击败 · 已解锁第 8 层直达，前往出口结算。',
       kind: 'boss',
     });
   } else if (run.hasExtractionPoint) {
@@ -178,7 +183,7 @@ export function completeCurrentLibraryFloor(ctx: SimContext): void {
   } else {
     ctx.emit({
       type: 'notice',
-      text: `第 ${run.currentFloor} 层已打通！前往尽头【下行楼梯】按 E 进入第 ${run.currentFloor + 1} 层！`,
+      text: `第 ${run.currentFloor} 层已打通！前往尽头【下行楼梯】进入第 ${run.currentFloor + 1} 层！`,
       kind: 'room',
     });
   }
@@ -202,7 +207,7 @@ export function stepSpawnPortals(ctx: SimContext, dt: number): void {
     const sp = ctx.spawnPortals[i];
     sp.timer -= dt;
     if (sp.timer <= 0) {
-      materializeEnemy(ctx, sp.roomId, sp.defId, sp.x, sp.y, sp.elite, Boolean(sp.isSummoned));
+      materializeEnemy(ctx, sp.roomId, sp.defId, sp.x, sp.y, sp.elite, Boolean(sp.isSummoned), sp.small);
       ctx.spawnPortals.splice(i, 1);
     }
   }
@@ -215,10 +220,11 @@ export function materializeEnemy(
   x: number,
   y: number,
   elite: boolean,
-  isSummoned = false
+  isSummoned = false,
+  small = false
 ): void {
   const def = ENEMIES[defId] ?? ENEMIES.paper_imp;
-  const wardMax = def.isBoss ? (def.wardMax ?? 100) : 0;
+  const wardMax = def.wardMax ?? 0;
 
   // Exact Chapter 1 benchmark monster stats (NO arbitrary HP/damage multipliers!)
   const enemy: EnemyEntity = {
@@ -249,7 +255,6 @@ export function materializeEnemy(
     damage: def.damage,
     skillDamage: def.skillDamage ?? def.damage,
     xp: isSummoned ? 0 : def.xp,
-    credits: isSummoned ? 0 : def.credits,
     brain: def.brain,
     fireRate: def.fireRate ?? 2.0,
     projSpeed: 295,
@@ -268,6 +273,15 @@ export function materializeEnemy(
     statuses: new StatusContainer(),
   };
 
+  if (ctx.floor?.lab) {
+    enemy.lab = { buff: 0, drink: 0, enraged: false, cycle: 0, trail: 0.4, targetX: x, targetY: y, small };
+    if (small) {
+      enemy.hp = enemy.maxHp = 65;
+      enemy.radius = 11;
+      enemy.scale *= 0.68;
+      enemy.damage = 23;
+    }
+  }
   ctx.enemies.push(enemy);
   ctx.enemyGrid.insert(enemy);
   if (enemy.isBoss) ctx.activeBoss = enemy;
@@ -296,7 +310,7 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
     if (e.squash > 0) e.squash = Math.max(0, e.squash - dt * 5);
     if (e.contactCd > 0) e.contactCd -= dt;
 
-    // Tick Flame Ignite (Sword burn: 5/sec for 3s) & other statuses!
+    // Ignite inherits weapon damage and can never critically strike.
     e.statuses.update(dt, (burnDmg) => {
       if (e.hp > 0 && burnDmg > 0) {
         ctx.damageEnemy(
@@ -311,6 +325,9 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
       }
     });
     if (e.hp <= 0) continue;
+    if (e.statuses.has('burn') && Math.floor(e.animTimer*2) !== Math.floor((e.animTimer-dt*5)*2)) {
+      ctx.emit({ type:'burst', x:e.x, y:e.y, count:3, speed:48, color:0xff7326 });
+    }
 
     if (e.staggerTimer > 0) {
       e.staggerTimer = Math.max(0, e.staggerTimer - dt);
@@ -353,7 +370,11 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
     const prevX = e.x;
     const prevY = e.y;
     const slowFactor = getTrapEnemySpeedFactor(ctx, e.x, e.y);
-    stepEnemyBrain(e, dt * slowFactor, aiHost);
+    // A well slows movement without stretching a fuse, a cast or its telegraph.
+    if (e.lab) stepLabEnemy(ctx, e, dt, slowFactor);
+    else stepEnemyBrain(e, dt * slowFactor, aiHost);
+    if (ctx.state !== 'dungeon_playing') return;
+    if (e.hp <= 0 || e.brain === 'boss_reactor') continue;
 
     let dx = e.x - prevX + e.kbX * dt;
     let dy = e.y - prevY + e.kbY * dt;
@@ -401,7 +422,7 @@ export function stepEnemies(ctx: SimContext, dt: number, aiHost: AIHost): void {
 
     // Contact attack (Guard & Bosses use skills/telegraphs primarily, but contact still deals melee ATK)
     if (
-      e.contactCd <= 0 &&
+      !e.lab && e.contactCd <= 0 &&
       e.brain !== 'bookshelf_guard' &&
       dist(e.x, e.y, ctx.player.x, ctx.player.y) < e.radius + ctx.player.radius - 2
     ) {

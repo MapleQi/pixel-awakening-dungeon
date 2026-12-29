@@ -1,3 +1,4 @@
+import { LaboratoryView } from './laboratoryView';
 import { Inlay } from './inlay';
 import { addGalleryWall, addBookcases, addLibraryRunner } from './libraryArchitecture';
 import * as THREE from 'three';
@@ -21,6 +22,7 @@ export interface BuiltVoxelWorld {
   animatedHandles: VoxelRigHandle[];
   npcRings: Array<{ npc: TownNpcDef; ring: THREE.Mesh; baseScale: number }>;
   astrolabeSpinner?: THREE.Object3D;
+  labView?: LaboratoryView;
   torchFlames: THREE.Mesh[];
   dispose: () => void;
 }
@@ -143,7 +145,7 @@ function buildInstancedTileGrid(
     parent.add(shaftInst, capInst);
   }
 
-  if (bookshelfCoords.length) addBookcases(parent, bookshelfCoords);
+  if (biome !== 'alchemy_lab' && bookshelfCoords.length) addBookcases(parent, bookshelfCoords);
   return theme;
 }
 
@@ -280,8 +282,11 @@ export function buildDungeonVoxelWorld(floor: GeneratedFloor): BuiltVoxelWorld {
   const theme = buildInstancedTileGrid(floor.grid, floor.biome, root);
   const torchFlames: THREE.Mesh[] = [];
 
-  addGalleryWall(root, floor.grid, false, floor.floorIndex);
-  addLibraryRunner(root, floor);
+  const labView = floor.lab ? new LaboratoryView(root, floor.lab) : undefined;
+  if (!labView) {
+    addGalleryWall(root, floor.grid, false, floor.floorIndex);
+    addLibraryRunner(root, floor);
+  }
 
   // Perimeter Cathedral Torches (zero PointLights — crisp emissive voxel flame + warm floor disc!)
   const sconceMat = new THREE.MeshStandardMaterial({ color: 0x2a242c, roughness: 0.55, metalness: 0.65 });
@@ -314,9 +319,11 @@ export function buildDungeonVoxelWorld(floor: GeneratedFloor): BuiltVoxelWorld {
     root,
     theme,
     animatedHandles: [],
+    labView,
     npcRings: [],
     torchFlames,
     dispose: () => {
+      labView?.dispose();
       disposeSubtreeGeometries(root);
     },
   };
