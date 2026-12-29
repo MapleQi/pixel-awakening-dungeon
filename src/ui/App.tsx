@@ -59,7 +59,7 @@ export const App: React.FC<Props> = ({ bridge }) => {
       {/* Dungeon Settlement Overlay */}
       {bridge.settlement && <SettlementOverlay bridge={bridge} />}
 
-      {/* Old Library Floor Transition Banner */}
+      {/* Chapter and floor transition */}
       {bridge.floorTransition && (
         <div
           key={bridge.floorTransition.id}
@@ -70,7 +70,7 @@ export const App: React.FC<Props> = ({ bridge }) => {
           <div className="swc-core-glow" />
           <div className="swc-card">
             <div className="swc-layer-num num-font">
-              OLD LIBRARY · FLOOR {bridge.floorTransition.floor} / {bridge.floorTransition.maxFloors}
+              {sim.currentChapter.index === 2 ? 'ALCHEMY LAB' : 'OLD LIBRARY'} · FLOOR {bridge.floorTransition.floor} / {bridge.floorTransition.maxFloors}
             </div>
             <div className="swc-title">{bridge.floorTransition.floorName}</div>
             <div className="swc-meta">

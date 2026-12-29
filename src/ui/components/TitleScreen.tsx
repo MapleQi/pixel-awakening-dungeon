@@ -72,7 +72,7 @@ export const TitleScreen: React.FC<Props> = ({ bridge }) => {
               <PxIcon bridge={bridge} name="icon_ui_wax_seal" size="md" />
               {hasProgress ? (
                 <span>
-                  继续探索 · {p.enteredCh2 ? '炼金实验楼' : '旧书库'} <b className="num-font">第 {p.enteredCh2 ? p.ch2MaxClearedFloor : p.ch1MaxClearedFloor} 层</b>（战力{' '}
+                  继续探索 · {p.enteredCh2 ? '炼金实验楼' : '旧书库'} <b className="num-font">已通关 {p.enteredCh2 ? p.ch2MaxClearedFloor : p.ch1MaxClearedFloor}/8 层</b>（战力{' '}
                   <b className="num-font">{sim.build.combatPower}</b>）
                 </span>
               ) : (
